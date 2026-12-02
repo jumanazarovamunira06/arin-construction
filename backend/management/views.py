@@ -1,0 +1,306 @@
+"""Company API: floors, attendance, materials, delay cost and tips of its approved site (/api/sites/{id}/...)
+and its workers (/api/workers/).
+
+Everything is looked up only among the caller's own records, so another company's data is never listed,
+and asking for it by id is a plain 404 — its existence is not revealed.
+"""
+from datetime import datetime
+
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.utils import timezone
+from rest_framework import generics, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.permissions import IsCompany
+from sites.models import ConstructionSite
+from sites.permissions import HasApprovedSite
+
+from .models import (
+    Floor, FloorStateError, Material, MaterialMovement, SiteCostRates, Worker, add_material, add_worker,
+    delete_material, delete_movement, edit_material, edit_worker, record_movement, save_cost_rates, save_day,
+    set_worker_active,
+)
+from .recommendations import overview_payload, rates_payload
+from .serializers import (
+    WorkerSerializer, attendance_sheet, floors_payload, material_history, materials_payload, single_material,
+    week_payload,
+)
+
+ACTIONS = {
+    "start": lambda site_id, n, data: Floor.start(site_id, n),
+    "accept": lambda site_id, n, data: Floor.accept(site_id, n),
+    "stop": lambda site_id, n, data: Floor.stop(site_id, n, data.get("reason")),
+    "resume": lambda site_id, n, data: Floor.resume(site_id, n),
+}
+
+
+def body(request) -> dict:
+    """The JSON body as a dict; a list or a bare value becomes {} so it fails validation instead of crashing."""
+    return request.data if isinstance(request.data, dict) else {}
+
+
+class _OwnSiteView(APIView):
+    permission_classes = [HasApprovedSite]
+
+    def get_site(self, pk) -> ConstructionSite:
+        # Searched only among the caller's own sites: another company's site is a plain 404,
+        # so its existence is not revealed. An own site that is not approved yet gets 403.
+        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=self.request.user.company)
+        self.check_object_permissions(self.request, site)
+        return site
+
+
+class _SiteFloorsView(_OwnSiteView):
+    def run(self, site, change) -> Response:
+        try:
+            change()
+        except Floor.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        except FloorStateError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(floors_payload(site))
+
+
+class FloorListView(_SiteFloorsView):
+    """GET /api/sites/{id}/floors/"""
+
+    def get(self, request, pk):
+        return Response(floors_payload(self.get_site(pk)))
+
+
+class FloorProgressView(_SiteFloorsView):
+    """PATCH /api/sites/{id}/floors/{n}/  {"progress": 60}"""
+
+    def patch(self, request, pk, number):
+        site = self.get_site(pk)
+        return self.run(site, lambda: Floor.set_progress(site.id, number, body(request).get("progress")))
+
+
+class FloorActionView(_SiteFloorsView):
+    """POST /api/sites/{id}/floors/{n}/{start|accept|stop|resume}/   (stop: {"reason": "..."})"""
+
+    def post(self, request, pk, number, action):
+        if action not in ACTIONS:
+            raise Http404
+        site = self.get_site(pk)
+        return self.run(site, lambda: ACTIONS[action](site.id, number, body(request)))
+
+
+# --- workers (7C.3) -------------------------------------------------------------------------
+
+def invalid(exc: ValidationError) -> Response:
+    return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+
+
+class WorkerListView(APIView):
+    """GET /api/workers/[?active=1|0]  -- the company's roster (not paged: the attendance sheet needs all of it)
+    POST /api/workers/  {"full_name", "trade", "phone"}  -> 201"""
+    permission_classes = [IsCompany]
+
+    def get(self, request):
+        workers = Worker.objects.filter(company=request.user.company)
+        active = request.query_params.get("active")
+        if active in ("1", "0"):
+            workers = workers.filter(is_active=active == "1")
+        return Response(WorkerSerializer(workers, many=True).data)
+
+    def post(self, request):
+        try:
+            worker = add_worker(request.user.company, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(WorkerSerializer(worker).data, status=status.HTTP_201_CREATED)
+
+
+class WorkerDetailView(APIView):
+    """PATCH /api/workers/{id}/  -- only the fields sent are changed"""
+    permission_classes = [IsCompany]
+
+    def patch(self, request, worker_id):
+        try:
+            worker = edit_worker(request.user.company, worker_id, request.data)
+        except Worker.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(WorkerSerializer(worker).data)
+
+
+class WorkerActiveView(APIView):
+    """POST /api/workers/{id}/archive/  |  /api/workers/{id}/restore/"""
+    permission_classes = [IsCompany]
+
+    def post(self, request, worker_id, action):
+        if action not in ("archive", "restore"):
+            raise Http404
+        try:
+            worker = set_worker_active(request.user.company, worker_id, action == "restore")
+        except Worker.DoesNotExist:
+            raise Http404
+        return Response(WorkerSerializer(worker).data)
+
+
+# --- attendance (7C.3) ----------------------------------------------------------------------
+
+def requested_day(request):
+    """?date=YYYY-MM-DD; today (Tashkent) when missing."""
+    value = request.query_params.get("date")
+    if not value:
+        return timezone.localdate()
+    try:
+        day = datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValidationError({"date": "Sana YYYY-MM-DD formatida bo'lsin."})
+    if not 2000 <= day.year <= 2100:     # also keeps week_bounds() away from date.max (9999-12-31 would overflow)
+        raise ValidationError({"date": "Sana 2000–2100 yillar oralig'ida bo'lsin."})
+    return day
+
+
+class AttendanceView(_OwnSiteView):
+    """GET /api/sites/{id}/attendance/?date=  -- the day's sheet
+    PUT /api/sites/{id}/attendance/?date=  {"rows": [{"worker": 5, "status": "present", "hours": 8}, ...]}
+    The rows are the whole sheet: a worker left out loses the day's mark on this site."""
+
+    def get(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            day = requested_day(request)
+            if day > timezone.localdate():
+                raise ValidationError({"date": "Kelajakdagi kun uchun davomat yozib bo'lmaydi."})
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(attendance_sheet(site, day))
+
+    def put(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            day = requested_day(request)
+            save_day(site, day, body(request).get("rows"))
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(attendance_sheet(site, day))
+
+
+class AttendanceWeekView(_OwnSiteView):
+    """GET /api/sites/{id}/attendance/week/?date=  -- hours of the Mon-Sun week containing the date"""
+
+    def get(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            day = requested_day(request)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(week_payload(site, day))
+
+
+# --- materials (7D.3) -----------------------------------------------------------------------
+# A material or an entry is looked up only inside the caller's own approved site: anything else is 404.
+
+class MaterialListView(_OwnSiteView):
+    """GET /api/sites/{id}/materials/  -- every material with stock and days left
+    POST /api/sites/{id}/materials/  {"name", "unit", "price_usd"}  -> 201"""
+
+    def get(self, request, pk):
+        return Response(materials_payload(self.get_site(pk)))
+
+    def post(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            material = add_material(site, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(single_material(site, material.pk), status=status.HTTP_201_CREATED)
+
+
+class MaterialDetailView(_OwnSiteView):
+    """PATCH /api/sites/{id}/materials/{mid}/  -- only the fields sent are changed
+    DELETE /api/sites/{id}/materials/{mid}/  -- only a material with no entries -> 204"""
+
+    def patch(self, request, pk, material_id):
+        site = self.get_site(pk)
+        try:
+            edit_material(site, material_id, request.data)
+        except Material.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(single_material(site, material_id))
+
+    def delete(self, request, pk, material_id):
+        site = self.get_site(pk)
+        try:
+            delete_material(site, material_id)
+        except Material.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MaterialMovementsView(_OwnSiteView):
+    """GET /api/sites/{id}/materials/{mid}/movements/  -- the material and its book
+    POST ... {"kind": "receipt"|"usage", "quantity", "date" (default today), "note"}  -> 201, the updated book"""
+
+    def get(self, request, pk, material_id):
+        site = self.get_site(pk)
+        try:
+            return Response(material_history(site, material_id))
+        except Material.DoesNotExist:
+            raise Http404
+
+    def post(self, request, pk, material_id):
+        site = self.get_site(pk)
+        try:
+            record_movement(site, material_id, request.data)
+        except Material.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(material_history(site, material_id), status=status.HTTP_201_CREATED)
+
+
+class MovementDetailView(_OwnSiteView):
+    """DELETE /api/sites/{id}/movements/{movement_id}/  -> the updated book of its material"""
+
+    def delete(self, request, pk, movement_id):
+        site = self.get_site(pk)
+        material_id = MaterialMovement.objects.filter(pk=movement_id, material__site=site) \
+            .values_list("material_id", flat=True).first()
+        try:
+            delete_movement(site, movement_id)
+        except MaterialMovement.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(material_history(site, material_id))
+
+
+# --- delay cost and tips (7E.4) ---------------------------------------------------------------
+
+class OverviewView(_OwnSiteView):
+    """GET /api/sites/{id}/overview/  -- the delay cost and today's tips"""
+
+    def get(self, request, pk):
+        return Response(overview_payload(self.get_site(pk)))
+
+
+class CostRatesView(_OwnSiteView):
+    """GET /api/sites/{id}/cost-rates/
+    PUT /api/sites/{id}/cost-rates/  {"labor_usd_hour", "machinery_usd_day", "penalty_usd_day"} (null = not known)
+    -> the updated overview, so the page shows the new cost at once"""
+
+    def get(self, request, pk):
+        site = self.get_site(pk)
+        return Response(rates_payload(SiteCostRates.objects.filter(site=site).first()))
+
+    def put(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            save_cost_rates(site, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(overview_payload(site))

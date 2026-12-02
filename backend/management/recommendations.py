@@ -1,0 +1,157 @@
+"""What the site manager should do today — fixed rules over the site's own data (not "AI").
+
+Each rule looks at one source the earlier modules keep: the forecast (7B), stopped floors (7A),
+material stock (7D), weekly hours and today's sheet (7C), and the cost rates (7E). Every tip carries a level,
+a stable code (for tests and the page), an Uzbek text and a link to the section where it can be acted on.
+Only this site's data is read (workers: this company's), so nothing of another company can leak into a tip.
+"""
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.utils import timezone
+
+from .costs import DelayCost, delay_cost
+from .models import (
+    LOW_STOCK_DAYS, WEEK_LIMIT, Attendance, Floor, SiteCostRates, Worker, labor_hours_per_day, materials_overview,
+    week_summary,
+)
+from .serializers import site_schedule
+
+LEVELS = ("danger", "warn", "info", "ok")      # shown in this order: the most urgent first
+PART_LABELS = {"labor": "ishchi soati", "machinery": "texnika", "penalty": "jarima"}
+
+
+def usd(value: Decimal) -> str:
+    """Decimal("12500.50") -> "$12 500,50"; whole dollars without ",00"."""
+    value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    whole, cents = f"{value:,.2f}".split(".")
+    return "$" + whole.replace(",", " ") + ("" if cents == "00" else f",{cents}")
+
+
+def num(value, places=1) -> str:
+    """2.54 -> "2,5"; 3.0 -> "3"."""
+    text = f"{Decimal(str(value)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP):f}"
+    return text.rstrip("0").rstrip(".").replace(".", ",") if "." in text else text
+
+
+def tip(level, code, text, link=None) -> dict:
+    return {"level": level, "code": code, "text": text, "link": link}
+
+
+def _schedule_tips(schedule, cost: DelayCost, floors_total: int) -> list[dict]:
+    if schedule is None:
+        return []
+    if schedule.status == "forecast" and cost.status == "late":
+        text = f"Prognoz bo'yicha muddatdan {cost.delay_days} kun kechikish."
+        if cost.total_usd is not None:
+            text += f" Taxminiy zarar: {usd(cost.total_usd)}"
+            text += f" (hisoblanmagan: {', '.join(PART_LABELS[p] for p in cost.missing)})." if cost.missing else "."
+        remaining = floors_total - schedule.built_floors
+        if schedule.days_to_deadline > 0 and remaining > 0 and schedule.days_per_floor:
+            text += (f" Muddatga ulgurish uchun har qavat ~{num(schedule.days_to_deadline / remaining)} kunda "
+                     f"qurilishi kerak (hozir ~{num(schedule.days_per_floor)} kun).")
+        elif schedule.days_to_deadline <= 0:
+            text += " Muddat o'tib bo'lgan."
+        return [tip("danger", "late", text)]
+    if schedule.status in ("no_forecast", "not_started") and schedule.lag_days > 0:
+        return [tip("warn", "behind_plan", f"Reja bo'yicha {schedule.lag_days} kun orqada. Prognoz birinchi qavat "
+                                           "qabul qilingandan keyin chiqadi.")]
+    return []
+
+
+def _stopped_floor_tips(floors, cost: DelayCost) -> list[dict]:
+    idle = f" Texnika bekor turgan har kun ~{usd(cost.machinery_usd_per_day)}." if cost.machinery_usd_per_day else ""
+    return [tip("danger", "floor_stopped", f"{f.number}-qavat to'xtatilgan: «{f.stop_reason}».{idle}")
+            for f in floors if f.status == Floor.Status.STOPPED]
+
+
+def _material_tips(site, today) -> list[dict]:
+    tips = []
+    for item in materials_overview(site, today):
+        if not item["low"]:
+            continue
+        m = item["material"]
+        left = "tugagan" if item["stock"] <= 0 else f"~{num(item['days_left'])} kunga yetadi"
+        tips.append(tip("warn", "material_low", f"{m.name}: {left} — buyurtma bering.", f"/materials/{m.pk}"))
+    return tips
+
+
+def _overtime_tips(site, today) -> list[dict]:
+    over = [w["full_name"] for w in week_summary(site, today) if w["over_week_limit"]]
+    if not over:
+        return []
+    return [tip("warn", "overtime", f"{len(over)} ishchi bu hafta {num(WEEK_LIMIT)} soatdan ko'p ishladi: "
+                                    f"{', '.join(over)} — dam bering.", "/attendance/week")]
+
+
+def _attendance_tips(site, today) -> list[dict]:
+    has_workers = Worker.objects.filter(company=site.company, is_active=True).exists()
+    if has_workers and not Attendance.objects.filter(site=site, date=today).exists():
+        return [tip("info", "attendance_missing", "Bugungi davomat hali yozilmagan.", "/attendance")]
+    return []
+
+
+def _rates_tips(rates) -> list[dict]:
+    missing = [label for field, label in (("labor_usd_hour", "ishchi soati"), ("machinery_usd_day", "texnika ijarasi"),
+                                          ("penalty_usd_day", "jarima"))
+               if rates is None or getattr(rates, field) is None]
+    if not missing:
+        return []
+    return [tip("info", "rates_missing", f"Kechikish narxini hisoblash uchun narxlarni kiriting: {', '.join(missing)}.",
+                "#rates")]
+
+
+def site_overview(site, today=None) -> dict:
+    """Everything the floors page shows above the building: the delay cost and today's tips."""
+    today = today or timezone.localdate()
+    floors = list(site.floor_set.all())
+    schedule = site_schedule(site, floors, today=today)
+    rates = SiteCostRates.objects.filter(site=site).first()
+    hours = labor_hours_per_day(site, today)
+    cost = delay_cost(
+        schedule.forecast_delay_days if schedule and schedule.status == "forecast" else None,
+        hours,
+        rates.labor_usd_hour if rates else None,
+        rates.machinery_usd_day if rates else None,
+        rates.penalty_usd_day if rates else None,
+    )
+    tips = (_schedule_tips(schedule, cost, len(floors)) + _stopped_floor_tips(floors, cost)
+            + _material_tips(site, today) + _overtime_tips(site, today)
+            + _attendance_tips(site, today) + _rates_tips(rates))
+    if not any(t["level"] in ("danger", "warn") for t in tips):
+        tips.append(tip("ok", "all_good", "Jiddiy muammo topilmadi."))
+    tips.sort(key=lambda t: LEVELS.index(t["level"]))         # stable: within a level, rule order is kept
+    return {"cost": cost, "labor_hours_per_day": hours, "rates": rates, "tips": tips,
+            "low_stock_days": LOW_STOCK_DAYS}
+
+
+# --- API shape (7E.4) -------------------------------------------------------------------------------
+
+def _money(value):
+    return None if value is None else float(value)
+
+
+def rates_payload(rates) -> dict:
+    return {field: None if rates is None or getattr(rates, field) is None else float(getattr(rates, field))
+            for field in ("labor_usd_hour", "machinery_usd_day", "penalty_usd_day")}
+
+
+def overview_payload(site, today=None) -> dict:
+    data = site_overview(site, today)
+    cost = data["cost"]
+    hours = data["labor_hours_per_day"]
+    return {
+        "site": {"id": site.pk, "name": site.name},
+        "cost": {
+            "status": cost.status,
+            "delay_days": cost.delay_days,
+            "per_day": {"labor": _money(cost.labor_usd_per_day), "machinery": _money(cost.machinery_usd_per_day),
+                        "penalty": _money(cost.penalty_usd_per_day)},
+            "parts": {"labor": _money(cost.labor_usd), "machinery": _money(cost.machinery_usd),
+                      "penalty": _money(cost.penalty_usd)},
+            "total_usd": _money(cost.total_usd),
+            "missing": list(cost.missing),
+        },
+        "labor_hours_per_day": None if hours is None else round(float(hours), 1),
+        "rates": rates_payload(data["rates"]),
+        "tips": data["tips"],
+    }

@@ -1,0 +1,26 @@
+from django.urls import path
+
+from .views import (
+    AttendanceView, AttendanceWeekView, CostRatesView, FloorActionView, FloorListView, FloorProgressView,
+    MaterialDetailView, MaterialListView, MaterialMovementsView, MovementDetailView, OverviewView, WorkerActiveView,
+    WorkerDetailView, WorkerListView,
+)
+
+# Mounted at /api/ (config/urls.py).
+urlpatterns = [
+    path("sites/<int:pk>/floors/", FloorListView.as_view(), name="site-floors"),
+    path("sites/<int:pk>/floors/<int:number>/", FloorProgressView.as_view(), name="site-floor-progress"),
+    path("sites/<int:pk>/floors/<int:number>/<str:action>/", FloorActionView.as_view(), name="site-floor-action"),
+    path("sites/<int:pk>/attendance/", AttendanceView.as_view(), name="site-attendance"),
+    path("sites/<int:pk>/attendance/week/", AttendanceWeekView.as_view(), name="site-attendance-week"),
+    path("sites/<int:pk>/materials/", MaterialListView.as_view(), name="site-materials"),
+    path("sites/<int:pk>/materials/<int:material_id>/", MaterialDetailView.as_view(), name="site-material"),
+    path("sites/<int:pk>/materials/<int:material_id>/movements/", MaterialMovementsView.as_view(),
+         name="site-material-movements"),
+    path("sites/<int:pk>/movements/<int:movement_id>/", MovementDetailView.as_view(), name="site-movement"),
+    path("sites/<int:pk>/overview/", OverviewView.as_view(), name="site-overview"),
+    path("sites/<int:pk>/cost-rates/", CostRatesView.as_view(), name="site-cost-rates"),
+    path("workers/", WorkerListView.as_view(), name="workers"),
+    path("workers/<int:worker_id>/", WorkerDetailView.as_view(), name="worker-detail"),
+    path("workers/<int:worker_id>/<str:action>/", WorkerActiveView.as_view(), name="worker-active"),
+]

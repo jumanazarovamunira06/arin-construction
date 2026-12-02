@@ -1,0 +1,864 @@
+"""Managing an approved site: floors (4D colours: grey / yellow / green / red), workers, daily attendance, materials,
+the cost rates for the delay estimate."""
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import IntegrityError, models, transaction
+from django.db.models import Min, Q, Sum
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+from companies.models import PHONE_PATTERN, Company
+from sites.models import FLOORS_MAX, FLOORS_MIN, ConstructionSite
+
+MIN_STOP_REASON = 5
+MAX_STOP_REASON = 1000
+
+
+class FloorStateError(Exception):
+    """The action is not allowed in the floor's current status (the API answers 409)."""
+
+
+class Floor(models.Model):
+    class Status(models.TextChoices):
+        PLAN = "plan", "Reja"                  # grey: work has not started
+        ACTIVE = "active", "Jarayonda"         # yellow
+        DONE = "done", "Qabul qilingan"        # green: accepted, final
+        STOPPED = "stopped", "To'xtatilgan"    # red: a stop factor, blocks the floor above
+
+    # related_name is not "floors": ConstructionSite.floors already holds the number of floors.
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="floor_set")
+    number = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(FLOORS_MIN), MaxValueValidator(FLOORS_MAX)])
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLAN)
+    progress = models.PositiveSmallIntegerField(  # whole percent: finer precision is not measurable on site
+        default=0, validators=[MaxValueValidator(100)])
+    stop_reason = models.TextField(blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)   # kept for the schedule forecast (7B)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "qavat"
+        verbose_name_plural = "qavatlar"
+        ordering = ["site", "number"]
+        constraints = [
+            models.UniqueConstraint(fields=["site", "number"], name="floor_unique_number_per_site"),
+            models.CheckConstraint(condition=Q(number__gte=FLOORS_MIN, number__lte=FLOORS_MAX), name="floor_number_range"),
+            models.CheckConstraint(condition=Q(progress__lte=100), name="floor_progress_max_100"),
+            models.CheckConstraint(condition=Q(status__in=["plan", "active", "done", "stopped"]), name="floor_status_valid"),
+            # Each status has a fixed shape, so a half-updated row cannot exist even if code has a bug.
+            models.CheckConstraint(
+                condition=(Q(status="plan", progress=0, started_at__isnull=True)
+                           | (Q(status__in=["active", "stopped", "done"]) & Q(started_at__isnull=False))),
+                name="floor_started_matches_status",
+            ),
+            models.CheckConstraint(
+                condition=(Q(status="done", progress=100, accepted_at__isnull=False)
+                           | (~Q(status="done") & Q(accepted_at__isnull=True))),
+                name="floor_accepted_matches_status",
+            ),
+            models.CheckConstraint(
+                condition=(Q(status="stopped") & ~Q(stop_reason="")) | (~Q(status="stopped") & Q(stop_reason="")),
+                name="floor_stop_reason_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.site.name} — {self.number}-qavat"
+
+    def clean(self):
+        if self.status == self.Status.STOPPED and not self.stop_reason.strip():
+            raise ValidationError({"stop_reason": "To'xtatish sababini yozing."})
+
+    @classmethod
+    def create_plan(cls, site) -> list["Floor"]:
+        """One "plan" floor per storey (1..site.floors). Floors that already exist are kept as they are."""
+        existing = set(cls.objects.filter(site=site).values_list("number", flat=True))
+        return cls.objects.bulk_create(
+            [cls(site=site, number=n) for n in range(1, site.floors + 1) if n not in existing])
+
+    # --- status changes --------------------------------------------------------------
+    # Every change locks the floor row (SELECT ... FOR UPDATE), checks the rule on the fresh row
+    # and saves inside one transaction, so two simultaneous requests cannot both pass a check.
+    #
+    #   plan ──start──> active ──accept──> done (final)
+    #                    │  ^
+    #                  stop resume
+    #                    v  │
+    #                  stopped
+
+    def actions(self, below_done: bool) -> list[str]:
+        """What the company may do with this floor now — mirrors the rules below, for showing buttons."""
+        if self.status == self.Status.PLAN:
+            return ["start"] if self.number == 1 or below_done else []
+        if self.status == self.Status.ACTIVE:
+            return ["progress", "accept", "stop"]
+        if self.status == self.Status.STOPPED:
+            return ["resume"]
+        return []
+
+    @classmethod
+    def _change(cls, site_id: int, number: int, allowed: set, refusal: str, apply) -> "Floor":
+        with transaction.atomic():
+            floor = cls.objects.select_for_update().get(site_id=site_id, number=number)
+            if floor.status not in allowed:
+                raise FloorStateError(
+                    f"{number}-qavat hozir «{floor.get_status_display()}» holatida: {refusal}")
+            fields = apply(floor)
+            floor.save(update_fields=[*fields, "updated_at"])
+        return floor
+
+    @classmethod
+    def start(cls, site_id: int, number: int) -> "Floor":
+        def apply(floor):
+            # No lock needed on the floor below: "done" is final, so once seen it cannot change.
+            if number > 1 and not cls.objects.filter(site_id=site_id, number=number - 1, status=cls.Status.DONE).exists():
+                raise FloorStateError(f"Avval {number - 1}-qavat qabul qilinishi kerak.")
+            floor.status, floor.started_at = cls.Status.ACTIVE, timezone.now()
+            return ["status", "started_at"]
+        return cls._change(site_id, number, {cls.Status.PLAN}, "faqat rejadagi qavatni boshlash mumkin.", apply)
+
+    @classmethod
+    def set_progress(cls, site_id: int, number: int, progress: int) -> "Floor":
+        # bool is a subclass of int in Python: True must not become 1 %.
+        if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 99:
+            raise ValidationError({"progress": "Foiz 0 dan 99 gacha butun son bo'lsin. "
+                                               "100% qavat qabul qilinganda qo'yiladi."})
+
+        def apply(floor):
+            floor.progress = progress
+            return ["progress"]
+        return cls._change(site_id, number, {cls.Status.ACTIVE},
+                           "foizni faqat jarayondagi qavatda o'zgartirish mumkin.", apply)
+
+    @classmethod
+    def accept(cls, site_id: int, number: int) -> "Floor":
+        def apply(floor):
+            floor.status, floor.progress, floor.accepted_at = cls.Status.DONE, 100, timezone.now()
+            return ["status", "progress", "accepted_at"]
+        return cls._change(site_id, number, {cls.Status.ACTIVE},
+                           "faqat jarayondagi qavatni qabul qilish mumkin.", apply)
+
+    @classmethod
+    def stop(cls, site_id: int, number: int, reason: str) -> "Floor":
+        reason = reason.strip() if isinstance(reason, str) else ""   # a number or null from JSON is "no reason"
+        if not MIN_STOP_REASON <= len(reason) <= MAX_STOP_REASON:
+            raise ValidationError({"reason": f"To'xtatish sababini yozing ({MIN_STOP_REASON}–{MAX_STOP_REASON} belgi)."})
+
+        def apply(floor):
+            floor.status, floor.stop_reason = cls.Status.STOPPED, reason
+            return ["status", "stop_reason"]
+        return cls._change(site_id, number, {cls.Status.ACTIVE},
+                           "faqat jarayondagi qavatni to'xtatish mumkin.", apply)
+
+    @classmethod
+    def resume(cls, site_id: int, number: int) -> "Floor":
+        def apply(floor):
+            floor.status, floor.stop_reason = cls.Status.ACTIVE, ""
+            return ["status", "stop_reason"]
+        return cls._change(site_id, number, {cls.Status.STOPPED},
+                           "faqat to'xtatilgan qavatni davom ettirish mumkin.", apply)
+
+
+# --- workers and attendance (7C) ----------------------------------------------------
+
+HOURS_MIN_PRESENT, HOURS_MAX = Decimal("0.5"), Decimal("24")
+
+
+class Worker(models.Model):
+    """A person on the company's roster. Belongs to the company, not to one site, so it can move between sites.
+
+    Only what the work needs is stored (no passport / PINFL): personal data is kept to a minimum.
+    Never deleted, only archived (is_active=False), so the attendance history stays.
+    """
+
+    class Trade(models.TextChoices):
+        CONCRETE = "concrete", "Betonchi"
+        REBAR = "rebar", "Armaturachi"
+        WELDER = "welder", "Payvandchi"
+        CRANE = "crane_operator", "Kran operatori"
+        ELECTRIC = "electrician", "Elektrik"
+        MASON = "mason", "G'isht teruvchi"
+        HELPER = "helper", "Yordamchi ishchi"
+        OTHER = "other", "Boshqa"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="workers")
+    full_name = models.CharField("F.I.Sh.", max_length=150)
+    trade = models.CharField(max_length=20, choices=Trade.choices)
+    phone = models.CharField(max_length=13, blank=True, validators=[
+        RegexValidator(PHONE_PATTERN, "Telefon +998XXXXXXXXX formatida bo'lishi kerak.")])
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ishchi"
+        verbose_name_plural = "ishchilar"
+        ordering = ["full_name", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(full_name__regex=r"\S"), name="worker_name_not_blank"),   # not only spaces
+            models.CheckConstraint(condition=Q(trade__in=[
+                "concrete", "rebar", "welder", "crane_operator", "electrician", "mason", "helper", "other",
+            ]), name="worker_trade_valid"),
+            models.CheckConstraint(condition=Q(phone="") | Q(phone__regex=PHONE_PATTERN), name="worker_phone_uz_format"),
+        ]
+
+    def __str__(self):
+        return self.full_name
+
+    def clean(self):
+        name = " ".join(self.full_name.split())   # "  Ali   Valiyev " -> "Ali Valiyev"
+        # Only spaces: an empty value already got the field's own "required" error — one message is enough.
+        if self.full_name and not name:
+            raise ValidationError({"full_name": "F.I.Sh. ni yozing."})
+        self.full_name = name
+
+
+class Attendance(models.Model):
+    """One worker, one day, one site. "present" needs 0.5-24 hours; any other status has 0 hours."""
+
+    class Status(models.TextChoices):
+        PRESENT = "present", "Keldi"
+        ABSENT = "absent", "Kelmadi"
+        SICK = "sick", "Kasal"
+        LEAVE = "leave", "Ta'tilda"
+
+    # RESTRICT, not PROTECT: deleting a worker who has history is refused (archive instead), but removing
+    # the whole company account still works, because its attendance is deleted with its sites anyway.
+    worker = models.ForeignKey(Worker, on_delete=models.RESTRICT, related_name="attendance")
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="attendance")
+    date = models.DateField()
+    status = models.CharField(max_length=10, choices=Status.choices)
+    hours = models.DecimalField(max_digits=3, decimal_places=1, default=Decimal("0"))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "davomat"
+        verbose_name_plural = "davomat"
+        ordering = ["-date", "worker__full_name"]
+        constraints = [
+            # also means: one site per worker per day — nobody works 8 h on two sites at once
+            models.UniqueConstraint(fields=["worker", "date"], name="attendance_one_per_worker_per_day"),
+            models.CheckConstraint(condition=Q(status__in=["present", "absent", "sick", "leave"]),
+                                   name="attendance_status_valid"),
+            models.CheckConstraint(
+                condition=(Q(status="present", hours__gte=HOURS_MIN_PRESENT, hours__lte=HOURS_MAX)
+                           | (~Q(status="present") & Q(hours=0))),
+                name="attendance_hours_match_status",
+            ),
+        ]
+        # Not expressible as CHECK (other tables / the clock), enforced in code (7C.2):
+        # the worker belongs to the site's company, the worker is active, the date is not in the future.
+
+    def __str__(self):
+        return f"{self.worker} — {self.date} — {self.get_status_display()}"
+
+    def clean(self):
+        errors = {}
+        if self.status == self.Status.PRESENT:
+            if self.hours is None or not HOURS_MIN_PRESENT <= self.hours <= HOURS_MAX:
+                errors["hours"] = "Kelgan ishchi uchun soat 0,5 dan 24 gacha bo'lsin."
+            elif (self.hours * 2) % 1:
+                errors["hours"] = "Soat yarim soat aniqligida bo'lsin (masalan 7,5)."
+        elif self.hours:
+            errors["hours"] = "Kelmagan ishchi uchun soat 0 bo'lishi kerak."
+        if self.date and self.date > timezone.localdate():
+            errors["date"] = "Kelajakdagi kun uchun davomat yozib bo'lmaydi."
+        if errors:
+            raise ValidationError(errors)
+
+
+# --- workforce rules (7C.2) ------------------------------------------------------------
+# Same pattern as the floors: the API (7C.3) only calls these; it holds no rules itself.
+
+WORKER_FIELDS = ("full_name", "trade", "phone")
+DAY_LIMIT, WEEK_LIMIT = Decimal("8"), Decimal("40")    # normal working day / week (Labour Code)
+
+
+def _worker_details(data) -> dict:
+    """Only the editable fields; a non-text value (number, list, null from JSON) is a clean 400, not a 500."""
+    if not isinstance(data, dict):
+        raise ValidationError({"rows": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    details, errors = {}, {}
+    for field in WORKER_FIELDS:
+        if field in data:
+            if isinstance(data[field], str):
+                details[field] = data[field].strip()
+            else:
+                errors[field] = "Matn ko'rinishida yozing."
+    if errors:
+        raise ValidationError(errors)
+    return details
+
+
+def _save_worker(worker: Worker, details: dict) -> Worker:
+    for field, value in details.items():
+        setattr(worker, field, value)
+    worker.full_clean()
+    worker.save()
+    return worker
+
+
+def add_worker(company, data) -> Worker:
+    return _save_worker(Worker(company=company), _worker_details(data))
+
+
+def edit_worker(company, worker_id: int, data) -> Worker:
+    """Another company's worker raises Worker.DoesNotExist (404): its existence is not revealed."""
+    details = _worker_details(data)
+    with transaction.atomic():
+        worker = Worker.objects.select_for_update().get(pk=worker_id, company=company)
+        return _save_worker(worker, details)
+
+
+def set_worker_active(company, worker_id: int, active: bool) -> Worker:
+    """Archive (False) or bring back (True). Attendance history is kept either way."""
+    with transaction.atomic():
+        worker = Worker.objects.select_for_update().get(pk=worker_id, company=company)
+        worker.is_active = active
+        worker.save(update_fields=["is_active"])
+    return worker
+
+
+def _is_id(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _to_decimal(value) -> Decimal | None:
+    """8, 7.5 or "7.5" -> Decimal; anything else (text, true, null, NaN) -> None. str() keeps 7.5 exact."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        hours = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    return hours if hours.is_finite() else None
+
+
+def save_day(site, day, rows) -> list[Attendance]:
+    """Save the whole attendance sheet of one site for one day.
+
+    rows: [{"worker": id, "status": "present", "hours": 8}, ...]. The list IS the sheet: a worker who was
+    marked on this site that day but is missing from the list loses the mark (so a mistake can be undone).
+    All or nothing: if any row is wrong, nothing is written and every error is returned, keyed by worker id
+    ("rows" for errors that belong to no single worker).
+    """
+    errors: dict[str, list[str]] = {}
+
+    def fail(key, message):
+        errors.setdefault(str(key), []).append(message)
+
+    if site.status != ConstructionSite.Status.APPROVED:
+        raise ValidationError({"site": "Davomat faqat tasdiqlangan ob'ekt uchun yuritiladi."})
+    if day > timezone.localdate():
+        raise ValidationError({"date": "Kelajakdagi kun uchun davomat yozib bo'lmaydi."})
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ValidationError({"rows": "Qatorlar ro'yxat ko'rinishida yuborilsin."})
+
+    ids = []
+    for index, row in enumerate(rows, start=1):
+        worker_id = row.get("worker")
+        if not _is_id(worker_id):
+            fail("rows", f"{index}-qator: ishchi ko'rsatilmagan.")
+        elif worker_id in ids:
+            fail(worker_id, "Ishchi ro'yxatda ikki marta bor.")
+        else:
+            ids.append(worker_id)
+    if errors:
+        raise ValidationError(errors)
+
+    with transaction.atomic():
+        # Lock the workers (in id order, so two requests cannot deadlock): a parallel save on another site
+        # waits here, then sees this day's row and is refused, instead of both passing the check.
+        workers = {w.pk: w for w in Worker.objects.select_for_update().filter(
+            pk__in=ids, company=site.company).order_by("pk")}
+        taken = {a.worker_id: a for a in Attendance.objects.filter(worker_id__in=ids, date=day).select_related("site")}
+
+        to_save = []
+        for row in rows:
+            worker_id = row["worker"]
+            worker = workers.get(worker_id)
+            if worker is None:                               # unknown, or another company's: same answer
+                fail(worker_id, "Ishchi topilmadi.")
+                continue
+            existing = taken.get(worker_id)
+            if existing and existing.site_id != site.pk:
+                fail(worker_id, f"{worker.full_name} bu kuni boshqa ob'ektda belgilangan: {existing.site.name}.")
+                continue
+            if not worker.is_active and existing is None:   # an old mark of an archived worker may be kept
+                fail(worker_id, f"{worker.full_name} arxivda: avval arxivdan qaytaring.")
+                continue
+            status, hours = row.get("status"), _to_decimal(row.get("hours", 0))
+            if status not in Attendance.Status.values:
+                fail(worker_id, "Holatni tanlang: keldi, kelmadi, kasal yoki ta'tilda.")
+                continue
+            if hours is None:
+                fail(worker_id, "Soat son ko'rinishida yozilsin.")
+                continue
+            entry = existing or Attendance(worker=worker, site=site, date=day)
+            entry.status, entry.hours = status, hours
+            try:
+                entry.full_clean(exclude=["worker", "site"], validate_unique=False, validate_constraints=False)
+            except ValidationError as exc:
+                for messages in exc.message_dict.values():
+                    for message in messages:
+                        fail(worker_id, message)
+                continue
+            to_save.append(entry)
+        if errors:
+            raise ValidationError(errors)
+
+        Attendance.objects.filter(site=site, date=day).exclude(worker_id__in=ids).delete()
+        for entry in to_save:
+            entry.save()
+    return to_save
+
+
+def week_bounds(day) -> tuple:
+    monday = day - timedelta(days=day.weekday())
+    return monday, monday + timedelta(days=6)
+
+
+def week_summary(site, day) -> list[dict]:
+    """Hours of everyone marked on this site in the week (Mon-Sun) that contains `day`.
+
+    The weekly total counts the worker's hours on all the company's sites, because the 40-hour limit is
+    about the person, not the site. days: this site's hours by date.
+    """
+    monday, sunday = week_bounds(day)
+    worker_ids = Attendance.objects.filter(site=site, date__range=(monday, sunday)).values("worker_id")
+    rows = (Attendance.objects.filter(worker_id__in=worker_ids, date__range=(monday, sunday))
+            .select_related("worker").order_by("worker__full_name", "worker_id", "date"))
+
+    summary: dict[int, dict] = {}
+    for row in rows:
+        item = summary.setdefault(row.worker_id, {
+            "worker": row.worker_id, "full_name": row.worker.full_name, "days": {},
+            "other_sites_hours": Decimal("0"), "total_hours": Decimal("0"), "overtime_days": []})
+        item["total_hours"] += row.hours
+        if row.site_id == site.pk:
+            item["days"][row.date] = row.hours
+        else:
+            item["other_sites_hours"] += row.hours
+        if row.hours > DAY_LIMIT:
+            item["overtime_days"].append(row.date)
+    for item in summary.values():
+        item["over_week_limit"] = item["total_hours"] > WEEK_LIMIT
+    return list(summary.values())
+
+
+# --- materials (7D) ------------------------------------------------------------------
+
+class Material(models.Model):
+    """A material kept on one site (cement lies on a site, not in the company's head office).
+
+    There is no stock field: the stock is always computed from the movements (received - used),
+    so every change has a dated record and the number can never drift from its history.
+    """
+
+    class Unit(models.TextChoices):
+        TON = "t", "t"
+        KG = "kg", "kg"
+        CUBIC_M = "m3", "m³"
+        SQUARE_M = "m2", "m²"
+        METRE = "m", "m"
+        PIECE = "piece", "dona"
+        THOUSAND = "thousand", "ming dona"
+        LITRE = "litre", "litr"
+
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="materials")
+    name = models.CharField("nomi", max_length=100)
+    unit = models.CharField("o'lchov birligi", max_length=10, choices=Unit.choices)
+    # optional; per unit, for the delay-cost estimate (7E). Decimal: money must be exact.
+    price_usd = models.DecimalField("narxi (USD, birlik uchun)", max_digits=12, decimal_places=2,
+                                    null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "material"
+        verbose_name_plural = "materiallar"
+        ordering = ["name", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(name__regex=r"\S"), name="material_name_not_blank"),
+            # "Sement" and "sement" on one site would split one stock into two
+            models.UniqueConstraint(Lower("name"), "site", name="material_unique_name_per_site",
+                                    violation_error_message="Bu ob'ektda shu nomli material bor."),
+            models.CheckConstraint(condition=Q(unit__in=["t", "kg", "m3", "m2", "m", "piece", "thousand", "litre"]),
+                                   name="material_unit_valid"),
+            models.CheckConstraint(condition=Q(price_usd__isnull=True) | Q(price_usd__gte=0),
+                                   name="material_price_not_negative"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_unit_display()})"
+
+    def clean(self):
+        name = " ".join(self.name.split())
+        if self.name and not name:
+            raise ValidationError({"name": "Material nomini yozing."})
+        self.name = name
+
+
+class MaterialMovement(models.Model):
+    """One dated entry in a material's book: so much arrived, or so much was used.
+
+    CASCADE, not RESTRICT: a movement has no other path to the site, so RESTRICT would also block deleting
+    the site or the whole company account. "A material with history is not deleted" is a rule in code (7D.2).
+    Not expressible as CHECK (needs other rows), enforced in code (7D.2): the stock never goes below zero.
+    """
+
+    class Kind(models.TextChoices):
+        RECEIPT = "receipt", "Keldi"
+        USAGE = "usage", "Ishlatildi"
+
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="movements")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    quantity = models.DecimalField("miqdor", max_digits=12, decimal_places=3)
+    date = models.DateField("sana")
+    note = models.CharField("izoh", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "material harakati"
+        verbose_name_plural = "material harakatlari"
+        ordering = ["-date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=["receipt", "usage"]), name="movement_kind_valid"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="movement_quantity_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.material.name} — {self.date} — {self.get_kind_display()} {self.quantity}"
+
+    def clean(self):
+        errors = {}
+        if self.quantity is not None and self.quantity <= 0:
+            errors["quantity"] = "Miqdor 0 dan katta bo'lsin."
+        if self.date and self.date > timezone.localdate():
+            errors["date"] = "Kelajakdagi kun uchun yozib bo'lmaydi."
+        if errors:
+            raise ValidationError(errors)
+
+
+# --- material rules (7D.2) -------------------------------------------------------------
+# The API (7D.3) resolves the site (own company, else 404) and only calls these.
+
+LOW_STOCK_DAYS = Decimal("3")     # fewer days of stock left than this: warning (same limit as the MVP)
+USAGE_WINDOW_DAYS = 7             # average daily use is taken over the last week
+QUANTITY_MAX = Decimal("999999999.999")
+PRICE_MAX = Decimal("9999999999.99")
+DUPLICATE_NAME = "Bu ob'ektda shu nomli material bor."
+
+
+def qty_text(value: Decimal) -> str:
+    """Decimal("12.500") -> "12,5" (Uzbek decimal comma, no trailing zeros)."""
+    return f"{value.normalize():f}".replace(".", ",")
+
+
+def _require_approved(site):
+    if site.status != ConstructionSite.Status.APPROVED:
+        raise ValidationError({"site": ["Materiallar faqat tasdiqlangan ob'ekt uchun yuritiladi."]})
+
+
+def _decimal_places(value: Decimal) -> int:
+    return max(0, -value.normalize().as_tuple().exponent)
+
+
+def _material_details(data) -> dict:
+    """Only the editable fields, checked for type and precision here so every message is Uzbek and exact."""
+    if not isinstance(data, dict):
+        raise ValidationError({"material": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    details, errors = {}, {}
+    for field in ("name", "unit"):
+        if field in data:
+            if isinstance(data[field], str):
+                details[field] = data[field].strip()
+            else:
+                errors[field] = "Matn ko'rinishida yozing."
+    if "price_usd" in data:
+        raw = data["price_usd"]
+        if raw is None or raw == "":
+            details["price_usd"] = None                 # price is optional
+        else:
+            price = _to_decimal(raw)
+            if price is None:
+                errors["price_usd"] = "Narx son ko'rinishida yozilsin."
+            elif not Decimal("0") <= price <= PRICE_MAX or _decimal_places(price) > 2:
+                errors["price_usd"] = "Narx 0 yoki undan katta, ko'pi bilan 2 xonali kasr bo'lsin."
+            else:
+                details["price_usd"] = price
+    if errors:
+        raise ValidationError(errors)
+    return details
+
+
+def _save_material(material: Material, details: dict) -> Material:
+    for field, value in details.items():
+        setattr(material, field, value)
+    try:
+        material.full_clean()
+    except ValidationError as exc:
+        errors = exc.message_dict
+        # the case-insensitive name rule is a table-level constraint: show its message under "name"
+        if DUPLICATE_NAME in errors.pop(NON_FIELD_ERRORS, []):
+            errors.setdefault("name", []).append(DUPLICATE_NAME)
+        raise ValidationError(errors) from None
+    try:
+        with transaction.atomic():          # savepoint: a lost race on the name must not break the caller
+            material.save()
+    except IntegrityError:
+        raise ValidationError({"name": [DUPLICATE_NAME]}) from None
+    return material
+
+
+def add_material(site, data) -> Material:
+    _require_approved(site)
+    return _save_material(Material(site=site), _material_details(data))
+
+
+def edit_material(site, material_id: int, data) -> Material:
+    """A material of another site raises Material.DoesNotExist (404)."""
+    _require_approved(site)
+    details = _material_details(data)
+    with transaction.atomic():
+        material = Material.objects.select_for_update().get(pk=material_id, site=site)
+        if "unit" in details and details["unit"] != material.unit and material.movements.exists():
+            # the old "40" would silently turn from tonnes into kilograms
+            raise ValidationError({"unit": ["Yozuvlari bor materialning birligini o'zgartirib bo'lmaydi."]})
+        return _save_material(material, details)
+
+
+def delete_material(site, material_id: int) -> None:
+    """Only a material with no movements (e.g. added by mistake): history is never thrown away."""
+    _require_approved(site)
+    with transaction.atomic():
+        material = Material.objects.select_for_update().get(pk=material_id, site=site)
+        if material.movements.exists():
+            raise ValidationError({"material": ["Yozuvlari bor materialni o'chirib bo'lmaydi."]})
+        material.delete()
+
+
+def _day_balances(material: Material, without=None) -> list[tuple]:
+    """End-of-day stock for every day that has movements: [(date, balance), ...] in date order.
+
+    without: pk of a movement about to be deleted. A day with no movements of its own keeps the balance
+    of the last earlier day, so these points are enough to know the stock on any day.
+    """
+    by_day = {}
+    for m in material.movements.exclude(pk=without).only("date", "kind", "quantity"):
+        sign = 1 if m.kind == MaterialMovement.Kind.RECEIPT else -1
+        by_day[m.date] = by_day.get(m.date, Decimal("0")) + sign * m.quantity
+    balance, result = Decimal("0"), []
+    for day in sorted(by_day):
+        balance += by_day[day]
+        result.append((day, balance))
+    return result
+
+
+def _usable_on(material: Material, day) -> Decimal:
+    """The most that can be used on `day` without the stock going below zero on that day or any later day."""
+    balances = _day_balances(material)
+    on_day = ([b for d, b in balances if d <= day] or [Decimal("0")])[-1]
+    return min([on_day] + [b for d, b in balances if d > day])
+
+
+def _parse_quantity(raw) -> Decimal:
+    quantity = _to_decimal(raw)
+    if quantity is None:
+        raise ValidationError({"quantity": ["Miqdor son ko'rinishida yozilsin."]})
+    if not Decimal("0") < quantity <= QUANTITY_MAX or _decimal_places(quantity) > 3:
+        raise ValidationError({"quantity": ["Miqdor 0 dan katta, ko'pi bilan 3 xonali kasr bo'lsin."]})
+    return quantity
+
+
+def _parse_date(raw):
+    if raw is None or raw == "":
+        return timezone.localdate()
+    if isinstance(raw, str) and len(raw) == 10:
+        try:
+            day = date.fromisoformat(raw)
+        except ValueError:
+            day = None
+        if day and day.year >= 2000:
+            return day
+    raise ValidationError({"date": ["Sana YYYY-MM-DD formatida bo'lsin."]})
+
+
+def record_movement(site, material_id: int, data) -> MaterialMovement:
+    """data: {"kind": "receipt" | "usage", "quantity": 12.5, "date": "2026-12-02" (default today), "note": ""}.
+
+    The stock must not go below zero on ANY day, not only today: a back-dated use before the delivery
+    arrived ("used on the 3rd" when it came on the 5th) would leave today's total right but the history false.
+    """
+    _require_approved(site)
+    if not isinstance(data, dict):
+        raise ValidationError({"material": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    kind, note = data.get("kind"), data.get("note", "")
+    if kind not in MaterialMovement.Kind.values:
+        raise ValidationError({"kind": ["Turini tanlang: keldi yoki ishlatildi."]})
+    if not isinstance(note, str):
+        raise ValidationError({"note": ["Matn ko'rinishida yozing."]})
+    quantity, day = _parse_quantity(data.get("quantity")), _parse_date(data.get("date"))
+    with transaction.atomic():
+        # the lock makes two simultaneous "used 5 t" on a 6 t stock wait for each other
+        material = Material.objects.select_for_update().get(pk=material_id, site=site)
+        movement = MaterialMovement(material=material, kind=kind, quantity=quantity, date=day, note=note.strip())
+        movement.full_clean()
+        if kind == MaterialMovement.Kind.USAGE:
+            usable = _usable_on(material, day)
+            if quantity > usable:
+                raise ValidationError({"quantity": [
+                    f"Omborda yetarli emas: {day:%d.%m.%Y} sanasida ko'pi bilan "
+                    f"{qty_text(max(usable, Decimal('0')))} {material.get_unit_display()} ishlatish mumkin."]})
+        movement.save()
+    return movement
+
+
+def delete_movement(site, movement_id: int) -> None:
+    """A wrong entry is deleted and written again (no editing). Refused if the stock would go below zero."""
+    _require_approved(site)
+    with transaction.atomic():
+        material_id = MaterialMovement.objects.filter(pk=movement_id, material__site=site) \
+            .values_list("material_id", flat=True).first()
+        if material_id is None:
+            raise MaterialMovement.DoesNotExist
+        material = Material.objects.select_for_update().get(pk=material_id)   # lock first, then re-read
+        movement = MaterialMovement.objects.filter(pk=movement_id, material=material).first()
+        if movement is None:                                                   # deleted meanwhile
+            raise MaterialMovement.DoesNotExist
+        for day, balance in _day_balances(material, without=movement.pk):
+            if balance < 0:
+                raise ValidationError({"movement": [
+                    f"Bu yozuvni o'chirib bo'lmaydi: {day:%d.%m.%Y} kuni qoldiq manfiy bo'lib qoladi "
+                    f"({qty_text(balance)} {material.get_unit_display()})."]})
+        movement.delete()
+
+
+def materials_overview(site, today=None, only=None) -> list[dict]:
+    """Every material of the site with its stock and how many days it lasts at the recent pace.
+
+    Average daily use = use in the window / days in the window. The window is the last 7 days (today
+    included) but starts no earlier than the material's first movement: a material written in two days
+    ago is divided by 2, not 7 — dividing by 7 would make the stock look longer-lasting than it is.
+    days_left is None when nothing was used in the window: the pace is unknown, not "forever".
+    only: one material id (the API answer about a single material).
+    """
+    today = today or timezone.localdate()
+    window_start = today - timedelta(days=USAGE_WINDOW_DAYS - 1)
+    receipt, usage = MaterialMovement.Kind.RECEIPT, MaterialMovement.Kind.USAGE
+    upto_today = Q(movements__date__lte=today)
+    materials = site.materials.filter(pk=only) if only is not None else site.materials.all()
+    rows = materials.annotate(
+        received=Sum("movements__quantity", filter=upto_today & Q(movements__kind=receipt)),
+        used=Sum("movements__quantity", filter=upto_today & Q(movements__kind=usage)),
+        used_recently=Sum("movements__quantity",
+                          filter=upto_today & Q(movements__kind=usage, movements__date__gte=window_start)),
+        first_day=Min("movements__date"),
+    ).order_by(Lower("name"), "id")   # Meta.ordering is not applied to GROUP BY queries
+    result = []
+    for m in rows:
+        stock = (m.received or Decimal("0")) - (m.used or Decimal("0"))
+        daily_use = days_left = None
+        if m.used_recently:
+            days = (today - max(window_start, m.first_day)).days + 1
+            daily_use = m.used_recently / days
+            days_left = stock / daily_use
+        result.append({"material": m, "stock": stock, "daily_use": daily_use, "days_left": days_left,
+                       "low": days_left is not None and days_left < LOW_STOCK_DAYS})
+    return result
+
+
+# --- cost rates (7E) -------------------------------------------------------------------
+
+class SiteCostRates(models.Model):
+    """The site's prices for the delay-cost estimate (7E), set by the company from its own contracts.
+
+    Every rate is optional: a missing one makes its part of the estimate "unknown", never 0 —
+    an empty field must not read as "this delay costs nothing".
+    """
+
+    site = models.OneToOneField(ConstructionSite, on_delete=models.CASCADE, related_name="cost_rates")
+    labor_usd_hour = models.DecimalField("ishchi soati narxi, $", max_digits=10, decimal_places=2,
+                                         null=True, blank=True)
+    machinery_usd_day = models.DecimalField("texnika ijarasi, $ / kun", max_digits=12, decimal_places=2,
+                                            null=True, blank=True)
+    penalty_usd_day = models.DecimalField("jarima, $ / kechikkan kun", max_digits=12, decimal_places=2,
+                                          null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "ob'ekt narxlari"
+        verbose_name_plural = "ob'ekt narxlari"
+        constraints = [
+            models.CheckConstraint(condition=Q(labor_usd_hour__isnull=True) | Q(labor_usd_hour__gte=0),
+                                   name="rates_labor_not_negative"),
+            models.CheckConstraint(condition=Q(machinery_usd_day__isnull=True) | Q(machinery_usd_day__gte=0),
+                                   name="rates_machinery_not_negative"),
+            models.CheckConstraint(condition=Q(penalty_usd_day__isnull=True) | Q(penalty_usd_day__gte=0),
+                                   name="rates_penalty_not_negative"),
+        ]
+
+    def __str__(self):
+        return f"{self.site.name} — narxlar"
+
+
+# --- delay cost input (7E.2) ---------------------------------------------------------------
+
+LABOR_WINDOW_DAYS = 7
+
+
+def labor_hours_per_day(site, today=None) -> Decimal | None:
+    """Worked hours per CALENDAR day on the site, over the last 7 complete days (the input of costs.delay_cost).
+
+    Calendar days, not working days: the forecast delay is counted in calendar days, so Sundays must
+    dilute the average — dividing by working days would overstate the labor cost of a delay by ~7/6.
+    Today is left out (its sheet may still be half filled). The window starts no earlier than the site's
+    first attendance record, so a site that began two days ago is divided by 2, not 7.
+    None when there is no complete day of attendance yet: unknown, not "no labor".
+    """
+    today = today or timezone.localdate()
+    end = today - timedelta(days=1)
+    first = site.attendance.aggregate(first=Min("date"))["first"]
+    if first is None or first > end:
+        return None
+    start = max(end - timedelta(days=LABOR_WINDOW_DAYS - 1), first)
+    worked = site.attendance.filter(date__range=(start, end), status=Attendance.Status.PRESENT) \
+        .aggregate(total=Sum("hours"))["total"] or Decimal("0")
+    return worked / ((end - start).days + 1)
+
+
+# --- cost rates rule (7E.4) -------------------------------------------------------------------
+
+RATE_LIMITS = {   # = the columns' max_digits, so a valid number always fits
+    "labor_usd_hour": Decimal("99999999.99"),
+    "machinery_usd_day": Decimal("9999999999.99"),
+    "penalty_usd_day": Decimal("9999999999.99"),
+}
+
+
+def save_cost_rates(site, data) -> SiteCostRates:
+    """PUT semantics: the three rates as sent; a missing or empty one is cleared (= "not known")."""
+    if site.status != ConstructionSite.Status.APPROVED:
+        raise ValidationError({"site": ["Narxlar faqat tasdiqlangan ob'ekt uchun kiritiladi."]})
+    if not isinstance(data, dict):
+        raise ValidationError({"rates": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    values, errors = {}, {}
+    for field, limit in RATE_LIMITS.items():
+        raw = data.get(field)
+        if raw is None or raw == "":
+            values[field] = None
+            continue
+        value = _to_decimal(raw)
+        if value is None:
+            errors[field] = "Son ko'rinishida yozilsin."
+        elif not Decimal("0") <= value <= limit or _decimal_places(value) > 2:
+            errors[field] = "0 yoki undan katta, ko'pi bilan 2 xonali kasr bo'lsin."
+        else:
+            values[field] = value
+    if errors:
+        raise ValidationError(errors)
+    # update_or_create retries on the unique site_id, so two first saves at once still leave one row
+    rates, _ = SiteCostRates.objects.update_or_create(site=site, defaults=values)
+    return rates
