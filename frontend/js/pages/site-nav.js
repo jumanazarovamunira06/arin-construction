@@ -1,7 +1,8 @@
 // Shared top of every page of one approved site: back link, title, and the section tabs.
 import { h } from "../dom.js";
 
-const TABS = [["", "Qavatlar"], ["/workers", "Ishchilar"], ["/attendance", "Davomat"], ["/materials", "Materiallar"]];
+const TABS = [["", "Qavatlar"], ["/workers", "Ishchilar"], ["/attendance", "Davomat"], ["/materials", "Materiallar"],
+              ["/bim", "BIM"]];
 
 export function siteHash(id, section = "") {
   return `#/sites/${id}${section}`;

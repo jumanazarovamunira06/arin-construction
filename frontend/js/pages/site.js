@@ -2,6 +2,7 @@
 // Which buttons appear comes from the server ("actions" of each floor), never from rules copied here.
 // Above the building: today's tips and the delay cost (site-overview.js), refreshed after every floor change.
 import { api } from "../api.js";
+import { elementsText, FLOOR_STATUSES } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { dateTime, day, number } from "../format.js";
 import { siteError, siteHash, siteHeader, stillOn as stillOnHash } from "./site-nav.js";
@@ -9,7 +10,6 @@ import { costSection, tipsSection } from "./site-overview.js";
 
 const MIN_STOP_REASON = 5;     // management.models.MIN_STOP_REASON
 const MAX_STOP_REASON = 1000;  // management.models.MAX_STOP_REASON
-const LEGEND = [["plan", "Reja"], ["active", "Jarayonda"], ["stopped", "To'xtatilgan"], ["done", "Qabul qilingan"]];
 
 function stillOn(id) {
   return stillOnHash(siteHash(id));
@@ -34,7 +34,7 @@ function summarySection(data) {
       h("span", { class: "muted" }, `qurilgan · ${s.done} / ${s.total} qavat qabul qilingan`),
     ),
     h("progress", { class: "summary-bar", max: "100", value: String(s.progress), "aria-label": "Umumiy bajarilish" }),
-    h("ul", { class: "legend" }, ...LEGEND.map(([status, label]) =>
+    h("ul", { class: "legend" }, ...FLOOR_STATUSES.map(([status, label]) =>
       h("li", {}, h("span", { class: `swatch floor-${status}` }), `${label}: ${s[status]}`))),
   );
 }
@@ -210,6 +210,9 @@ function floorPanel(id, floor, data, redraw) {
       h("dt", {}, "Rejadan farq"), h("dd", {}, deviationText(floor)),
       h("dt", {}, "Boshlangan"), h("dd", {}, dateTime(floor.started_at)),
       h("dt", {}, "Qabul qilingan"), h("dd", {}, dateTime(floor.accepted_at)),
+      ...(floor.bim ? [h("dt", {}, "Modelda"),
+        h("dd", { class: "floor-bim" }, floor.bim.name, h("br"), h("span", { class: "muted small" },
+          elementsText(floor.bim.elements) || "element yo'q"))] : []),
     ),
     floor.status === "stopped" ? h("p", { class: "notice notice-error rejection-reason" }, floor.stop_reason) : null,
     message,

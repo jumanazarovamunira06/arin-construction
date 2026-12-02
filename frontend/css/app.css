@@ -147,6 +147,28 @@ tr.clickable { cursor: pointer; }
 td a { font-weight: 600; text-decoration: none; }
 .small { font-size: 13px; }
 
+td.num, th.num { text-align: right; }
+
+/* ---- BIM model (Faza 9) ---- */
+.bim-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bim-grid .card { margin: 0; }
+.bim-grid + .card { margin-top: 16px; }
+.bim-table td:nth-child(4) { min-width: 220px; }
+/* 3D view (site-bim-3d.js): three shades per 4D colour — light top, mid right face, dark left face */
+.iso-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 12px; }
+.iso-wrap { max-height: 70vh; overflow-y: auto; }
+.iso-building { display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto; }
+.iso-floor { cursor: pointer; outline: none; }
+.iso-floor polygon { stroke: var(--white); stroke-width: .6; stroke-linejoin: round; }
+.iso-floor.floor-plan .iso-top { fill: #f3f4f6; } .iso-floor.floor-plan .iso-right { fill: #d1d5db; } .iso-floor.floor-plan .iso-left { fill: #9ca3af; }
+.iso-floor.floor-active .iso-top { fill: #fde68a; } .iso-floor.floor-active .iso-right { fill: #f59e0b; } .iso-floor.floor-active .iso-left { fill: #b45309; }
+.iso-floor.floor-stopped .iso-top { fill: #fecaca; } .iso-floor.floor-stopped .iso-right { fill: #ef4444; } .iso-floor.floor-stopped .iso-left { fill: #b91c1c; }
+.iso-floor.floor-done .iso-top { fill: #bbf7d0; } .iso-floor.floor-done .iso-right { fill: #22c55e; } .iso-floor.floor-done .iso-left { fill: #15803d; }
+.iso-floor:hover polygon, .iso-floor:focus-visible polygon, .iso-floor[aria-pressed="true"] polygon { stroke: var(--ink); stroke-width: 1.6; }
+.iso-label { font-size: 11px; fill: var(--muted); }
+.iso-floor[aria-pressed="true"] .iso-label { fill: var(--ink); font-weight: 700; }
+.iso-details h3 { margin-top: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
 /* ---- admin list: filters and pager ---- */
 .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }
 .filters input, .filters select {
@@ -353,6 +375,8 @@ a.seg { text-decoration: none; }
   .detail-grid { grid-template-columns: 1fr; }
   .site-grid { grid-template-columns: minmax(0, 1fr); }
   .floor-panel { position: static; order: -1; }   /* the selected floor's controls come first on phones */
+  .bim-grid { grid-template-columns: minmax(0, 1fr); }
+  .iso-grid { grid-template-columns: minmax(0, 1fr); }
   .building { max-height: none; }
   .facts { grid-template-columns: 1fr; gap: 0; }
   .facts dd { margin-bottom: 8px; }

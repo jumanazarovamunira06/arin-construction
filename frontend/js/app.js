@@ -2,6 +2,7 @@
 import { h, mount } from "./dom.js";
 import { renderAttendanceWeekPage } from "./pages/attendance-week.js";
 import { renderAttendancePage } from "./pages/attendance.js";
+import { renderBimPage } from "./pages/site-bim.js";
 import { renderAdminDetail } from "./pages/admin-detail.js";
 import { renderAdminList } from "./pages/admin-list.js";
 import { renderHome } from "./pages/home.js";
@@ -42,6 +43,7 @@ const pages = {
   attendanceWeek: renderAttendanceWeekPage,
   materials: renderMaterialsPage,
   material: renderMaterialPage,
+  bim: renderBimPage,
   adminList: renderAdminList,
   adminDetail: renderAdminDetail,
 };

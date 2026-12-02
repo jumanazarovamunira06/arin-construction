@@ -21,11 +21,13 @@ const STATUS_MESSAGES = {
 };
 
 export class ApiError extends Error {
-  /** fields: {"company_tin": ["..."]} — server validation errors keyed by form field name. */
-  constructor(status, message, fields = {}) {
+  /** fields: {"company_tin": ["..."]} — server validation errors keyed by form field name.
+   *  body: the server's JSON as sent, for answers that carry more than messages (e.g. a list to choose from). */
+  constructor(status, message, fields = {}, body = null) {
     super(message);
     this.status = status;
     this.fields = fields;
+    this.body = body;
   }
 }
 
@@ -70,7 +72,7 @@ function toError(status, body) {
       message = "Formada xatolar bor. Belgilangan maydonlarni tekshiring.";
     }
   }
-  return new ApiError(status, message, fields);
+  return new ApiError(status, message, fields, body);
 }
 
 async function send(path, { method = "GET", json, form } = {}) {

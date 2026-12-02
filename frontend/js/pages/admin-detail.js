@@ -63,7 +63,7 @@ function companySection(company) {
   );
 }
 
-async function download(link, button, errorBox) {
+export async function download(link, button, errorBox) {
   // Only the path is used: the bearer token must never be sent to another origin.
   const path = new URL(link, location.origin).pathname;
   button.disabled = true;
