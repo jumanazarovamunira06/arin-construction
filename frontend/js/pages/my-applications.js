@@ -30,17 +30,20 @@ function siteCard(site) {
 }
 
 export async function renderMyApplications(view) {
+  const here = location.hash;
   mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
   let me;
   try {
     me = await api("/api/auth/me/");
   } catch (error) {
+    if (location.hash !== here) return;   // the user moved on: a late answer must not overwrite the new page
     mount(view, h("section", { class: "card" },
       h("p", { class: "notice notice-error", role: "alert" }, error.message),
       h("button", { class: "btn", type: "button", onclick: () => renderMyApplications(view) }, "Qayta urinish"),
     ));
     return;
   }
+  if (location.hash !== here) return;
 
   mount(view,
     h("section", { class: "page-head" },
