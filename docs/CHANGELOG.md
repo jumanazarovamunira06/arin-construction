@@ -8,6 +8,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali 
 qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
+## 2026-12-03
+
+### Added
+- **BIM (IFC) va 3D ko'rinish (Faza 9).** 2026-12-02 kechqurun boshlangan.
+  - Ob'ektning "BIM" bo'limi: IFC modelni (IFC2X3 / IFC4, 50 MB gacha) yuklash, almashtirish va yuklab olish.
+  - Server faylni o'zi o'qiydi (yangi kutubxona yo'q): binolar, qavatlar va har qavatdagi elementlar soni (devor, ustun, to'sin, plita, eshik, deraza va boshqalar).
+  - Faylda bir nechta bino bo'lsa, foydalanuvchi binoni tanlaydi; qavatlari soni ob'ektnikiga teng bo'lmagan bino qabul qilinmaydi.
+  - "Qavatlar va model" jadvali; "Qavatlar" sahifasidagi qavat panelida "Modelda" qatori.
+  - 3D ko'rinish: izometrik bino, har qavat 4D holat rangida (reja / jarayonda / to'xtatilgan / qabul qilingan); qavatni bosish yoki klaviatura bilan tanlash — foiz, modeldagi nom, elementlar, to'xtatish sababi.
+  - API: `GET`/`PUT /api/sites/{id}/bim/`, `GET /api/sites/{id}/bim/file/`; `/floors/` javobida qavat bo'yicha `bim` (D21).
+
+### Security
+- IFC fayl kengaytmasi, sarlavhasi va sxemasi tekshiriladi; buzilgan fayl chiziqli vaqtda rad etiladi (regex — possessive).
+- Model faqat ob'ekt egasiga ko'rinadi (begona — 404); yuklab olish `nosniff` va `no-store` bilan; javobda fayl yo'li yo'q.
+- 3D chizma ham inline style'siz — Content-Security-Policy o'zgarmadi.
+
 ## 2026-12-02
 
 ### Added

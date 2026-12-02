@@ -33,8 +33,8 @@ arin-project/
 │   │   └── asgi.py, wsgi.py      Serverga ulanish nuqtalari (standart)
 │   │
 │   ├── core/                     Bir nechta ilovaga umumiy yordamchilar
-│   │   ├── storage.py            Yuklangan hujjatlar diskda qayerga va qanday (tasodifiy) nom bilan saqlanadi
-│   │   └── validators.py         Hujjat tekshiruvi: turi mazmunidan aniqlanadi; hujjat ≤ 10 MB, loyiha chizmasi — PDF ≤ 50 MB
+│   │   ├── storage.py            Yuklangan hujjatlar diskda qayerga va qanday (tasodifiy) nom bilan saqlanadi (.ifc ham)
+│   │   └── validators.py         Hujjat tekshiruvi: turi mazmunidan aniqlanadi; hujjat ≤ 10 MB, loyiha chizmasi — PDF ≤ 50 MB, IFC (IFC2X3/IFC4) ≤ 50 MB
 │   │
 │   ├── accounts/                 Foydalanuvchi va kirish
 │   │   ├── models.py             User (rol: admin / company)
@@ -58,8 +58,9 @@ arin-project/
 │   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
 │   │   └── admin.py
 │   │
-│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7)
-│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates va biznes qoidalari
+│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9)
+│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates, BimModel va biznes qoidalari (save_bim)
+│   │   ├── ifc.py                IFC (STEP) o'quvchi, kutubxonasiz: binolar → qavatlar → elementlar soni
 │   │   ├── schedule.py           Reja va prognoz — sof funksiyalar (bazasiz, soatsiz)
 │   │   ├── costs.py              Kechikish narxi — sof funksiya
 │   │   ├── recommendations.py    Tavsiyalar qoidalari va /overview/ javobi
@@ -71,7 +72,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (752 ta)
+│   └── tests/                    pytest testlari (851 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -81,7 +82,8 @@ arin-project/
 │       ├── test_floors.py, test_floor_rules.py, test_floors_api.py, test_schedule.py   7A–7B
 │       ├── test_workers.py, test_workforce.py, test_workforce_api.py                7C
 │       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
-│       └── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
+│       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
+│       └── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
 │
 ├── frontend/                     Oddiy HTML/CSS/JS (build yo'q), Django / da beradi
 │   ├── index.html                Yagona sahifa qobig'i
@@ -92,9 +94,9 @@ arin-project/
 │       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
 │       ├── api.js                Backend bilan barcha aloqa: token, avtomatik refresh, xatolar
 │       ├── session.js            Kim kirgani va yuqori paneldagi foydalanuvchi qismi
-│       ├── dom.js                h() — elementlar yaratish (matn har doim matn bo'lib qoladi: XSS himoyasi)
+│       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
 │       ├── format.js             Sana va son formatlari
-│       ├── choices.js            Formalardagi tanlovlar (backend qiymatlari bilan bir xil)
+│       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
 │           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza
@@ -103,13 +105,15 @@ arin-project/
 │           ├── site-overview.js      "Qavatlar" tepasi: tavsiyalar, kechikish narxi, narxlar formasi
 │           ├── workers.js            "Ishchilar"
 │           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
-│           └── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari
+│           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari
+│           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
+│           └── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti
 │
 └── MVP (FastAPI) — EXISTING AT INITIAL AUDIT, faqat namuna, o'zgartirilmaydi
     ├── main.py                   FastAPI ilova (SQLite)
     ├── static/                   app.html, bim.html (3D, three.js), camera.html; vendor/ — tashqi JS kutubxonalar
     ├── simulator.py              Qurilish maydoni simulyatori
-    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori
+    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori (Django testlari ham namuna_bino / navroz_majmuasi dan foydalanadi)
     ├── database.sql              Dastlabki jadval eskizi (ma'lumotsiz)
     ├── tests/test_arin.py        MVP testlari
     ├── requirements.txt, requirements-dev.txt   MVP kutubxonalari (backend/requirements.txt dan alohida)
@@ -129,7 +133,8 @@ frontend (brauzer)
 
 - Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
 - `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi.
-- `core` (fayl saqlash va tekshiruv) — `companies` va `sites` ishlatadi.
+- `core` (fayl saqlash va tekshiruv) — `companies`, `sites` va `management` (IFC: `validate_ifc`, `management/ifc.py` sxema regex'i) ishlatadi.
+- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
 
 ## C. Funksiya oqimi: kechikish narxi
 

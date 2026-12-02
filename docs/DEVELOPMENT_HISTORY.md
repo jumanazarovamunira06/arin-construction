@@ -197,6 +197,14 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F145 | `backend/companies/migrations/0003_company_license.py` | 2026-12-02 21:03 | Faza 8 (8.3) | buyruq (`makemigrations`); vaqt — fayl tizimidan | ACTIVE |
 | F146 | `backend/sites/migrations/0004_site_project_document.py` | 2026-12-02 21:18 | Faza 8 (8.4) | buyruq (`makemigrations`); vaqt — fayl tizimidan | ACTIVE |
 | F147 | `backend/config/middleware.py` | 2026-12-02 21:35 | Faza 8 (8.5) | Write; vaqt — fayl tizimidan | ACTIVE |
+| F148 | `backend/management/ifc.py` | 2026-12-02 23:28 | Faza 9 (9.3) | Write; vaqt — sessiya yozuvidan (fayl tizimi sanasi mutatsiya skriptlari tufayli ishonchsiz) | MODIFIED |
+| F149 | `backend/tests/test_ifc.py` | 2026-12-02 23:30 | Faza 9 (9.3) | Write | MODIFIED |
+| F150 | `backend/management/migrations/0006_bim_model.py` | 2026-12-02 23:52 | Faza 9 (9.4) | buyruq (`makemigrations`); mutatsiya tekshiruvida vaqtincha o'zgartirilib, asliga qaytarilgan | ACTIVE |
+| F151 | `backend/tests/test_bim_model.py` | 2026-12-02 23:52 | Faza 9 (9.4) | Write | MODIFIED |
+| F152 | `backend/tests/test_bim_rules.py` | 2026-12-02 23:57 | Faza 9 (9.5) | Write | MODIFIED |
+| F153 | `backend/tests/test_bim_api.py` | 2026-12-03 00:02 | Faza 9 (9.6) | Write | MODIFIED |
+| F154 | `frontend/js/pages/site-bim.js` | 2026-12-03 00:29 | Faza 9 (9.7) | Write | MODIFIED |
+| F155 | `frontend/js/pages/site-bim-3d.js` | 2026-12-03 00:33 | Faza 9 (9.8) | Write | MODIFIED |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -229,3 +237,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C016 | 2026-12-02 21:35 | 8.5 | `config/settings.py`, `config/middleware.py`, `accounts/serializers.py` | Ro'yxatdan o'tishda yangi ixtiyoriy maydonlar; `RequestSizeLimitMiddleware` birinchi, 100 MB | Fayl diskka yozilishidan oldin hajm to'xtatiladi |
 | C017 | 2026-12-02 | 8.6–8.8 | `sites/serializers.py`, `companies/models.py`, `frontend/js/pages/register.js`, `admin-detail.js`, `css/app.css` | Admin API va sahifada litsenziya va chizmalar, "yuborilmagan"; takroriy litsenziya xatosi maydon ostida | Admin tasdiqlashdan oldin hamma hujjatni ko'radi |
 | C018 | 2026-12-02 | 8.9 | `sites/models.py`, `tests/test_admin_review.py` | `review()` da `full_clean` chizmani ham chetlab o'tadi; regressiya testi | 8.4 da qo'shilgan chizma tasdiqlashda qayta tekshirilib, fayl ochiq qolardi (Windows'da o'chirilmasdi); uchidan-uchigacha tekshiruvda topildi |
+| C019 | 2026-12-02 | 9.2 | `backend/core/validators.py`, `core/storage.py` | `validate_ifc` (kengaytma, ISO-10303-21 sarlavhasi, sxema IFC2X3/IFC4, ≤ 50 MB); umumiy `_check_size`; `.ifc` kengaytmasi saqlanadi | IFC fayl hujjatlardan alohida qoidalar bilan |
+| C020 | 2026-12-02 23:52 | 9.4–9.5 | `management/models.py`, `management/admin.py` | `BimModel` (ob'ektga bitta, 2 ta PostgreSQL cheklovi), `save_bim()` ish qoidasi, `BimBuildingChoice`; admin panelida faqat ko'rish | D21 |
+| C021 | 2026-12-03 | 9.6 | `management/serializers.py`, `views.py`, `urls.py`, `tests/test_floors_api.py` | `/bim/`, `/bim/file/`; `/floors/` javobiga `bim` qo'shildi (shakl testi yangilandi) | 4D va model bitta javobda |
+| C022 | 2026-12-03 | 9.7 | `frontend/js/api.js`, `router.js`, `app.js`, `site-nav.js`, `admin-detail.js`, `site.js`, `css/app.css` | "BIM" bo'limi; `ApiError.body` (binolar ro'yxati uchun); `download()` eksport qilindi; "Qavatlar" panelida "Modelda" | Yangi sahifa mavjud qismlarni qayta ishlatadi |
+| C023 | 2026-12-03 | 9.8 | `frontend/js/dom.js`, `choices.js`, `pages/site.js`, `css/app.css` | `svg()` yordamchisi (`h()` bilan umumiy `build()`); `FLOOR_STATUSES` va `elementsText` `choices.js` ga ko'chdi | SVG uchun namespace kerak; ikki sahifa bir ro'yxatni ishlatadi, sahifalar orasida aylanma import bo'lmasin |

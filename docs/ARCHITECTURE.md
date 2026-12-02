@@ -48,7 +48,7 @@ backend/
 ├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
 ├── companies/           Company modeli
 ├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, site_approved signali
-├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar; kompaniya API
+├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi); kompaniya API
 └── tests/               pytest-django testlari (PostgreSQL test-bazasida)
 ```
 
@@ -81,8 +81,12 @@ backend/
 | `/api/sites/{id}/movements/{id}/` | DELETE | ob'ekt egasi | Xato yozuvni o'chirish (qoldiq hech bir kunda manfiy bo'lmasa) → yangilangan daftar |
 | `/api/sites/{id}/overview/` | GET | ob'ekt egasi, faqat `approved` | Kechikish narxi (holat, kunlar, qismlar 1 kunga va jami, `missing`), kunlik o'rtacha ish soati, narxlar, bugungi tavsiyalar (muhimi birinchi) |
 | `/api/sites/{id}/cost-rates/` | GET, PUT | ob'ekt egasi | Narxlar: ishchi soati, texnika / kun, jarima / kun (USD, `null` = kiritilmagan); PUT — to'liq almashtirish → yangilangan overview |
+| `/api/sites/{id}/bim/` | GET | ob'ekt egasi, faqat `approved` | `{"model": null}` yoki model: sxema, bino nomi, yuklangan vaqt, qavatlar (raqam, nomi, balandlik, elementlar soni turlari bo'yicha); fayl yo'li berilmaydi |
+| `/api/sites/{id}/bim/` | PUT (multipart) | ob'ekt egasi | `file` (.ifc, IFC2X3/IFC4, ≤ 50 MB), ixtiyoriy `building`; yuklash yoki almashtirish → `{"model"}`; faylda bir nechta bino va tanlanmagan → 400 `building` + `buildings` [{key, name, storeys}]; qavatlar soni ob'ektdagidan farq qilsa → 400 `file` |
+| `/api/sites/{id}/bim/file/` | GET | ob'ekt egasi | Saqlangan IFC: `bim-{id}.ifc`, `nosniff`, `no-store`; model yo'q → 404 |
 
 Kompaniya API'sida begona ob'ekt **404** (borligi ham bilinmaydi), o'z tasdiqlanmagan ob'ekti **403**, admin **403**.
+`/floors/` javobida `bim` (bino nomi, vaqt yoki `null`) va har qavatda `bim` (modeldagi qavat nomi, elementlar yoki `null`) bor.
 Har o'zgarishdan keyin javob `GET` bilan bir xil — sahifa doim yangi ma'lumotdan qayta chiziladi.
 
 Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to'plami.
@@ -99,6 +103,7 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | `management` | `Attendance` | Ishchi + ob'ekt + kun: holat (keldi/kelmadi/kasal/ta'tilda) va soat; bir ishchi bir kunda bitta yozuv |
 | `management` | `Material` | Ob'ekt materiali: nomi (ob'ektda takrorlanmaydi, harfga qaramay), birligi, ixtiyoriy narx USD; qoldiq maydoni yo'q |
 | `management` | `MaterialMovement` | Material daftari: "keldi" / "ishlatildi", miqdor > 0, sana, izoh |
+| `management` | `BimModel` | Ob'ektning IFC modeli (bitta, almashtiriladi): fayl (`documents/bim/`), sxema (IFC2X3 / IFC4), tanlangan bino (GlobalId + nom), qavatlar xulosasi (JSON: nomi, balandligi, elementlar soni) |
 | `management` | `SiteCostRates` | Ob'ekt narxlari (bitta yozuv): ishchi soati, texnika / kun, jarima / kun — har biri ixtiyoriy, ≥ 0 |
 
 ### Bog'liqliklar
@@ -161,6 +166,24 @@ Brauzer ("Qavatlar" sahifasi) → GET /overview/ → OverviewView → overview_p
 Narxlar formasi → PUT /cost-rates/ → save_cost_rates() → yangi overview → sahifa qayta chiziladi
 ```
 
+### BIM model (`management/ifc.py`, `save_bim`)
+
+IFC — qurilish modellarining ochiq formati (matnli STEP fayl: `#12=IFCWALL(...);` kabi qatorlar). Kutubxonasiz o'qiladi:
+faqat bino, qavat (`IfcBuildingStorey`) va qavatdagi elementlar soni kerak, geometriya kerak emas.
+
+```
+"BIM" sahifasi → PUT /bim/ (fayl [+ bino]) → BimView → save_bim()
+   → validate_ifc(): kengaytma, ISO-10303-21 sarlavhasi, sxema IFC2X3/IFC4, ≤ 50 MB
+   → read_ifc(): STEP yozuvlari → binolar → qavatlar (balandlik bo'yicha) → elementlar soni (turlar bo'yicha)
+   → bino tanlash: bitta bo'lsa o'zi; bir nechta va tanlanmagan → BimBuildingChoice → 400 + binolar ro'yxati
+   → qavatlar soni = site.floors? aks holda 400
+   → tranzaksiya: ob'ekt qatori qulflanadi → BimModel yangilanadi; eski fayl commit'dan keyin o'chadi
+"Qavatlar" va "BIM" sahifalari → GET /floors/ → har qavatda bim (nomi, elementlar)
+3D ko'rinish (js/pages/site-bim-3d.js) → /floors/ ma'lumotidan izometrik SVG, ranglar — 4D holat
+```
+
+Modelning N-qavati ob'ektning N-qavatiga mos keladi (pastdan yuqoriga, balandlik tartibida).
+
 ### Ro'yxatdan o'tish oqimi
 
 ```
@@ -220,4 +243,5 @@ Kompaniya bu manzillarga murojaat qilsa — **403**.
 | D18 | Material qoldig'i saqlanmaydi — har safar daftardan (keldi − ishlatildi) hisoblanadi; sarf va o'chirish qoldiqni hech bir kunda manfiy qilmasligi kerak (orqa sana bilan ham), material qatori qulflanadi; yozuv tahrirlanmaydi, o'chirib qayta yoziladi; "necha kunga yetadi" = qoldiq ÷ so'nggi 7 kun o'rtacha sarfi (yangi material — o'z kunlariga), < 3 kun ogohlantirish; harakat → material `CASCADE` | Raqam tarixdan hech qachon ajralmaydi, har o'zgarishning sanasi bor; ikki kishi bir qoldiqni ikki marta ishlata olmaydi. `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi, shuning uchun "yozuvi bor material o'chirilmaydi" kodda. Buyurtma / yetkazib beruvchi keyinga qoldirildi |
 | D19 | Kechikish narxi faqat foydalanuvchi kiritgan narxlardan; kiritilmagan narx `null` ("noma'lum"), hech qachon 0 emas; ish soati — kalendar kuniga (davomat yozilgan kunga emas); tavsiyalar belgilangan qoidalar ("AI" deb atalmaydi) va serverda hisoblanadi | Taxminiy raqam aniq ko'rinmasligi kerak: $0 "zarar yo'q" deb o'qiladi. Kechikish kalendar kunlarida, shuning uchun soat ham kalendar kuniga (aks holda ~7/6 ortiqcha). Qoidalar bitta joyda, frontend ularni takrorlamaydi |
 | D20 | Litsenziya va loyiha chizmalari **ixtiyoriy**; eski arizalardan hech narsa so'ralmaydi, admin "yuborilmagan" ko'radi; chizma — bitta PDF ≤ 50 MB, boshqa hujjatlar ≤ 10 MB; butun so'rov ≤ 100 MB (`RequestSizeLimitMiddleware`, `Content-Length` bo'yicha); litsenziya raqami takrorlanmas (PostgreSQL shartli UNIQUE + `Company.clean()` xatoni maydon ostiga qo'yadi) | Litsenziyaning majburiyligi yuristdan aniqlanmagan — majburiy qilish keyin oson, aksincha qiyin. Fayl Django'da diskka yozilib, keyin tekshiriladi — shuning uchun hajm tana o'qilishidan oldin to'xtatiladi (productionda nginx `client_max_body_size` ham). Shartli UNIQUE xatosi Django'da formaga umumiy bo'ladi; oldindan tekshiruv foydalanuvchiga aniq maydonni ko'rsatadi, cheklov esa bir vaqtdagi ikki so'rovdan himoya qiladi |
+| D21 | BIM: IFC fayl serverda **kutubxonasiz** o'qiladi (faqat bino → qavat → elementlar soni); ob'ektga bitta model, almashtiriladi; fayl `documents/bim/` da, xulosa JSON maydonda; model qavatlari soni ob'ektnikiga teng bo'lishi shart; faylda bir nechta bino bo'lsa foydalanuvchi tanlaydi (server ro'yxat beradi); 3D — kutubxonasiz izometrik SVG, qavat rangi 4D holatdan | `ifcopenshell` kabi kutubxona katta va geometriya uchun — bizga faqat sanash kerak; yangi bog'liqlik yo'q. Teng qavatlar soni 4D (qavat holati) va modelni bir-biriga bog'lash uchun; noto'g'ri bino tanlansa xato emas, aniq rad. Three.js o'rniga SVG: CSP (inline style yo'q) saqlanadi, telefonda yengil. **Cheklov:** 3D — sxematik qutilar, haqiqiy geometriya emas; "kim yukladi" saqlanmaydi (kompaniyada bitta foydalanuvchi) |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

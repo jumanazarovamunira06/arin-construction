@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** — (Faza 8 tugadi; keyingisi — Faza 9 rejasini tasdiqlash)
+**Hozirgi vazifa:** Faza 9 tugadi — commit va keyingi faza bo'yicha qaror kutilmoqda
 
 
 
@@ -23,7 +23,7 @@ Faza 6 — Sun'iy yo'ldosh tasviri            TESTED AND PASSED
 Faza F — Frontend (HTML/CSS/JS)             TESTED AND PASSED
 Faza 7 — Loyihani boshqarish                TESTED AND PASSED (7A–7E)
 Faza 8 — Qo'shimcha hujjatlar (litsenziya, loyiha chizmalari)   TESTED AND PASSED
-Faza 9 — BIM (IFC) va 3D ko'rinish          PLANNED
+Faza 9 — BIM (IFC) va 3D ko'rinish          TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE
 ```
 
@@ -270,20 +270,31 @@ Maqsad: kompaniya ob'ektning IFC modelini yuklaydi; qavatlar modeldagi qavatlarg
 soni ko'rinadi; 3D binoda qavatlar 4D rangda.
 
 Kelishilgan qarorlar (2026-12-02): IFC **serverda** o'qiladi, yangi kutubxonasiz (brauzer yuborgan sonlarga
-ishonilmaydi); fayl **50 MB gacha**. Topilgan: MVP'dagi 3D model IFC geometriyasini emas, sonlardan chizilgan binoni
-ko'rsatgan. Keyinga qoldirilgan: haqiqiy geometriya (`ifcopenshell`), element darajasidagi holat, zonalar, kamera, BLE.
+ishonilmaydi); fayl **50 MB gacha**; model qavatlari soni ob'ekt qavatlariga teng bo'lmasa — 400.
+Qo'shimcha (tavsiyalar bilan): **F** — faylda bir nechta bino bo'lsa, kompaniya binoni tanlaydi (server ro'yxatini
+qaytaradi); **G** — 3D ko'rinish kutubxonasiz SVG izometrik bino (qavatlar ustma-ust, 4D rangda), Three.js qo'shilmaydi;
+**H** — IFC fayl saqlanadi (`documents/bim/`), bazada o'qilgan qisqa ma'lumot.
+Topilgan: MVP'dagi 3D model IFC geometriyasini emas, sonlardan chizilgan binoni ko'rsatgan; `samples/namuna_bino.ifc`
+da qavatlar binoga bog'lanmagan (`IFCRELAGGREGATES` yo'q), `samples/navroz_majmuasi.ifc` da 4 ta bino.
+Keyinga qoldirilgan: haqiqiy geometriya (`ifcopenshell`), element darajasidagi holat, zonalar, kamera, BLE.
 
 | # | Vazifa | Qabul mezoni | Holat |
 |---|---|---|---|
 | 9.1 | Talablarni aniqlash | Qarorlar yuqorida yozilgan | TESTED AND PASSED |
-| 9.2 | IFC fayl tekshiruvi | `ISO-10303-21` sarlavha, IFC2X3 / IFC4, ≤ 50 MB; soxta fayl rad; testlar | PLANNED |
-| 9.3 | `management/ifc.py` — sof o'quvchi | Qavatlar balandlik tartibida, qavatdagi elementlar soni; `samples/` to'g'ri; buzuq fayl tushunarli xato; testlar | PLANNED |
-| 9.4 | `BimModel` modeli (ob'ektga bitta), migratsiya | Testlar | PLANNED |
-| 9.5 | Ish qoidasi: yuklash / almashtirish | Model qavatlari soni ≠ ob'ekt qavatlari → 400 o'zbekcha; testlar | PLANNED |
-| 9.6 | API `/api/sites/{id}/bim/` | Begona 404, tasdiqlanmagan 403; testlar | PLANNED |
-| 9.7 | Frontend: yuklash, qavat panelida elementlar | Brauzer tekshiruvi | PLANNED |
-| 9.8 | Frontend: "3D" bo'limi (Three.js o'z serverimizda, CSP buzilmaydi) | Telefon va kompyuterda, JS xatosiz | PLANNED |
-| 9.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D21) | Hammasi o'tadi | PLANNED |
+| 9.2 | IFC fayl tekshiruvi (`core/validators.py`: `validate_ifc`) | `.ifc`, `ISO-10303-21;` sarlavha, `FILE_SCHEMA` IFC2X3 / IFC4 (boshqasi o'zbekcha xabar bilan rad); 50 MB qabul, +1 bayt rad; bo'sh va soxta fayl rad; eski validatorlar o'zgarmagan; `.IFC` katta harfda ham, BOM va bo'sh qatorlarga chidamli; faqat birinchi 64 KB o'qiladi; hajm tekshiruvi umumiy `_check_size` ga ajratildi, eski xabarlar o'zgarmadi (`tests/test_validators.py`, 52 ta, 26 tasi yangi; 11 ta mutatsiya ushlandi); regressiya 187 passed; migratsiya kerak emas | TESTED AND PASSED |
+| 9.3 | `management/ifc.py` — sof o'quvchi | Ikkala namuna: binolar, qavatlar balandlik tartibida, nomi, elementlar turi bo'yicha; ko'p qatorli yozuv, `''`, `\X2\` kirillcha; binoga bog'lanmagan qavatlar bitta binoga; buzuq / qavatsiz fayl — o'zbekcha xato; 50 MB tezligi o'lchanadi (> 10 s bo'lsa to'xtab maslahat). **Natija:** namunalar fayldagi xom sonlar bilan mos (namuna: 128 to'sin, 118 ustun, 90 devor; Navroz: 4 bino 8/3/2/1 qavat); xona (`IfcSpace`) ichidagi element o'z qavatiga; uchastkadagi element hisoblanmaydi; possessive regex — yopilmagan matn < 1 s da rad; 50 MB (1 mln yozuv) 1,1 s, izohli 1,8 s (`tests/test_ifc.py`, 25 ta; 16 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 9.4 | `BimModel` (ob'ektga bitta), migratsiya `management/0006_bim_model` (faqat jadval qo'shadi); `.ifc` kengaytmasi saqlanadi (`core/storage.py`); admin panelda faqat ko'rish, fayl nomi | Fayl, sxema, bino (GlobalId + nom), qavatlar (JSON), yuklangan vaqt ("kim" maydoni yo'q: kompaniyada bitta foydalanuvchi); PostgreSQL'da: bitta ob'ektga bitta (UNIQUE), sxema faqat IFC2X3/IFC4, bino nomi bo'sh emas; ob'ekt bilan o'chadi; `validate_ifc` (`tests/test_bim_model.py` 11 ta + storage 1 ta yangi; 7 ta mutatsiya, migratsiyada ham, ushlandi); regressiya 143 passed | TESTED AND PASSED |
+| 9.5 | Ish qoidasi: yuklash / almashtirish (`save_bim` — `management/models.py`) | Faqat tasdiqlangan ob'ekt; fayl `validate_ifc` + `read_ifc` (xato `file` ostida); qavatlar soni teng emas → "\"Blok A\" modelida 9 ta qavat, ob'ektda esa 12 ta"; bir nechta bino va tanlanmagan → `BimBuildingChoice` (binolar ro'yxati), noma'lum kalit → `building` xatosi; sxema asosiy nomda (IFC4_ADD2 → IFC4); almashtirishda bitta qator, eski fayl faqat commit'dan keyin o'chadi; rad etilgan almashtirishda eski model va fayl joyida; bazada xato bo'lsa yangi fayl o'chadi; ob'ekt qatori qulflanadi (bir vaqtdagi ikki yuklash) (`tests/test_bim_rules.py`, 20 ta; 11 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 9.6 | API `GET`/`PUT /api/sites/{id}/bim/`, `GET …/bim/file/`; `/floors/` da qavatga `bim` | Faqat tasdiqlangan ob'ekt egasi: anonim 401, admin 403, tasdiqlanmagan 403, begona 404 (modeli ham ko'rinmaydi); `PUT` multipart (`file`, `building`) → `{"model"}`; bir nechta bino → 400 `building` + `buildings` ro'yxati, tanlov bilan qayta yuborilsa saqlanadi; fayl yo'li javobda yo'q; yuklab olish `bim-{id}.ifc`, nosniff, no-store; `/floors/` da `bim` (bino, vaqt) va har qavatda `bim` (nomi, elementlar), qavat amallaridan keyin ham (`tests/test_bim_api.py`, 16 ta; 9 ta mutatsiya ushlandi; ortiqcha tekshiruv olib tashlandi); regressiya 247 passed (`test_floors_api` shakl testiga `bim` qo'shildi) | TESTED AND PASSED |
+| 9.7 | Frontend: "BIM" bo'limi (`js/pages/site-bim.js`) | Yuklash, bino tanlash, xato maydon ostida, natija jadvali; "Qavatlar"da elementlar; brauzer tekshiruvi | TESTED AND PASSED — brauzer (Edge, headless) 22/22: yorliq, bo'sh holat, brauzer tekshiruvlari (so'rovsiz), IFC4X3 xatosi fayl ostida, 4 binoli faylda mos bino yo'q → hammasi o'chiq + tushuntirish, yuklash → xabar/karta/9 qatorli jadval, yuklab olish baytma-bayt bir xil, almashtirish (bazada 1 qator), "Qavatlar" panelida "Modelda", 3 qavatli ob'ektda "Maktab" avtomatik tanlanadi, boshqa kompaniya → "Ob'ekt topilmadi.", 360 px siljimaydi, JS xatosi yo'q; sinov ma'lumotlari o'chirildi |
+| 9.8 | Frontend: SVG 3D ko'rinish | 4D ranglar, qavat bosilganda tafsilot, holat o'zgarsa yangilanadi; 360 px, JS xatosiz, CSP buzilmaydi; brauzer tekshiruvi | TESTED AND PASSED — `js/pages/site-bim-3d.js` (kutubxonasiz izometrik SVG; `dom.js` ga `svg()`; `FLOOR_STATUSES` va `elementsText` `choices.js` ga ko'chdi). Brauzer 17/17: 9 qavat × 3 yuz, pastdan yuqoriga; holat klasslari va CSS ranglari (qabul / to'xtatilgan / reja); legenda; inline style yo'q; bosish, Enter, Space (sahifa siljimaydi), Tab bilan yetish; tafsilot: foiz, modeldagi nom, elementlar, to'xtatish sababi; "Qavatlar"da davom ettirilgan qavat 3D da sariq; 200 qavat: raqamlar 1 / har 5-qavat / 200, chizma 70vh oynada aylanadi, Enter bilan tanlash; 360 px siljimaydi; JS / CSP xatosi yo'q. Regressiya: 9.7 (22/22, 2 marta), 8.9 (8/8) |
+| 9.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D21) | Faqat UI: ro'yxatdan o'tish → tasdiqlash → "Navroz" fayli → bino tanlash → 3D; to'liq to'plam o'tadi | TESTED AND PASSED — uchidan-uchigacha (faqat UI) 11/11: mehmon 3 qavatli ob'ektni ro'yxatdan o'tkazdi → admin tasdiqladi → kompaniya "BIM" ni ochdi → 4 binoli fayl → faqat "Maktab" mos va tanlangan → yuklandi → 3D da 3 qavat, jadvalda model nomlari → "Qavatlar"da boshlangan 1-qavat 3D da sariq (sichqoncha bilan pastki qavat bosildi) → IFC yuklab olindi, baytma-bayt bir xil; JS / CSP xatosi yo'q (400 faqat bitta — bino tanlovi); sinov ma'lumotlari va fayllar o'chirildi. To'liq to'plam `--create-db`: **851 passed** (22 daq 43 s; 752 + 99 yangi). Hujjatlar: ARCHITECTURE (API, `BimModel`, BIM oqimi, D21), PROJECT_TREE, CHANGELOG, DEVELOPMENT_HISTORY (F148–F155, C019–C023) |
+
+Bog'liqlik: 9.2 → 9.3 → 9.4 → 9.5 → 9.6 → 9.7 → 9.8 → 9.9 (9.2 va 9.3 bazasiz).
+
+Ma'lum cheklovlar (9): 3D — sxematik ko'rinish (qavatlar qutisi), haqiqiy geometriya emas; juda ko'p qavatda (≈120 dan ortiq) qavat qalinligi 3 birlikka tushadi — sichqoncha bilan aniq bosish qiyin, Tab/Enter va jadval ishlaydi; IFC2X3 / IFC4 dan boshqa sxemalar qabul qilinmaydi; modelning bino tanlovi qavatlar soniga bog'liq.
+
+Topilgan eski xato (Faza 9 ga tegishli emas, 9.8 brauzer tekshiruvida takrorlandi): "Mening arizalarim" (`js/pages/my-applications.js`) yuklanayotganda boshqa sahifaga o'tilsa, kechikkan `/api/auth/me/` javobi yangi sahifa ustidan chiziladi (`stillOn` tekshiruvi yo'q). Tuzatish alohida vazifa sifatida taklif qilinadi — PLANNED.
 
 ---
 
