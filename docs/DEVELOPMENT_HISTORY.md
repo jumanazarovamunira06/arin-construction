@@ -42,10 +42,11 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-02 19:04 — 19:39 | Git | 4 ta commit, `feat/django-backend` va `main` GitHub'ga yuborildi |
 | 2026-12-02 19:41 | Faza 0 (0.5–0.7) | `docs/PROJECT_TREE.md`, shu fayl, `docs/CHANGELOG.md` |
 | 2026-12-02 20:42 | Faza 0 (0.8) | `LOYIHA_XARITASI.md` o'chirildi |
+| 2026-12-02 (8.1–8.2 vaqti noma'lum); 21:03 — 22:15 | Faza 8 | Ixtiyoriy litsenziya va loyiha chizmalari: validator, modellar va migratsiyalar, ro'yxatdan o'tish, so'rov hajmi chegarasi, admin API, frontend |
 
 ## Fayllar tarixi
 
-Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/PROJECT_TREE.md`; shu fayl (F143) oxirida. Keyin o'chirilganlar jadvalda qoladi, holati DELETED.
+Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/PROJECT_TREE.md`; shu fayl (F143); `docs/CHANGELOG.md` (F144, 0.6 da jadvalga tushmay qolgan edi); keyin Faza 8 da yaratilganlar (F145–F147). Keyin o'chirilganlar jadvalda qoladi, holati DELETED.
 
 | ID | Fayl | Yaratilgan (Toshkent) | Faza | Manba | Holat |
 |---|---|---|---|---|---|
@@ -92,8 +93,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F041 | `backend/accounts/admin.py` | 2026-12-01 11:02 | Faza 2 | Write | ACTIVE |
 | F042 | `backend/tests/test_accounts.py` | 2026-12-01 11:02 | Faza 2 | Write | ACTIVE |
 | F043 | `backend/core/__init__.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
-| F044 | `backend/core/validators.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
-| F045 | `backend/tests/test_validators.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
+| F044 | `backend/core/validators.py` | 2026-12-02 00:18 | Faza 3 | Write | MODIFIED |
+| F045 | `backend/tests/test_validators.py` | 2026-12-02 00:18 | Faza 3 | Write | MODIFIED |
 | F046 | `backend/core/storage.py` | 2026-12-02 00:21 | Faza 3 | Write | ACTIVE |
 | F047 | `backend/tests/test_storage.py` | 2026-12-02 00:21 | Faza 3 | Write | ACTIVE |
 | F048 | `backend/companies/__init__.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
@@ -101,7 +102,7 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F050 | `backend/companies/migrations/0001_initial.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
 | F051 | `backend/companies/migrations/__init__.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
 | F052 | `backend/companies/models.py` | 2026-12-02 00:23 | Faza 3 | Write | MODIFIED |
-| F053 | `backend/tests/test_companies.py` | 2026-12-02 00:24 | Faza 3 | Write | ACTIVE |
+| F053 | `backend/tests/test_companies.py` | 2026-12-02 00:24 | Faza 3 | Write | MODIFIED |
 | F054 | `backend/sites/__init__.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
 | F055 | `backend/sites/apps.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
 | F056 | `backend/sites/migrations/__init__.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
@@ -114,8 +115,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F063 | `backend/accounts/views.py` | 2026-12-02 00:44 | Faza 3 | Write | MODIFIED |
 | F064 | `backend/tests/registration_payload.py` | 2026-12-02 00:49 | Faza 3 | Write | MODIFIED |
 | F065 | `backend/tests/test_register_api.py` | 2026-12-02 00:49 | Faza 3 | Write | MODIFIED |
-| F066 | `backend/companies/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | ACTIVE |
-| F067 | `backend/sites/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | ACTIVE |
+| F066 | `backend/companies/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | MODIFIED |
+| F067 | `backend/sites/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | MODIFIED |
 | F068 | `backend/tests/test_admin_panel.py` | 2026-12-02 01:00 | Faza 3 | Write | MODIFIED |
 | F069 | `backend/tests/test_auth.py` | 2026-12-02 01:04 | Faza 4 | Write | MODIFIED |
 | F070 | `backend/accounts/permissions.py` | 2026-12-02 01:30 | Faza 4 | Write | ACTIVE |
@@ -191,7 +192,11 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F140 | `backend/tests/test_overview_api.py` | 2026-12-02 16:30 | Faza 7 (7E) | Write | MODIFIED |
 | F141 | `frontend/js/pages/site-overview.js` | 2026-12-02 16:34 | Faza 7 (7E) | Write | ACTIVE |
 | F142 | `docs/PROJECT_TREE.md` | 2026-12-02 19:41 | Faza 0 (0.5) | Write | MODIFIED |
-| F143 | `docs/DEVELOPMENT_HISTORY.md` | 2026-12-02 | Faza 0 (0.6) | Write | ACTIVE |
+| F143 | `docs/DEVELOPMENT_HISTORY.md` | 2026-12-02 | Faza 0 (0.6) | Write | MODIFIED |
+| F144 | `docs/CHANGELOG.md` | 2026-12-02 20:38 | Faza 0 (0.7) | Write; vaqt — fayl tizimidan (commit `6194e37` 20:43) | MODIFIED |
+| F145 | `backend/companies/migrations/0003_company_license.py` | 2026-12-02 21:03 | Faza 8 (8.3) | buyruq (`makemigrations`); vaqt — fayl tizimidan | ACTIVE |
+| F146 | `backend/sites/migrations/0004_site_project_document.py` | 2026-12-02 21:18 | Faza 8 (8.4) | buyruq (`makemigrations`); vaqt — fayl tizimidan | ACTIVE |
+| F147 | `backend/config/middleware.py` | 2026-12-02 21:35 | Faza 8 (8.5) | Write; vaqt — fayl tizimidan | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -219,3 +224,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C011 | 2026-12-02 | 7D.1 | `management/migrations/0004_materials.py` | Harakat → material `CASCADE` (`RESTRICT` emas) | `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi (D18) |
 | C012 | 2026-12-02 | 7E.5 | `frontend/js/pages/site.js`, `css/app.css` | "Qavatlar" sahifasiga tavsiyalar va kechikish narxi | 7E |
 | C013 | 2026-12-02 19:04 | Git | butun loyiha | 4 ta mantiqiy commit, `main` ga fast-forward, push | Ishni saqlash |
+| C014 | 2026-12-02 | 8.2 | `backend/core/validators.py` | Umumiy `_check`; yangi `validate_project_document` (PDF ≤ 50 MB); eski `validate_document` o'zgarmadi | Chizmalar oddiy hujjatlardan katta |
+| C015 | 2026-12-02 21:03 — 21:18 | 8.3–8.4 | `companies/models.py`, `sites/models.py` + 2 migratsiya | `Company`: litsenziya (3 maydon, 3 ta PostgreSQL cheklovi); `ConstructionSite.project_document` | D20 |
+| C016 | 2026-12-02 21:35 | 8.5 | `config/settings.py`, `config/middleware.py`, `accounts/serializers.py` | Ro'yxatdan o'tishda yangi ixtiyoriy maydonlar; `RequestSizeLimitMiddleware` birinchi, 100 MB | Fayl diskka yozilishidan oldin hajm to'xtatiladi |
+| C017 | 2026-12-02 | 8.6–8.8 | `sites/serializers.py`, `companies/models.py`, `frontend/js/pages/register.js`, `admin-detail.js`, `css/app.css` | Admin API va sahifada litsenziya va chizmalar, "yuborilmagan"; takroriy litsenziya xatosi maydon ostida | Admin tasdiqlashdan oldin hamma hujjatni ko'radi |
+| C018 | 2026-12-02 | 8.9 | `sites/models.py`, `tests/test_admin_review.py` | `review()` da `full_clean` chizmani ham chetlab o'tadi; regressiya testi | 8.4 da qo'shilgan chizma tasdiqlashda qayta tekshirilib, fayl ochiq qolardi (Windows'da o'chirilmasdi); uchidan-uchigacha tekshiruvda topildi |

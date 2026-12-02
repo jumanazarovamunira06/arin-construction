@@ -29,27 +29,28 @@ arin-project/
 │   │   ├── settings.py           Sozlamalar; maxfiy qiymatlar faqat muhit o'zgaruvchilaridan; JWT, til, vaqt zonasi
 │   │   ├── urls.py               Bosh URL'lar: /api/..., /admin/, / (frontend)
 │   │   ├── views.py              Frontend'ni / da berish va CSP sarlavhasi
+│   │   ├── middleware.py         So'rov hajmi chegarasi: Content-Length > 100 MB → 413, tana o'qilmasdan
 │   │   └── asgi.py, wsgi.py      Serverga ulanish nuqtalari (standart)
 │   │
 │   ├── core/                     Bir nechta ilovaga umumiy yordamchilar
 │   │   ├── storage.py            Yuklangan hujjatlar diskda qayerga va qanday (tasodifiy) nom bilan saqlanadi
-│   │   └── validators.py         Hujjat tekshiruvi: turi mazmunidan aniqlanadi, hajm chegarasi
+│   │   └── validators.py         Hujjat tekshiruvi: turi mazmunidan aniqlanadi; hujjat ≤ 10 MB, loyiha chizmasi — PDF ≤ 50 MB
 │   │
 │   ├── accounts/                 Foydalanuvchi va kirish
 │   │   ├── models.py             User (rol: admin / company)
-│   │   ├── serializers.py        Ro'yxatdan o'tish: akkaunt + kompaniya + ob'ekt bitta tranzaksiyada
+│   │   ├── serializers.py        Ro'yxatdan o'tish: akkaunt + kompaniya + ob'ekt (+ ixtiyoriy litsenziya, chizmalar) bitta tranzaksiyada
 │   │   ├── views.py              register, login, refresh, logout, me
 │   │   ├── urls.py               /api/auth/...
 │   │   ├── permissions.py        Rolga qarab ruxsat (IsPlatformAdmin, IsCompany)
 │   │   └── admin.py              Django admin panelidagi ko'rinish
 │   │
 │   ├── companies/                Kompaniya
-│   │   ├── models.py             Company: nomi, STIR, rahbar, aloqa, guvohnoma fayli
+│   │   ├── models.py             Company: nomi, STIR, rahbar, aloqa, guvohnoma fayli, ixtiyoriy litsenziya
 │   │   └── admin.py
 │   │
 │   ├── sites/                    Qurilish ob'ekti arizasi va admin tekshiruvi
-│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, holat; tasdiqlash / rad etish
-│   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, rad etish sababi
+│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish
+│   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, hujjat turlari (5 ta), rad etish sababi
 │   │   ├── views.py              /api/admin/sites/... (faqat admin)
 │   │   ├── urls.py
 │   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
@@ -70,7 +71,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (691 ta)
+│   └── tests/                    pytest testlari (752 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling

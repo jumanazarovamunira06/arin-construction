@@ -43,7 +43,7 @@ main.py (FastAPI) ─── bitta faylda hamma qatlam:
 ```
 backend/
 ├── manage.py            Django buyruqlari (migrate, runserver, createsuperuser)
-├── config/              settings.py (maxfiylar .env dan), urls.py
+├── config/              settings.py (maxfiylar .env dan), urls.py, middleware.py (so'rov hajmi ≤ 100 MB)
 ├── core/                umumiy kod (Django ilovasi emas): fayl validatori, saqlash yo'li
 ├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
 ├── companies/           Company modeli
@@ -56,14 +56,14 @@ backend/
 
 | Manzil | Usul | Kim | Vazifasi |
 |---|---|---|---|
-| `/api/auth/register/` | POST (multipart) | hamma (10/soat) | Kompaniya + ob'ekt + hujjatlar + login, bitta tranzaksiyada |
+| `/api/auth/register/` | POST (multipart) | hamma (10/soat) | Kompaniya + ob'ekt + hujjatlar (+ ixtiyoriy litsenziya va loyiha chizmalari) + login, bitta tranzaksiyada; so'rov > 100 MB → 413 |
 | `/api/auth/login/` | POST | hamma (5/daqiqa) | access + refresh + role |
 | `/api/auth/token/refresh/` | POST | refresh egasi | Yangi juftlik; eski refresh qora ro'yxatga |
 | `/api/auth/logout/` | POST | refresh egasi | Refresh qora ro'yxatga |
 | `/api/auth/me/` | GET | tizimga kirgan | Rol, kompaniya, o'z arizalari holati |
 | `/api/admin/sites/` | GET | admin | Arizalar: filtr, qidiruv, sahifa (20) |
-| `/api/admin/sites/{id}/` | GET | admin | To'liq ariza + hujjat havolalari + sun'iy yo'ldosh |
-| `/api/admin/sites/{id}/documents/{permit\|cadastre\|certificate}/` | GET | admin | Hujjatni yuklab olish (yagona yo'l) |
+| `/api/admin/sites/{id}/` | GET | admin | To'liq ariza (litsenziya raqami va muddati bilan) + hujjat havolalari (yuborilmagan hujjat — `null`) + sun'iy yo'ldosh |
+| `/api/admin/sites/{id}/documents/{permit\|cadastre\|certificate\|license\|project}/` | GET | admin | Hujjatni yuklab olish (yagona yo'l); yuborilmagan hujjat — 404 |
 | `/api/admin/sites/{id}/approve/` | POST | admin | `pending` → `approved` (qator qulfi bilan) |
 | `/api/admin/sites/{id}/reject/` | POST | admin | `pending` → `rejected`, sabab ≥ 10 belgi |
 | `/api/sites/{id}/floors/` | GET | ob'ekt egasi, faqat `approved` | Qavatlar (har birida `actions`, reja sanalari, rejadan farq); umumiy holat va foiz; `schedule` — muddat va prognoz |
@@ -92,8 +92,8 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | Ilova | Model | Vazifasi |
 |---|---|---|
 | `accounts` | `User` (Django `AbstractUser` asosida + `role`) | Kirish uchun foydalanuvchi nomi va parol, rol |
-| `companies` | `Company` | Nomi, tashkiliy shakli, STIR, manzil, rahbar, telefon, email, guvohnoma fayli. Har bir kompaniyaga bitta `User` |
-| `sites` | `ConstructionSite` | Ob'ekt: turi, viloyat/tuman/manzil, kadastr, ruxsatnoma, koordinatalar, qavatlar, maydon, muddatlar, budjet, **holat** (`pending` / `approved` / `rejected`), rad etish sababi |
+| `companies` | `Company` | Nomi, tashkiliy shakli, STIR, manzil, rahbar, telefon, email, guvohnoma fayli; ixtiyoriy litsenziya (raqam — takrorlanmas, hujjat, amal qilish muddati; raqam va hujjat faqat birga). Har bir kompaniyaga bitta `User` |
+| `sites` | `ConstructionSite` | Ob'ekt: turi, viloyat/tuman/manzil, kadastr, ruxsatnoma, koordinatalar, qavatlar, maydon, muddatlar, budjet, ixtiyoriy loyiha chizmalari (bitta PDF ≤ 50 MB), **holat** (`pending` / `approved` / `rejected`), rad etish sababi |
 | `management` | `Floor` | Qavat: raqam, holat (`plan` / `active` / `stopped` / `done`), foiz, to'xtatish sababi, boshlangan va qabul qilingan vaqt |
 | `management` | `Worker` | Kompaniya ishchisi: F.I.Sh., kasb, ixtiyoriy telefon, faol/arxiv (o'chirilmaydi) |
 | `management` | `Attendance` | Ishchi + ob'ekt + kun: holat (keldi/kelmadi/kasal/ta'tilda) va soat; bir ishchi bir kunda bitta yozuv |
@@ -166,11 +166,13 @@ Narxlar formasi → PUT /cost-rates/ → save_cost_rates() → yangi overview �
 ```
 Brauzer: 3 qadamli forma (kompaniya + ob'ekt + login)
   ↓  POST /api/auth/register/   (multipart: matn + fayllar)
+Middleware: Content-Length > 100 MB → 413 (tana o'qilmaydi, diskka hech narsa yozilmaydi)
+  ↓
 URL (config/urls.py → accounts/urls.py)
   ↓
 View
   ↓
-Serializer: STIR 9 raqam, parol qoidalari, fayl turi va hajmi, sanalar
+Serializer: STIR 9 raqam, parol qoidalari, fayl turi va hajmi (hujjat ≤ 10 MB, chizma — PDF ≤ 50 MB), sanalar, litsenziya muddati o'tmagan
   ↓
 Bitta tranzaksiyada: User + Company + ConstructionSite (holat = pending)
   ↓
@@ -217,4 +219,5 @@ Kompaniya bu manzillarga murojaat qilsa — **403**.
 | D17 | Kunlik davomat — butun varaq (`save_day`): yuborilgan ro'yxat shu ob'ekt va kunning to'liq holati, hammasi yoki hech narsa; ishchi qatorlari id tartibida qulflanadi | Xato belgini olib tashlab, ishchini boshqa ob'ektga o'tkazish mumkin; bir ishchini ikki ob'ektda bir vaqtda belgilash 500 emas, tushunarli rad bilan tugaydi. 40 soatlik hafta chegarasi shaxsga tegishli, shuning uchun barcha ob'ektlar soati qo'shiladi |
 | D18 | Material qoldig'i saqlanmaydi — har safar daftardan (keldi − ishlatildi) hisoblanadi; sarf va o'chirish qoldiqni hech bir kunda manfiy qilmasligi kerak (orqa sana bilan ham), material qatori qulflanadi; yozuv tahrirlanmaydi, o'chirib qayta yoziladi; "necha kunga yetadi" = qoldiq ÷ so'nggi 7 kun o'rtacha sarfi (yangi material — o'z kunlariga), < 3 kun ogohlantirish; harakat → material `CASCADE` | Raqam tarixdan hech qachon ajralmaydi, har o'zgarishning sanasi bor; ikki kishi bir qoldiqni ikki marta ishlata olmaydi. `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi, shuning uchun "yozuvi bor material o'chirilmaydi" kodda. Buyurtma / yetkazib beruvchi keyinga qoldirildi |
 | D19 | Kechikish narxi faqat foydalanuvchi kiritgan narxlardan; kiritilmagan narx `null` ("noma'lum"), hech qachon 0 emas; ish soati — kalendar kuniga (davomat yozilgan kunga emas); tavsiyalar belgilangan qoidalar ("AI" deb atalmaydi) va serverda hisoblanadi | Taxminiy raqam aniq ko'rinmasligi kerak: $0 "zarar yo'q" deb o'qiladi. Kechikish kalendar kunlarida, shuning uchun soat ham kalendar kuniga (aks holda ~7/6 ortiqcha). Qoidalar bitta joyda, frontend ularni takrorlamaydi |
+| D20 | Litsenziya va loyiha chizmalari **ixtiyoriy**; eski arizalardan hech narsa so'ralmaydi, admin "yuborilmagan" ko'radi; chizma — bitta PDF ≤ 50 MB, boshqa hujjatlar ≤ 10 MB; butun so'rov ≤ 100 MB (`RequestSizeLimitMiddleware`, `Content-Length` bo'yicha); litsenziya raqami takrorlanmas (PostgreSQL shartli UNIQUE + `Company.clean()` xatoni maydon ostiga qo'yadi) | Litsenziyaning majburiyligi yuristdan aniqlanmagan — majburiy qilish keyin oson, aksincha qiyin. Fayl Django'da diskka yozilib, keyin tekshiriladi — shuning uchun hajm tana o'qilishidan oldin to'xtatiladi (productionda nginx `client_max_body_size` ham). Shartli UNIQUE xatosi Django'da formaga umumiy bo'ladi; oldindan tekshiruv foydalanuvchiga aniq maydonni ko'rsatadi, cheklov esa bir vaqtdagi ikki so'rovdan himoya qiladi |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

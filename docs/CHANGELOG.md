@@ -11,6 +11,11 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 ## 2026-12-02
 
 ### Added
+- **Qo'shimcha hujjatlar (Faza 8).**
+  - Ro'yxatdan o'tishda ixtiyoriy litsenziya: raqami, hujjati (PDF/JPG/PNG ≤ 10 MB) va amal qilish muddati. Raqam va hujjat faqat birga; muddati o'tgan litsenziya qabul qilinmaydi; bir raqam ikki kompaniyada bo'lolmaydi.
+  - Ob'ektning ixtiyoriy loyiha chizmalari: bitta PDF, 50 MB gacha.
+  - Admin ariza sahifasida litsenziya va chizmalar; yuborilmagan hujjat "yuborilmagan" deb ko'rsatiladi (eski arizalar ham). Muddati o'tgan litsenziya belgilanadi.
+  - API: `documents/{license|project}/` yuklab olish; ariza tafsilotida `license_number`, `license_valid_until`, yuborilmagan hujjat havolasi `null` (D20).
 - **Kechikish narxi va tavsiyalar (7E).**
   - "Qavatlar" sahifasida kechikish zarari ko'rsatiladi: ishchi kuchi, texnika va jarima alohida, 1 kunga va jami.
   - Ob'ekt narxlari formasi orqali kiritiladi; kiritilmagan narx "noma'lum" deb ko'rsatiladi, $0 emas (D19).
@@ -52,6 +57,7 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 - Vaqt zonasi `Asia/Tashkent`; "bugun" O'zbekiston sanasi bo'yicha olinadi, server UTC'da ishlasa ham (7B.1, D15).
 
 ### Security
+- **So'rov hajmi chegarasi.** 100 MB dan katta so'rov tanasi o'qilmasdan 413 bilan rad etiladi — katta fayl serverning diskini to'ldira olmaydi (`config/middleware.py`).
 - Har kompaniya faqat o'z ma'lumotini ko'radi.
   - Boshqa kompaniya ob'ekti, ishchisi, materiali va narxi har qanday API'da 404 qaytaradi: hatto borligi ham bilinmaydi.
   - Tasdiqlanmagan o'z ob'ekti — 403.

@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** yo'q — Faza 0 yakunlandi (0.2–0.3 sizning ko'rib chiqishingizni kutmoqda)
+**Hozirgi vazifa:** — (Faza 8 tugadi; keyingisi — Faza 9 rejasini tasdiqlash)
 
 
 
@@ -22,7 +22,9 @@ Faza 5 — Admin tekshiruvi                   TESTED AND PASSED
 Faza 6 — Sun'iy yo'ldosh tasviri            TESTED AND PASSED
 Faza F — Frontend (HTML/CSS/JS)             TESTED AND PASSED
 Faza 7 — Loyihani boshqarish                TESTED AND PASSED (7A–7E)
-Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BIM (IFC), BLE
+Faza 8 — Qo'shimcha hujjatlar (litsenziya, loyiha chizmalari)   TESTED AND PASSED
+Faza 9 — BIM (IFC) va 3D ko'rinish          PLANNED
+Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE
 ```
 
 ---
@@ -239,6 +241,49 @@ asoslangan ("AI" deb atalmaydi); hammasi "Qavatlar" sahifasida (5-bo'lim yo'q); 
 | 7E.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D19) | Faqat UI orqali: yangi ob'ekt (prognoz yo'q, summa o'ylab topilmaydi) → 1-qavat boshlanib qabul qilinadi → karta prognozga o'tadi → narxlar kiritiladi → chiqib qayta kirilganda hammasi joyida (9 ta brauzer tekshiruvi); to'liq to'plam 691 passed; ARCHITECTURE.md: API, hisoblash bo'limi, D19 | TESTED AND PASSED |
 
 Ma'lum cheklovlar (7E): ishchi soati narxi hamma kasb uchun bitta; texnika va jarima summasi qo'lda kiritiladi (shartnomadan); soat — so'nggi 7 kunlik davomat o'rtachasi (yangi ob'ektda bir kunlik ma'lumot ham hisobga olinadi); zarar 7B prognoziga bog'liq — prognoz noaniq bo'lsa, zarar ham taxminiy; tavsiyalar belgilangan qoidalar, o'rganuvchi model emas; valyuta faqat USD.
+
+---
+
+## Faza 8 — Qo'shimcha hujjatlar (litsenziya va loyiha chizmalari)
+
+Maqsad: admin arizani tasdiqlashdan oldin kompaniya litsenziyasini va ob'ekt loyihasini ham ko'radi.
+
+Kelishilgan qarorlar (2026-12-02): litsenziya **ixtiyoriy** (majburiyligi yuristdan aniqlanmaguncha; keyin majburiy
+qilish oson); loyiha chizmalari — **bitta PDF, 50 MB gacha, ixtiyoriy**; eski arizalardan hech narsa so'ralmaydi, admin
+sahifasida "yuborilmagan"; yuborilgandan keyin hujjat qo'shish — alohida vazifa (rejada yo'q).
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 8.1 | Talablarni aniqlash | Qarorlar yuqorida yozilgan | TESTED AND PASSED |
+| 8.2 | Validator: hujjat turiga qarab hajm va tur (`core/validators.py`: umumiy `_check`, yangi `validate_project_document` — faqat PDF, ≤ 50 MB) | Eski `validate_document` nomi, qoidasi va xabarlari o'zgarmagan (eski 13 ta test + xabarlar testi); chizma: 50 MB qabul, +1 bayt rad, JPG/PNG/DWG rad, soxta PDF rad (`tests/test_validators.py`, jami 26 ta; 6 ta mutatsiya ushlandi); regressiya 131 passed; migratsiya kerak emas | TESTED AND PASSED |
+| 8.3 | `Company`: `license_number`, `license_document` (`documents/licenses/`, PDF/JPG/PNG ≤ 10 MB), `license_valid_until`; migratsiya `companies/0003_company_license` (faqat qo'shadi, eski qatorlar `''`/`NULL`) | 3 ta cheklov PostgreSQL'da: raqam va hujjat birga (muddat faqat litsenziya bilan), raqam bosh-oxirida bo'sh joysiz, raqam takrorlanmas (bo'sh raqamlar hisobga olinmaydi); Django `clean()` — o'zbekcha maydon xatolari, raqam tozalanadi; admin panelda fayl nomi (`tests/test_companies.py`, 35 ta, 17 tasi yangi; 7 ta mutatsiya ushlandi); regressiya 158 passed | TESTED AND PASSED |
+| 8.4 | `ConstructionSite.project_document` (`documents/projects/`, `validate_project_document`, ixtiyoriy); migratsiya `sites/0004_site_project_document` (faqat qo'shadi); admin panelda fayl nomi | Chizmasiz ob'ekt to'g'ri; PDF saqlanadi; 11 MB PDF chizma sifatida qabul, ruxsatnoma sifatida rad; > 50 MB, JPG, PNG, soxta PDF rad (`tests/test_sites.py`, 54 ta, 7 tasi yangi; 4 ta mutatsiya ushlandi); regressiya 175 passed | TESTED AND PASSED |
+| 8.5 | Ro'yxatdan o'tish: yangi ixtiyoriy maydonlar + so'rov hajmi chegarasi (100 MB, `config/middleware.py`) | Xatoda bazada ham, diskda ham hech narsa qolmaydi; muddati o'tgan litsenziya rad; >100 MB so'rov 413; 45 test (2 fayl), mutatsiya 8/8, regressiya 250 passed (`--create-db`) | TESTED AND PASSED |
+| 8.6 | Admin API: yangi ma'lumotlar va hujjatni yuklab olish (`license`, `project`) | Ariza tafsilotida litsenziya raqami va muddati; `documents.license`/`project` — havola yoki yuborilmagan bo'lsa `null`; yuklab olish faqat admin (401/403), yuborilmagan 404; fayl yo'li oshkor emas (`tests/test_admin_review.py`, 47 ta, 9 tasi yangi; 7 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 8.7 | Frontend: ro'yxatdan o'tish formasi (`js/pages/register.js`); takroriy litsenziya xatosi endi maydon ostida (`Company.clean()` oldindan tekshiradi, PostgreSQL cheklovi saqlanadi) | 4 ta yangi maydon "(ixtiyoriy)"; chizma faqat PDF, 50 MB (11 MB qabul, 50 MB+1 va JPG rad); raqam/hujjat juftligi va muddat qoidasi brauzerda; o'tgan muddat rad; yangi maydonlarsiz va to'liq ariza yuboriladi (bazada tekshirildi); takroriy raqam → xato maydon ostida, 1-qadamga qaytadi; 360 px da siljish yo'q (21 ta brauzer tekshiruvi); model testlari 81 passed, 2 ta mutatsiya ushlandi | TESTED AND PASSED |
+| 8.8 | Frontend: admin ariza sahifasi (`js/pages/admin-detail.js`) | Kompaniya bo'limida "Litsenziya": raqam va muddat, yo'q bo'lsa "yuborilmagan", muddati o'tgan bo'lsa qizil belgi; hujjatlar 5 ta: yuborilganlari yuklab olinadi (to'g'ri fayl), yuborilmaganlari "yuborilmagan", tugmasiz va so'rovsiz; 360 px da siljish yo'q (13 ta brauzer tekshiruvi) | TESTED AND PASSED |
+| 8.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D20) | Faqat UI orqali: litsenziya va 11 MB chizma bilan ro'yxatdan o'tish → admin litsenziyani ko'radi, ikkala hujjatni yuklab oladi (chizma to'liq) → tasdiqlaydi → kompaniya "Tasdiqlangan" (8 ta brauzer tekshiruvi). Topilgan va tuzatilgan xato: `review()` chizmani qayta tekshirib faylni ochiq qoldirardi → endi chetlab o'tadi, regressiya testi (tuzatishsiz yiqiladi). To'liq to'plam 752 passed (`--create-db`); ARCHITECTURE (API, modellar, oqim, D20), PROJECT_TREE, CHANGELOG, DEVELOPMENT_HISTORY yangilandi | TESTED AND PASSED |
+
+## Faza 9 — BIM (IFC) va 3D ko'rinish
+
+Maqsad: kompaniya ob'ektning IFC modelini yuklaydi; qavatlar modeldagi qavatlarga bog'lanadi, har qavatning elementlari
+soni ko'rinadi; 3D binoda qavatlar 4D rangda.
+
+Kelishilgan qarorlar (2026-12-02): IFC **serverda** o'qiladi, yangi kutubxonasiz (brauzer yuborgan sonlarga
+ishonilmaydi); fayl **50 MB gacha**. Topilgan: MVP'dagi 3D model IFC geometriyasini emas, sonlardan chizilgan binoni
+ko'rsatgan. Keyinga qoldirilgan: haqiqiy geometriya (`ifcopenshell`), element darajasidagi holat, zonalar, kamera, BLE.
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 9.1 | Talablarni aniqlash | Qarorlar yuqorida yozilgan | TESTED AND PASSED |
+| 9.2 | IFC fayl tekshiruvi | `ISO-10303-21` sarlavha, IFC2X3 / IFC4, ≤ 50 MB; soxta fayl rad; testlar | PLANNED |
+| 9.3 | `management/ifc.py` — sof o'quvchi | Qavatlar balandlik tartibida, qavatdagi elementlar soni; `samples/` to'g'ri; buzuq fayl tushunarli xato; testlar | PLANNED |
+| 9.4 | `BimModel` modeli (ob'ektga bitta), migratsiya | Testlar | PLANNED |
+| 9.5 | Ish qoidasi: yuklash / almashtirish | Model qavatlari soni ≠ ob'ekt qavatlari → 400 o'zbekcha; testlar | PLANNED |
+| 9.6 | API `/api/sites/{id}/bim/` | Begona 404, tasdiqlanmagan 403; testlar | PLANNED |
+| 9.7 | Frontend: yuklash, qavat panelida elementlar | Brauzer tekshiruvi | PLANNED |
+| 9.8 | Frontend: "3D" bo'limi (Three.js o'z serverimizda, CSP buzilmaydi) | Telefon va kompyuterda, JS xatosiz | PLANNED |
+| 9.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D21) | Hammasi o'tadi | PLANNED |
 
 ---
 
