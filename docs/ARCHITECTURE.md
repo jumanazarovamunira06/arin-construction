@@ -1,0 +1,220 @@
+# Arxitektura
+
+Bu hujjatda ikki holat bor:
+
+1. **Hozirgi MVP** — ishlaydi (FastAPI + SQLite).
+2. **Django arxitekturasi** — fazalar 1–6 **amalga oshirilgan va testdan o'tgan** (214+ test). Batafsil holat: `docs/PROGRESS.md`.
+
+---
+
+## 1. Hozirgi MVP (EXISTING AT INITIAL AUDIT)
+
+```
+Brauzer (static/app.html, bim.html, camera.html)
+   │   HTTPS + JSON, har 1 soniyada GET /api/state
+   ▼
+main.py (FastAPI) ─── bitta faylda hamma qatlam:
+   ├── CONFIG, MACHINERY, REGIONS        sozlamalar va ma'lumotnomalar
+   ├── Pydantic modellar                 kiruvchi ma'lumotni tekshirish
+   ├── calc_delay_cost(), forecast()     Oltin uchburchak va prognoz
+   ├── recommendations()                 AI tavsiyalar
+   ├── public_state()                    Facade: hamma natija bitta JSON'da
+   ├── simulation_loop()                 har soniyalik fon jarayoni
+   └── 34 ta API manzil
+   │
+   ├── SQLite (arin.db): companies, sessions, projects, alerts, telemetry_logs
+   └── STATE (xotira): bitta aktiv loyihaning jonli holati
+```
+
+**Kamchiliklari** (Django'ga o'tish sabablari):
+
+- hamma narsa bitta 1250 qatorli faylda — o'qish va o'zgartirish qiyin;
+- bir vaqtda faqat **bitta aktiv loyiha** (xotirada);
+- rollar yo'q (admin / kompaniya ajratilmagan);
+- hujjat yuklash va tekshirish jarayoni yo'q;
+- SQLite ko'p foydalanuvchili tizim uchun mo'ljallanmagan.
+
+---
+
+## 2. Django arxitekturasi (AMALGA OSHIRILGAN)
+
+### Tuzilma
+
+```
+backend/
+├── manage.py            Django buyruqlari (migrate, runserver, createsuperuser)
+├── config/              settings.py (maxfiylar .env dan), urls.py
+├── core/                umumiy kod (Django ilovasi emas): fayl validatori, saqlash yo'li
+├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
+├── companies/           Company modeli
+├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, site_approved signali
+├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar; kompaniya API
+└── tests/               pytest-django testlari (PostgreSQL test-bazasida)
+```
+
+### API
+
+| Manzil | Usul | Kim | Vazifasi |
+|---|---|---|---|
+| `/api/auth/register/` | POST (multipart) | hamma (10/soat) | Kompaniya + ob'ekt + hujjatlar + login, bitta tranzaksiyada |
+| `/api/auth/login/` | POST | hamma (5/daqiqa) | access + refresh + role |
+| `/api/auth/token/refresh/` | POST | refresh egasi | Yangi juftlik; eski refresh qora ro'yxatga |
+| `/api/auth/logout/` | POST | refresh egasi | Refresh qora ro'yxatga |
+| `/api/auth/me/` | GET | tizimga kirgan | Rol, kompaniya, o'z arizalari holati |
+| `/api/admin/sites/` | GET | admin | Arizalar: filtr, qidiruv, sahifa (20) |
+| `/api/admin/sites/{id}/` | GET | admin | To'liq ariza + hujjat havolalari + sun'iy yo'ldosh |
+| `/api/admin/sites/{id}/documents/{permit\|cadastre\|certificate}/` | GET | admin | Hujjatni yuklab olish (yagona yo'l) |
+| `/api/admin/sites/{id}/approve/` | POST | admin | `pending` → `approved` (qator qulfi bilan) |
+| `/api/admin/sites/{id}/reject/` | POST | admin | `pending` → `rejected`, sabab ≥ 10 belgi |
+| `/api/sites/{id}/floors/` | GET | ob'ekt egasi, faqat `approved` | Qavatlar (har birida `actions`, reja sanalari, rejadan farq); umumiy holat va foiz; `schedule` — muddat va prognoz |
+| `/api/sites/{id}/floors/{n}/` | PATCH | ob'ekt egasi | `{"progress": 0–99}` — faqat jarayondagi qavat |
+| `/api/sites/{id}/floors/{n}/{start\|accept\|stop\|resume}/` | POST | ob'ekt egasi | Holat o'zgarishi (`stop`: `{"reason"}` 5–1000 belgi); 409 — qoidaga zid |
+| `/api/sites/{id}/attendance/?date=` | GET | ob'ekt egasi, faqat `approved` | Kunlik varaq: kompaniyaning faol ishchilari (+ shu yerda belgisi bor arxivdagilar), `status`/`hours`, `elsewhere` — o'sha kuni band bo'lgan boshqa ob'ekt |
+| `/api/sites/{id}/attendance/?date=` | PUT | ob'ekt egasi | `{"rows": [...]}` — butun varaq, hammasi yoki hech narsa; 400 xatolar ishchi id bo'yicha |
+| `/api/sites/{id}/attendance/week/?date=` | GET | ob'ekt egasi | Du–Ya hafta: kunlar bo'yicha soat, boshqa ob'ektlar soati, >8 soat kunlar, >40 soat belgisi |
+| `/api/workers/[?active=1\|0]` | GET, POST | kompaniya | O'z ishchilari ro'yxati (sahifalanmaydi); qo'shish → 201 |
+| `/api/workers/{id}/` | PATCH | kompaniya | F.I.Sh., kasb, telefon |
+| `/api/workers/{id}/{archive\|restore}/` | POST | kompaniya | Arxivlash / qaytarish (o'chirish yo'q) |
+| `/api/sites/{id}/materials/` | GET, POST | ob'ekt egasi, faqat `approved` | Materiallar: qoldiq, kunlik o'rtacha sarf (so'nggi 7 kun), necha kunga yetadi, `low` (< 3 kun); qo'shish → 201 |
+| `/api/sites/{id}/materials/{mid}/` | PATCH, DELETE | ob'ekt egasi | Nomi, birligi (yozuvi bo'lmasa), narxi; o'chirish faqat yozuvsiz material → 204 |
+| `/api/sites/{id}/materials/{mid}/movements/` | GET, POST | ob'ekt egasi | Material va uning daftari (yangisi birinchi); `{"kind": "receipt"\|"usage", "quantity", "date", "note"}` → 201, yangilangan daftar |
+| `/api/sites/{id}/movements/{id}/` | DELETE | ob'ekt egasi | Xato yozuvni o'chirish (qoldiq hech bir kunda manfiy bo'lmasa) → yangilangan daftar |
+| `/api/sites/{id}/overview/` | GET | ob'ekt egasi, faqat `approved` | Kechikish narxi (holat, kunlar, qismlar 1 kunga va jami, `missing`), kunlik o'rtacha ish soati, narxlar, bugungi tavsiyalar (muhimi birinchi) |
+| `/api/sites/{id}/cost-rates/` | GET, PUT | ob'ekt egasi | Narxlar: ishchi soati, texnika / kun, jarima / kun (USD, `null` = kiritilmagan); PUT — to'liq almashtirish → yangilangan overview |
+
+Kompaniya API'sida begona ob'ekt **404** (borligi ham bilinmaydi), o'z tasdiqlanmagan ob'ekti **403**, admin **403**.
+Har o'zgarishdan keyin javob `GET` bilan bir xil — sahifa doim yangi ma'lumotdan qayta chiziladi.
+
+Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to'plami.
+
+### Ilovalar vazifasi
+
+| Ilova | Model | Vazifasi |
+|---|---|---|
+| `accounts` | `User` (Django `AbstractUser` asosida + `role`) | Kirish uchun foydalanuvchi nomi va parol, rol |
+| `companies` | `Company` | Nomi, tashkiliy shakli, STIR, manzil, rahbar, telefon, email, guvohnoma fayli. Har bir kompaniyaga bitta `User` |
+| `sites` | `ConstructionSite` | Ob'ekt: turi, viloyat/tuman/manzil, kadastr, ruxsatnoma, koordinatalar, qavatlar, maydon, muddatlar, budjet, **holat** (`pending` / `approved` / `rejected`), rad etish sababi |
+| `management` | `Floor` | Qavat: raqam, holat (`plan` / `active` / `stopped` / `done`), foiz, to'xtatish sababi, boshlangan va qabul qilingan vaqt |
+| `management` | `Worker` | Kompaniya ishchisi: F.I.Sh., kasb, ixtiyoriy telefon, faol/arxiv (o'chirilmaydi) |
+| `management` | `Attendance` | Ishchi + ob'ekt + kun: holat (keldi/kelmadi/kasal/ta'tilda) va soat; bir ishchi bir kunda bitta yozuv |
+| `management` | `Material` | Ob'ekt materiali: nomi (ob'ektda takrorlanmaydi, harfga qaramay), birligi, ixtiyoriy narx USD; qoldiq maydoni yo'q |
+| `management` | `MaterialMovement` | Material daftari: "keldi" / "ishlatildi", miqdor > 0, sana, izoh |
+| `management` | `SiteCostRates` | Ob'ekt narxlari (bitta yozuv): ishchi soati, texnika / kun, jarima / kun — har biri ixtiyoriy, ≥ 0 |
+
+### Bog'liqliklar
+
+```
+management ──► sites ──► companies ──► accounts ──► PostgreSQL
+```
+
+Har bir ilova faqat o'ng tomondagilarga tayanadi — aylanma bog'liqlik yo'q. `sites` tasdiqlash paytida
+qavatlar yaratilishi kerakligini `management` ni import qilmasdan, **signal** (`site_approved`) orqali bildiradi.
+
+### Qavat holatlari (4D ranglar)
+
+```
+reja (kulrang) ──boshlash──> jarayonda (sariq) ──qabul qilish──> qabul qilingan (yashil, yakuniy)
+                               │        ^
+                         to'xtatish   davom ettirish
+                               v        │
+                             to'xtatilgan (qizil)
+```
+
+- N-qavat (N−1)-qavat qabul qilinmaguncha boshlanmaydi; to'xtatilgan qavat yuqorisini ham to'xtatadi.
+- Foiz faqat jarayondagi qavatda (0–99); 100% faqat qabul qilishda.
+- Har o'zgarish qavat qatorini qulflaydi (`select_for_update`); har holatning shakli PostgreSQL CHECK bilan himoyalangan.
+
+### Jadval va prognoz (`management/schedule.py`)
+
+Sof funksiyalar: bazaga ham, soatga ham murojaat qilmaydi — "bugun" va qavat sanalari tayyor holda beriladi
+(UTC vaqt Toshkent kuniga `serializers.local_day()` da aylantiriladi).
+
+```
+reja:      start_date..deadline qavatlarga teng bo'linadi (butun sonli bo'lish, oxirgisi muddatda tugaydi)
+reja bo'yicha qurilgan = o'tgan kunlar ulushi × qavatlar soni
+haqiqatda qurilgan     = qavat foizlari yig'indisi / 100
+orqada qolish (kun)    = (reja − haqiqat) × bir qavatga rejadagi kunlar
+tezlik                 = birinchi qavat boshlangandan beri kunlar / haqiqatda qurilgan
+prognoz                = bugun + qolgan qavatlar × tezlik;   farq = prognoz − muddat
+```
+
+Holatlar: `not_started` → `no_forecast` (qabul qilingan qavat yo'q — prognoz ko'rsatilmaydi) → `forecast` → `finished`.
+
+### Kechikish narxi va tavsiyalar (`management/costs.py`, `management/recommendations.py`)
+
+`costs.py` — sof hisoblash (baza va soatsiz). `recommendations.py` bazadan ma'lumot yig'adi va qoidalarni qo'llaydi.
+
+```
+kechikish kunlari = 7B prognozi − muddat (faqat holat "forecast" bo'lsa; ≤ 0 → zarar yo'q)
+ish soati / kun   = so'nggi 7 to'liq kun davomat soatlari ÷ kalendar kunlari (bugun kirmaydi)
+1 kunga           = soat/kun × soat narxi  +  texnika/kun  +  jarima/kun
+zarar             = kechikish kunlari × har bir qism (sentgacha yaxlitlangan kunlik narxdan)
+```
+
+Kiritilmagan narx yoki davomat yo'q → qism `null` va `missing` ro'yxatida, jami faqat ma'lum qismlardan
+(sahifada "kamida $X"). Tavsiyalar qoidalari: kechikish, reja bo'yicha orqada, to'xtatilgan qavat, kam material,
+haftalik > 40 soat, bugungi davomat yo'q, narxlar kiritilmagan. Tartib: `danger` → `warn` → `info` → `ok`.
+
+```
+Brauzer ("Qavatlar" sahifasi) → GET /overview/ → OverviewView → overview_payload()
+   → site_overview(): site_schedule() + labor_hours_per_day() + delay_cost() + qoidalar → JSON
+Narxlar formasi → PUT /cost-rates/ → save_cost_rates() → yangi overview → sahifa qayta chiziladi
+```
+
+### Ro'yxatdan o'tish oqimi
+
+```
+Brauzer: 3 qadamli forma (kompaniya + ob'ekt + login)
+  ↓  POST /api/auth/register/   (multipart: matn + fayllar)
+URL (config/urls.py → accounts/urls.py)
+  ↓
+View
+  ↓
+Serializer: STIR 9 raqam, parol qoidalari, fayl turi va hajmi, sanalar
+  ↓
+Bitta tranzaksiyada: User + Company + ConstructionSite (holat = pending)
+  ↓
+PostgreSQL  (fayllar — diskdagi media/ papkasida, bazada faqat yo'li)
+  ↓
+Javob: 201 + ariza holati
+```
+
+**Tranzaksiya** — uchta yozuv yoki hammasi saqlanadi, yoki hech biri. Masalan, fayl xato bo'lsa,
+"yarim ro'yxatdan o'tgan" kompaniya qolib ketmaydi.
+
+### Admin tekshiruvi oqimi
+
+```
+Admin → GET  /api/admin/sites/?status=pending     kutayotgan arizalar
+      → GET  /api/admin/sites/{id}/               hujjatlar + koordinata
+      → POST /api/admin/sites/{id}/approve/       holat = approved
+      → POST /api/admin/sites/{id}/reject/        holat = rejected + sabab
+```
+
+Kompaniya bu manzillarga murojaat qilsa — **403**.
+
+---
+
+## 3. Muhim qarorlar
+
+| № | Qaror | Sabab |
+|---|---|---|
+| D1 | FastAPI'dan Django + DRF'ga o'tish | `CLAUDE.md` talabi; rollar, admin paneli, fayl yuklash, ORM va migratsiyalar tayyor |
+| D2 | SQLite o'rniga PostgreSQL | Ko'p foydalanuvchili tizim; `CLAUDE.md` talabi. Kompyuterda PostgreSQL 18 o'rnatilgan |
+| D3 | Parollar Django'ning standart xeshlashi bilan (PBKDF2) | O'zimiz yozgan shifrlashdan ishonchliroq |
+| D4 | JWT (simplejwt) | Brauzer va keyinchalik mobil ilova uchun bir xil kirish |
+| D5 | Hujjatlar admin tomonidan qo'lda tekshiriladi | Kadastr va ruxsatnoma reyestrining ochiq API'si yo'q |
+| D6 | Sun'iy yo'ldosh tasviri — Esri World Imagery; backend faqat URL tuzadi (`sites/satellite.py`), rasmni admin brauzeri yuklaydi | Yangi kutubxona yo'q, internetsiz test qilinadi. **Cheklov:** prototip uchun manba ko'rsatilgan holda mumkin; production uchun ArcGIS akkaunt/kalit kerak. Tasvir sanasi noma'lum |
+| D8 | Hujjatlar faqat ruxsat tekshiriladigan API orqali (`MEDIA_URL` yo'q), tasodifiy UUID nomlar | Begona fayllarni taxmin qilib ochib bo'lmaydi |
+| D9 | Qoidalar ham Django'da, ham PostgreSQL CHECK cheklovlarida | Django chetlab o'tilsa ham noto'g'ri ma'lumot yozilmaydi |
+| D10 | Ariza qarori `select_for_update` bilan | Ikki admin bir vaqtda qaror qilsa, faqat birinchisi qo'llanadi |
+| D11 | Ko'rib chiqqan admin `PROTECT` (o'chirib bo'lmaydi) | Kim tasdiqlagani har doim ma'lum |
+| D12 | Loyihani boshqarish alohida `management` ilovasida | `sites` — ariza va tekshiruv; `management` — qurilish jarayoni (keyin ishchilar, materiallar) |
+| D13 | Qavatlar ariza tasdiqlanganda signal orqali, o'sha tranzaksiyada yaratiladi | Bog'liqlik bir tomonlama; qavat yaratish yiqilsa tasdiqlash ham bekor |
+| D14 | Ruxsat etilgan amallar (`actions`) serverda hisoblanadi, frontend qoidalarni takrorlamaydi | Qoidalar bitta joyda; test har holat × har amal bo'yicha moslikni tekshiradi |
+| D15 | `TIME_ZONE = 'Asia/Tashkent'`, "bugun" — `timezone.localdate()` (`date.today()` emas) | Server UTC'da ishlasa ham sana O'zbekiston bo'yicha; bazada vaqt UTC'da qoladi |
+| D16 | Reja muddat bo'yicha teng bo'linadi; prognoz kamida 1 qavat qabul qilingandan keyin | Qo'shimcha ma'lumot kiritmasdan ishlaydi; ishonchsiz raqam ko'rsatilmaydi. **Cheklov:** bitta tez qabul qilingan qavatdan prognoz haddan tashqari optimistik chiqishi mumkin |
+| D17 | Kunlik davomat — butun varaq (`save_day`): yuborilgan ro'yxat shu ob'ekt va kunning to'liq holati, hammasi yoki hech narsa; ishchi qatorlari id tartibida qulflanadi | Xato belgini olib tashlab, ishchini boshqa ob'ektga o'tkazish mumkin; bir ishchini ikki ob'ektda bir vaqtda belgilash 500 emas, tushunarli rad bilan tugaydi. 40 soatlik hafta chegarasi shaxsga tegishli, shuning uchun barcha ob'ektlar soati qo'shiladi |
+| D18 | Material qoldig'i saqlanmaydi — har safar daftardan (keldi − ishlatildi) hisoblanadi; sarf va o'chirish qoldiqni hech bir kunda manfiy qilmasligi kerak (orqa sana bilan ham), material qatori qulflanadi; yozuv tahrirlanmaydi, o'chirib qayta yoziladi; "necha kunga yetadi" = qoldiq ÷ so'nggi 7 kun o'rtacha sarfi (yangi material — o'z kunlariga), < 3 kun ogohlantirish; harakat → material `CASCADE` | Raqam tarixdan hech qachon ajralmaydi, har o'zgarishning sanasi bor; ikki kishi bir qoldiqni ikki marta ishlata olmaydi. `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi, shuning uchun "yozuvi bor material o'chirilmaydi" kodda. Buyurtma / yetkazib beruvchi keyinga qoldirildi |
+| D19 | Kechikish narxi faqat foydalanuvchi kiritgan narxlardan; kiritilmagan narx `null` ("noma'lum"), hech qachon 0 emas; ish soati — kalendar kuniga (davomat yozilgan kunga emas); tavsiyalar belgilangan qoidalar ("AI" deb atalmaydi) va serverda hisoblanadi | Taxminiy raqam aniq ko'rinmasligi kerak: $0 "zarar yo'q" deb o'qiladi. Kechikish kalendar kunlarida, shuning uchun soat ham kalendar kuniga (aks holda ~7/6 ortiqcha). Qoidalar bitta joyda, frontend ularni takrorlamaydi |
+| D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

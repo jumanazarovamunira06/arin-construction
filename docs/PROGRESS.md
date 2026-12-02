@@ -1,0 +1,253 @@
+# Rivojlanish holati (PROGRESS)
+
+**Holatlar:** PLANNED · IN PROGRESS · IMPLEMENTED · TESTING · TESTED AND PASSED · FAILED · BLOCKED · DEFERRED
+
+**Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
+
+**Hozirgi vazifa:** yo'q — Faza 7 (7A–7E) yakunlandi; keyingi qadam kelishilishi kerak
+
+
+**Keyinga qoldirilgan (DEFERRED):** 0.5–0.8 — kod paydo bo'lganda yoziladi.
+
+---
+
+## Yo'l xaritasi
+
+```
+Faza 0 — Audit va hujjatlar                 IN PROGRESS (0.5–0.8 DEFERRED)
+Faza 1 — Django loyihasini sozlash          TESTED AND PASSED
+Faza 2 — Foydalanuvchilar (accounts)        TESTED AND PASSED
+Faza 3 — Ro'yxatdan o'tish (kompaniya + ob'ekt + hujjatlar)   TESTED AND PASSED
+Faza 4 — Kirish (JWT)                       TESTED AND PASSED
+Faza 5 — Admin tekshiruvi                   TESTED AND PASSED
+Faza 6 — Sun'iy yo'ldosh tasviri            TESTED AND PASSED
+Faza F — Frontend (HTML/CSS/JS)             TESTED AND PASSED
+Faza 7 — Loyihani boshqarish                TESTED AND PASSED (7A–7E)
+Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BIM (IFC), BLE
+```
+
+---
+
+## Faza 0 — Audit va hujjatlar
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 0.1 | FastAPI uchun yaratilgan `backend/`, `frontend/` papkalarini o'chirish | Papkalar yo'q; `main.py`, `static/`, `arin.db` tegilmagan | TESTED AND PASSED |
+| 0.2 | `docs/PROJECT_OVERVIEW.md` | Maqsad, muammo, rollar, funksiyalar, texnologiyalar yozilgan | IMPLEMENTED (ko'rib chiqish kutilmoqda) |
+| 0.3 | `docs/ARCHITECTURE.md` | MVP holati va Django rejasi, bog'liqliklar, oqimlar, qarorlar | IMPLEMENTED (ko'rib chiqish kutilmoqda) |
+| 0.4 | `docs/PROGRESS.md` | Fazalar, vazifalar, holatlar | IMPLEMENTED |
+| 0.5 | `docs/PROJECT_TREE.md` | Haqiqiy fayl daraxti, har bir muhim fayl vazifasi bilan | DEFERRED |
+| 0.6 | `docs/DEVELOPMENT_HISTORY.md` | Mavjud fayllar "EXISTING AT INITIAL AUDIT", shu sessiyadagi o'zgarishlar | DEFERRED |
+| 0.7 | `docs/CHANGELOG.md` | MVP'dagi asosiy imkoniyatlar va Django'ga o'tish qarori | DEFERRED |
+| 0.8 | `LOYIHA_XARITASI.md` ni o'chirish (o'rniga shu fayl) | Alohida ruxsat bilan; mazmuni `docs/` da saqlangan | DEFERRED |
+
+## Faza 1 — Django loyihasini sozlash
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 1.1 | Paketlarni o'rnatish: `django`, `djangorestframework`, `psycopg`, `djangorestframework-simplejwt`, `pytest-django`, `python-dotenv` | `pip` xatosiz; versiyalar `backend/requirements.txt` da qayd etilgan | TESTED AND PASSED |
+| 1.2 | `backend/` ichida Django loyihasi (`config/`, `manage.py`) | `python manage.py check` → xato yo'q | TESTED AND PASSED |
+| 1.3 | `.env` va `.env.example`; `settings.py` maxfiy qiymatlarni `.env` dan o'qiydi | `SECRET_KEY`, baza paroli kodda yo'q; `.env` `.gitignore` da | TESTED AND PASSED |
+| 1.4 | PostgreSQL'da `arin` bazasi va foydalanuvchisi; Django'ni ulash | `python manage.py migrate` PostgreSQL'da muvaffaqiyatli | TESTED AND PASSED |
+| 1.5 | pytest-django sozlash va birinchi test | Test PostgreSQL test-bazasida ishlaydi va o'tadi | TESTED AND PASSED |
+
+**Bog'liqlik:** 1.1 → 1.2 → 1.3 → 1.4 → 1.5 (har biri oldingisiga tayanadi).
+
+**1.4 uchun sizdan kerak:** PostgreSQL o'rnatishda o'rnatilgan `postgres` paroli. Uni chatga emas, `.env` fayliga o'zingiz yozasiz.
+
+## Faza 2 — Foydalanuvchilar (accounts)
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 2.1 | Bo'sh `arin` bazasini qayta yaratish (ruxsat bilan) | 0 ta jadval; ma'lumot yo'qolmagan (oldin 0 qator edi) | TESTED AND PASSED |
+| 2.2 | `accounts` ilovasi, `INSTALLED_APPS` | `manage.py check` xatosiz | TESTED AND PASSED |
+| 2.3 | `User(AbstractUser)` + `role` (admin / company) | Sukut `company`; superuser `admin`; PostgreSQL CHECK cheklovi | TESTED AND PASSED |
+| 2.4 | `AUTH_USER_MODEL`, migratsiya | `accounts_user` bor, `auth_user` yo'q | TESTED AND PASSED |
+| 2.5 | Django admin paneli | `/admin/accounts/user/` ro'yxat va rolni ko'rsatadi | TESTED AND PASSED |
+| 2.6 | Model testlari (`tests/test_accounts.py`) | 7 ta test o'tadi | TESTED AND PASSED |
+| 2.7 | Haqiqiy admin (`createsuperuser`) | Admin `/admin/` ga kira oladi | TESTED AND PASSED |
+
+## Faza 3 — Ro'yxatdan o'tish (kompaniya + ob'ekt + hujjatlar)
+
+Eski "5 — ob'ekt va hujjatlar" fazasi shu yerga qo'shildi: ob'ekt va hujjatlar ro'yxatdan o'tishning bir qismi.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 3.1 | Fayl validatori `core/validators.py` (PDF/JPG/PNG, ≤ 10 MB, turi baytlardan) | `.exe` → `.pdf` rad etiladi; 10 MB + 1 bayt rad etiladi | TESTED AND PASSED |
+| 3.2 | Media: `backend/media/`, tasodifiy fayl nomlari, Git va ochiq internetdan yopiq | Nomni taxmin qilib bo'lmaydi; `media/` `.gitignore` da | TESTED AND PASSED |
+| 3.3 | `companies` ilovasi, `Company` modeli | STIR 9 raqam va takrorlanmas; telefon `+998XXXXXXXXX` | TESTED AND PASSED |
+| 3.4 | `Company` testlari (`tests/test_companies.py`) | 18 ta test o'tadi | TESTED AND PASSED |
+| 3.5 | `sites` ilovasi, `ConstructionSite` modeli | Holat `pending`; muddat > boshlanish; koordinata O'zbekistonda; qavat 1–200; maydon, budjet > 0; ruxsatnoma takrorlanmas | TESTED AND PASSED |
+| 3.6 | `ConstructionSite` testlari (`tests/test_sites.py`) | 42 ta test, chegaraviy qiymatlar bilan | TESTED AND PASSED |
+| 3.7 | `RegistrationSerializer` (`accounts/serializers.py`) | Xatolar maydon nomi bilan qaytadi | TESTED AND PASSED |
+| 3.8 | Serializer testlari (`tests/test_registration_serializer.py`) | 16 ta test o'tadi | TESTED AND PASSED |
+| 3.9 | `POST /api/auth/register/` (multipart, bitta tranzaksiya) | 201, holat `pending`, javobda parol yo'q; xatoda yetim fayl qolmaydi | TESTED AND PASSED |
+| 3.10 | API testlari (`tests/test_register_api.py`) | Xatoda 400 va bazada ham, diskda ham hech narsa qolmaydi | TESTED AND PASSED |
+| 3.11 | `Company` va `Site` admin panelda (`tests/test_admin_panel.py`) | Admin ko'radi; holat faqat o'qish uchun; kompaniya kira olmaydi | TESTED AND PASSED |
+
+**Keyinga qoldirilgan:** SMS orqali telefonni tasdiqlash (tashqi xizmat kerak); ro'yxatdan o'tish rate limit (4-fazada).
+
+## Faza 4 — Kirish (JWT)
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 4.1 | DRF + JWT sozlamalari; sukut bo'yicha API kirishni talab qiladi | Tokensiz → 401; sessiya cookie API uchun hisoblanmaydi; `/register/` ochiq | TESTED AND PASSED |
+| 4.2 | `POST /api/auth/login/` → access, refresh, role; rol tokenda | To'g'ri → 200; xato parol / bloklangan → 401 | TESTED AND PASSED |
+| 4.3 | `POST /api/auth/token/refresh/` (rotatsiya) | Eski refresh qayta ishlamaydi | TESTED AND PASSED |
+| 4.4 | `POST /api/auth/logout/` (blacklist) | Chiqishdan keyin refresh ishlamaydi; access 15 daqiqagacha ishlaydi (JWT cheklovi) | TESTED AND PASSED |
+| 4.5 | `GET /api/auth/me/` | Kompaniya o'z arizasi holatini ko'radi; begona ma'lumot yo'q | TESTED AND PASSED |
+| 4.6 | `IsPlatformAdmin`, `IsCompany` ruxsatlari | Kompaniya admin API'siga → 403; `is_staff` admin qilmaydi | TESTED AND PASSED |
+| 4.7 | Rate limit: login 5/daqiqa, ro'yxatdan o'tish 10/soat | 6-urinish → 429; IP bo'yicha; refresh va `/me` ta'sirlanmaydi | TESTED AND PASSED |
+| 4.8 | Testlar (`tests/test_auth.py`, 44 ta) + to'liq to'plam | 174 ta test o'tadi | TESTED AND PASSED |
+
+## Faza 5 — Admin tekshiruvi
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 5.1 | `reviewed_by` (PROTECT), `reviewed_at`; `site_review_matches_status` cheklovi | `pending` ↔ ko'rib chiquvchi yo'q; qaror ↔ ko'rib chiquvchi bor | TESTED AND PASSED |
+| 5.2 | `GET /api/admin/sites/` — filtr, qidiruv, 20 tadan sahifa | Admin 200; kompaniya 403; tokensiz 401 | TESTED AND PASSED |
+| 5.3 | `GET /api/admin/sites/{id}/` | Fayl yo'li oshkor bo'lmaydi; noma'lum id → 404 | TESTED AND PASSED |
+| 5.4 | `GET .../documents/{permit\|cadastre\|certificate}/` | Faqat admin; `nosniff`, `attachment`; noma'lum tur → 404 | TESTED AND PASSED |
+| 5.5 | `POST .../approve/` | Admin va vaqt yoziladi; qayta qaror → 409 | TESTED AND PASSED |
+| 5.6 | `POST .../reject/` | Sabab ≥ 10 belgi, aks holda 400 | TESTED AND PASSED |
+| 5.7 | Bir vaqtdagi ikki qaror (`select_for_update`) | Faqat birinchisi qo'llanadi (qulfsiz test yiqilishi tasdiqlandi) | TESTED AND PASSED |
+| 5.8 | `HasApprovedSite` | Faqat egasi va faqat `approved` | TESTED AND PASSED |
+| 5.9 | `tests/test_admin_review.py` + to'liq to'plam | 214 ta test o'tadi | TESTED AND PASSED |
+
+**Keyinga qoldirilgan:** rad etilgan arizani qayta yuborish; email/SMS xabarnoma; kompaniyaning o'z hujjatlarini yuklab olishi.
+
+## Faza 6 — Sun'iy yo'ldosh tasviri
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 6.1 | `sites/satellite.py` — 500 × 500 m bbox, Esri rasm URL, OSM havola, manba | Backend faqat URL tuzadi, tashqi so'rov yo'q | TESTED AND PASSED |
+| 6.2 | Unit testlar (`tests/test_satellite.py`, 13 ta) | 250 m ≈ 0.002246°; maydon yerda kvadrat; O'zbekiston chekkalarida ishlaydi | TESTED AND PASSED |
+| 6.3 | `GET /api/admin/sites/{id}/` ga `satellite` bloki | Admin ko'radi; kompaniya 403 | TESTED AND PASSED |
+| 6.4 | To'liq test to'plami | 229 ta test o'tadi | TESTED AND PASSED |
+| 6.5 | Qo'lda: Yunusobod sinov nuqtasi URL'i | Esri 200, `image/jpeg`, 800×800; rasmda shahar hududi ko'rindi | TESTED AND PASSED |
+| 6.6 | `docs/ARCHITECTURE.md` (API jadvali, D6, D8–D11) | Yangilandi | TESTED AND PASSED |
+
+**Cheklovlar:** Esri — production uchun ArcGIS akkaunt/kalit kerak; tasvir sanasi noma'lum; avtomatik tahlil yo'q.
+
+---|---|
+| 6 — sun'iy yo'ldosh | Koordinata bo'yicha Esri World Imagery tasviri |
+
+## Faza F — Frontend (oddiy HTML/CSS/JS, Django `/` da beradi)
+
+**Qarorlar:** texnologiya — oddiy HTML/CSS/JS (build yo'q); tokenlar — access xotirada, refresh `sessionStorage` da
+(production'da `httpOnly` cookie'ga o'tkazish tavsiya etiladi); hash-routing (`/#/login`); CSP sarlavhasi.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| F1 | Django `frontend/` ni `/` da, css/js ni `/static/` da beradi | `/` 200 + CSP; `/api`, `/admin` o'zgarmagan (`tests/test_frontend.py`, 7 ta) | TESTED AND PASSED |
+| F2 | Sahifa qobig'i: Eco mavzu, o'zbekcha, mobil | 360 px da gorizontal siljish 0; XSS sinovi o'tdi; CSP va konsol xatosi yo'q | TESTED AND PASSED |
+| F3 | `api.js`: token, avtomatik refresh, maydon xatolari | Refresh muvaffaqiyatsiz → login; parallel 401 da 1 ta refresh (mutatsiya bilan tasdiqlangan) | TESTED AND PASSED |
+| F4 | `router.js`: rolga qarab ruxsat | 3 rol × 6 manzil jadvali, Orqaga, Chiqish, buzilgan sessiya (26 ta brauzer tekshiruvi) | TESTED AND PASSED |
+| F5 | Kirish sahifasi | Xato parol, 429, aloqa yo'q — o'zbekcha; Enter; 1 ta so'rov; kompaniya → #/my | TESTED AND PASSED |
+| F6 | Ro'yxatdan o'tish (3 qadam, fayllar) | 201; takroriy STIR maydon ostida + 1-qadamga qaytdi; .exe va 10 MB+ rad; Orqaga saqlaydi (14 ta tekshiruv) | TESTED AND PASSED |
+| F6.1 | Backend xabarlari o'zbekchada (`LANGUAGE_CODE='uz'`, `locale/uz/…/django.po`, model nomlari) | Unique, parol, DRF, JWT xabarlari o'zbekcha; to'liq to'plam 236 passed | TESTED AND PASSED |
+| F7 | Kompaniya: mening arizalarim | 3 holat, sabab (HTML matn bo'lib qoladi), 'Yangilash', mobil (11 ta tekshiruv) | TESTED AND PASSED |
+| F8 | Admin: arizalar ro'yxati | Filtr, qidiruv, sahifalash (20 ta), barqaror tartib (-created_at, -id), filtrlar saqlanadi, XSS, mobil kartochkalar (20 ta tekshiruv) | TESTED AND PASSED |
+| F9 | Admin: bitta ariza | Hujjat yuklab olish (token faqat o'z serverga), sun'iy yo'ldosh + yuklanmasa xabar, tasdiqlash (so'rov bilan) / rad etish (≥10 belgi), 409 o'zbekcha, kechikkan javob yangi sahifani buzmaydi (20 ta tekshiruv) | TESTED AND PASSED |
+| F10 | Chiqish va yakuniy tekshiruv | Ro'yxatdan o'tish → admin rad etadi → kompaniya sababni ko'radi; har chiqishdan keyin refresh token serverda bekor, 'Orqaga' himoyalangan sahifani ochmaydi (19 ta tekshiruv); backend to'liq to'plami o'tdi | TESTED AND PASSED |
+
+---
+
+## Faza 7 — Loyihani boshqarish (tasdiqlangan ob'ekt uchun)
+
+Modullar: **7A** qavatlar va progress → 7B jadval va prognoz → 7C ishchilar va davomat → 7D materiallar →
+7E kechikish narxi va tavsiyalar. Keyinga qoldirilgan: ob-havo API, SOS, AI kamera, BIM (IFC), BLE.
+
+Kelishilgan qarorlar: yangi `management` ilovasi; qavatlar ariza tasdiqlanganda yaratiladi; faqat kompaniya
+o'zgartiradi (admin ko'rishi keyinroq); bir nechta qavat parallel "jarayonda" bo'lishi mumkin, sharti —
+pastki qavat qabul qilingan.
+
+### 7A — Qavatlar va progress
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 7A.1 | `management` ilovasi, `Floor` modeli, migratsiya | 7 ta qoida bazada (UNIQUE + CHECK); har holat o'z shakliga ega; admin panelda faqat ko'rish (`tests/test_floors.py`, 22 ta) | TESTED AND PASSED |
+| 7A.2 | Tasdiqlashda qavatlar yaratiladi (signal `site_approved`) + ma'lumot migratsiyasi | N ta "reja" qavat; rad etishda yo'q; xatoda tasdiqlash ham bekor (mutatsiya bilan tasdiqlangan); migratsiya takrorlansa dublikat yo'q (7 ta test); dev bazada "arin" → 12 qavat | TESTED AND PASSED |
+| 7A.3 | Ish qoidalari: boshlash, foiz, qabul qilish, to'xtatish, davom ettirish | Pastki qavat qabul qilinmaguncha boshlanmaydi; foiz 0–99 butun son; sabab 5–1000 belgi; noto'g'ri o'tish → `FloorStateError` (o'zbekcha); qator qulfi mutatsiya bilan tasdiqlangan (`tests/test_floor_rules.py`, 38 ta) | TESTED AND PASSED |
+| 7A.4 | API `/api/sites/{id}/floors/…` | Faqat egasi va faqat tasdiqlangan ob'ekt; boshqa kompaniya 404, tasdiqlanmagan 403, admin 403; 400 maydon bilan, 409 o'zbekcha; har javobda `actions` (`tests/test_floors_api.py`, 25 ta) | TESTED AND PASSED |
+| 7A.5 | Backend testlari | To'liq to'plam 331 passed; qo'shildi: `actions` haqiqiy qoidalarga mos (har holat × har amal, mutatsiya bilan tasdiqlangan), admin panelda qavatlar faqat ko'rish | TESTED AND PASSED |
+| 7A.6 | Frontend: "Ob'ektni ochish", `#/sites/{id}` rangli qavatlar | Bino ko'rinishi (yuqori qavat tepada), 4 rang, tugmalar faqat `actions` dan; foiz surgichi, qabul qilishda so'rov, to'xtatish sababi, 409 → haqiqiy holat; XSS yo'q; begona ob'ekt 404; 360 px da panel birinchi (20 ta tekshiruv) | TESTED AND PASSED |
+| 7A.7 | Uchidan-uchigacha tekshiruv va hujjatlar | Ro'yxatdan o'tish → admin tasdiqlaydi → 4 ta kulrang qavat → boshlash, 50%, qabul qilish → 2-qavat ochiladi → qayta yuklashda saqlangan → chiqish (11 ta tekshiruv); to'liq to'plam 333 passed; ARCHITECTURE yangilandi (API, management, D12–D14) | TESTED AND PASSED |
+
+### 7B — Jadval va prognoz
+
+Kelishilgan qarorlar: `TIME_ZONE = Asia/Tashkent`; reja muddat bo'yicha qavatlarga teng bo'linadi; prognoz kamida
+1 ta qavat qabul qilingandan keyin; jadval qavatlar javobi ichida qaytadi (alohida endpoint yo'q).
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 7B.1 | `TIME_ZONE = 'Asia/Tashkent'`; ruxsatnoma tekshiruvi `date.today()` → `timezone.localdate()` | UTC 20:30 da Toshkent sanasi ishlatiladi (2 ta mutatsiya bilan tasdiqlangan); API vaqtlari `+05:00`; to'liq to'plam 334 passed | TESTED AND PASSED |
+| 7B.2 | `management/schedule.py` — sof hisoblash funksiyalari | Reja oraliqlari (uzluksiz, oxirgisi muddatda), reja va haqiqat, tezlik, prognoz, 4 holat; 1/200 qavat, boshlanmagan, oldinda, orqada, muddat o'tgan, birinchi kunda qabul (`tests/test_schedule.py`, 19 ta; 2 ta mutatsiya) | TESTED AND PASSED |
+| 7B.3 | API: qavatlar javobiga `schedule` va har qavatga reja sanalari | `schedule` (holat, reja/haqiqat, tezlik, prognoz) va har qavatga `plan_start`, `plan_end`, `deviation_days`; har amaldan keyin yangilanadi; UTC vaqt Toshkent kuniga aylantiriladi (mutatsiya bilan tasdiqlangan); 5 ta yangi API testi | TESTED AND PASSED |
+| 7B.4 | Frontend: "Muddat va prognoz" kartochkasi, qavat panelida reja sanalari | Muddat, prognoz (qizil/yashil), tezlik, reja va haqiqat; qavat rejasi va farqi; qabul qilingach darhol yangilanadi; boshlanmagan / ma'lumot yetarli emas ochiq aytiladi; sana formati bir xil KK.OO.YYYY (12 ta tekshiruv) | TESTED AND PASSED |
+| 7B.5 | Testlar, brauzer tekshiruvi, hujjatlar | To'liq to'plam 357 passed; uchidan-uchigacha ssenariyga muddat kartochkasi qo'shildi (13 ta tekshiruv); ARCHITECTURE: prognoz formulasi, D15–D16 | TESTED AND PASSED |
+
+### 7C — Ishchilar va davomat
+
+Kelishilgan qarorlar: ishchilar ro'yxati kompaniya darajasida, davomat ob'ekt bo'yicha; shaxsiy ma'lumot minimal
+(F.I.Sh., kasb, ixtiyoriy telefon); ishchi o'chirilmaydi, arxivlanadi; bir ishchi bir kunda bitta ob'ektda;
+ortiqcha ish (kuniga > 8 soat, haftasiga > 40 soat) faqat ogohlantirish; "qaysi qavatda" maydoni 7E ga qoldirildi.
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 7C.1 | `Worker` va `Attendance` modellari, migratsiya | 6 ta qoida bazada (ism bo'sh emas, kasb, telefon, kuniga bitta yozuv, holat, soat↔holat); ishchi alohida o'chirilmaydi (`RESTRICT`), akkaunt o'chirilsa hammasi o'chadi; admin panelda faqat ko'rish (`tests/test_workers.py`, 32 ta) | TESTED AND PASSED |
+| 7C.2 | Ish qoidalari: ishchi qo'shish/tahrirlash/arxivlash, kunlik davomatni bir yo'la saqlash, ortiqcha ish hisobi | Kunlik varaq butunligicha bitta tranzaksiyada saqlanadi, ro'yxatda yo'q belgi o'chadi; bitta xato bo'lsa hech narsa yozilmaydi, barcha xatolar ishchi id bo'yicha; begona/noma'lum, yangi arxivdagi, o'sha kuni boshqa ob'ektdagi, takrorlangan ishchi, kelajak sana, tasdiqlanmagan ob'ekt rad; ishchi qatori qulflanadi (parallel test); hafta Du–Ya, kun >8 soat, hafta >40 soat (barcha ob'ektlar bo'yicha) (`tests/test_workforce.py`, 58 ta; 8 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 7C.3 | API: `/api/workers/`, `/api/sites/{id}/attendance/?date=…`, haftalik yig'indi | Begona kompaniya ma'lumoti hech bir javobda yo'q (maxfiy ism bilan tekshirilgan); begona id/ob'ekt 404, o'z tasdiqlanmagan ob'ekti 403, token yo'q 401, admin 403; sana formati va 2000–2100 oralig'i; URL `api/` ga ko'chirildi (`tests/test_workforce_api.py`, 55 ta; 5 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 7C.4a | Ob'ekt bo'limlari menyusi (`site-nav.js`), "Ishchilar" sahifasi (`workers.js`) | Qo'shish, joyida tahrirlash, arxivlash/qaytarish, Faol/Arxiv; server xatolari maydon ostida; raqib ishchisi ko'rinmaydi; begona ob'ekt 404, tekshiruvdagi 403; telefonda siljish yo'q (brauzer: 32 ta tekshiruv). Topilgan: bo'sh ismga ikki xabar → bitta (test qo'shildi) | TESTED AND PASSED |
+| 7C.4b | Kunlik davomat varag'i (`attendance.js`) | Holat va soat, "Hammasi keldi — 8 soat", boshqa ob'ektda band ishchi "Band: …", server xatosi o'sha qatorda va hech narsa yozilmaydi, belgini olib tashlash, kunlar bo'ylab yurish (kelajakka yo'q), saqlanmagan o'zgarish ogohlantirishi; 404/403; telefonda siljish yo'q (brauzer: 31 ta tekshiruv) | TESTED AND PASSED |
+| 7C.4c | Haftalik hisobot (`attendance-week.js`), "Kunlik / Haftalik" almashtirgich | Du–Ya jadval, >8 soat kun va >40 soat jami sariq (40 — sariq emas), boshqa ob'ektlar soati alohida, haftalar bo'ylab yurish; kunlik varaqdan saqlanmagan holda chiqishda so'raladi; "Jami" telefonda doim ko'rinadi (brauzer: 22 ta tekshiruv). Topilgan: boshqa ob'ektdagi uzun kun bu jadvalda sariq "—" bo'lib chiqardi → tuzatildi | TESTED AND PASSED |
+| 7C.5 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali: kirish → ob'ekt → ishchi qo'shish → davomat (10 va 8 soat) → qayta yuklashda saqlangan → haftalikda 10 sariq → arxivlash, tarix saqlanadi → raqib kompaniya 4 ta bo'limda ham "Ob'ekt topilmadi.", nom va ishchilar ko'rinmaydi (19 ta tekshiruv); to'liq to'plam 505 passed | TESTED AND PASSED |
+
+Ma'lum cheklovlar (7C): o'tgan kunlar davomatini muddatsiz o'zgartirish mumkin; sana maydoni ko'rinishi brauzer
+tiliga bog'liq; saqlanmagan o'zgarish ogohlantirishi faqat sahifa ichidagi havolalarda (brauzerni yopish/yangilashda yo'q).
+
+### 7D — Materiallar
+
+Kelishilgan qarorlar: material ob'ektga tegishli (nomi, birligi, ixtiyoriy narx USD); qoldiq maydoni yo'q — u
+harakatlar daftaridan ("keldi" / "ishlatildi") hisoblanadi, qoldiqdan ortiq sarf rad etiladi; yozuv tahrirlanmaydi,
+o'chiriladi (qoldiq manfiy bo'lmasa); "necha kunga yetadi" = qoldiq ÷ so'nggi 7 kun o'rtacha sarfi, < 3 kun sariq;
+buyurtma / yetkazib beruvchi DEFERRED.
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 7D.1 | `Material` va `MaterialMovement` modellari, migratsiya `0004_materials`, admin panelda faqat ko'rish | 6 ta qoida bazada (nom bo'sh emas, ob'ektda nom takrorlanmaydi — harf katta-kichikligiga qaramay, birlik ro'yxatdan, narx ≥ 0, harakat turi, miqdor > 0); o'zbekcha xabarlar, kelajak sana rad; ob'ekt / akkaunt o'chirilsa materiallar ham o'chadi (`tests/test_materials.py`, 26 ta; 2 ta mutatsiya ushlandi). Rejadan farq: `RESTRICT` o'rniga `CASCADE` — `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi (mutatsiya bilan isbotlandi); "tarixi bor material o'chirilmaydi" 7D.2 da kodda | TESTED AND PASSED |
+| 7D.2 | Ish qoidalari: material qo'shish/tahrirlash/o'chirish, keldi/ishlatildi, yozuvni o'chirish, qoldiq va necha kunga yetadi | Qoldiq hech bir kunda manfiy bo'lmaydi (orqa sana bilan yozilgan sarf ham tekshiriladi), rad etilganda "ko'pi bilan X ishlatish mumkin"; ikki parallel sarf bir qoldiqni ikki marta ishlata olmaydi (qulf, parallel test); qoldiqni manfiy qiladigan o'chirish kun va miqdor bilan rad; yozuvi bor material o'chirilmaydi va birligi o'zgarmaydi; nom takrori "name" maydonida; o'rtacha sarf so'nggi 7 kun, yangi materialda o'z kunlariga bo'linadi; < 3 kun sariq (`tests/test_material_rules.py`, 61 ta; 7 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 7D.3 | API `/api/sites/{id}/materials/…`, `/movements/{id}/` | 7 ta endpoint: token yo'q 401, admin 403, o'z tasdiqlanmagan ob'ekti 403; raqib ob'ekti, raqib materiali yoki yozuvi bizning ob'ekt orqali, o'zimizning boshqa ob'ekt materiali bu ob'ekt orqali — 404, maxfiy nom hech bir javobda yo'q; har yozuvdan keyin yangilangan qoldiq va daftar qaytadi; tanadagi `site` e'tiborsiz (`tests/test_materials_api.py`, 30 ta; 4 ta mutatsiya ushlandi). Topilgan: GROUP BY so'rovida `Meta.ordering` ishlamaydi — ro'yxat tartibsiz edi → aniq tartib + test | TESTED AND PASSED |
+| 7D.4 | Frontend: "Materiallar" bo'limi (`materials.js` — ro'yxat va qo'shish, `material.js` — bitta material) | Ro'yxat nom bo'yicha: qoldiq, kuniga sarf, necha kunga yetadi, kam qolgani sariq + yuqorida ogohlantirish; qo'shish (xatolar maydon ostida, takror nom), yozuvsiz materialni o'chirish; material sahifasi: qoldiq kartochkasi, keldi/ishlatildi formasi (sana bugundan keyin yo'q), qoldiqdan ko'p va yuk kelishidan oldingi sarf rad, ishlatilgan yukni o'chirish rad, tarix, narx tahriri (birlik yozuvi borida o'chiq); raqib / yo'q material "Material topilmadi.", tekshiruvdagi ob'ekt 403; telefonda siljish yo'q (brauzer: 36 ta tekshiruv + menyu 360 px). Topilgan: 4 bo'lim telefonda sig'mas edi → ixcham menyu; tarix javobiga `today` va `low_stock_days` qo'shildi (ortiqcha 2 so'rov olib tashlandi) | TESTED AND PASSED |
+| 7D.5 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali: kirish formasi → ob'ekt → Materiallar → material qo'shish → kecha 100 keldi, bugun 60 ishlatildi → qoldiq 40, ~1,3 kun, sariq → qayta yuklashda saqlangan, ro'yxat ogohlantirishida → raqib kompaniya sahifalar orqali ham, API orqali ham hech narsa ko'rmaydi va o'zgartira olmaydi (14 ta tekshiruv); to'liq to'plam 623 passed; ARCHITECTURE: modellar jadvali (7C da qolib ketgan Worker, Attendance ham), D18 | TESTED AND PASSED |
+
+Ma'lum cheklovlar (7D): buyurtma / yetkazib beruvchi yo'q (DEFERRED); bugungi to'liq yozilmagan sarf 7 kunlik o'rtachaga kiradi; material tarixi sahifalanmaydi; sana maydoni ko'rinishi brauzer tiliga bog'liq.
+
+### 7E — Kechikish narxi va tavsiyalar
+
+Kelishilgan qarorlar: narxlar har ob'ekt uchun (`SiteCostRates`: ishchi soati, texnika / kun, jarima / kun — hammasi
+ixtiyoriy, kiritilmagani "noma'lum", 0 emas); Δ$ = kechikish kunlari × (kunlik o'rtacha ish soati × soat narxi +
+texnika / kun + jarima / kun), kechikish kunlari — 7B prognozi bo'yicha muddatdan o'tgan kunlar; tavsiyalar qoidalarga
+asoslangan ("AI" deb atalmaydi); hammasi "Qavatlar" sahifasida (5-bo'lim yo'q); ob-havo, SOS, kamera, BLE — DEFERRED.
+
+| # | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 7E.1 | `SiteCostRates` modeli, migratsiya `0005_cost_rates`, admin panelda faqat ko'rish | Har narx ixtiyoriy, aniq saqlanadi; manfiy narx bazada rad (3 ta CHECK); ob'ektga bitta yozuv (UNIQUE); akkaunt o'chirilsa narxlar ham o'chadi (`tests/test_cost_rates.py`, 8 ta; 1 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 7E.2 | `management/costs.py` — sof hisoblash (`delay_cost`) + `labor_hours_per_day` davomatdan | Qismlar alohida (ishchi kuchi, texnika, jarima) va kunlik narxi bilan; kiritilmagan narx yoki davomat yo'q → `None` va `missing`, jami faqat ma'lum qismlar; muddatda → 0, prognoz yo'q → noma'lum; sentlar yaxlitlangan kunlik narxdan (sahifada qo'shilganda mos keladi). Soat — kalendar kuniga (rejadan farq: "davomat yozilgan kunlar" emas — kechikish kalendar kunlarida, aks holda ~7/6 ortiqcha), so'nggi 7 to'liq kun, bugun kirmaydi, birinchi yozuvdan boshlab (`tests/test_costs.py`, 18 ta; 6 ta mutatsiya ushlandi) | TESTED AND PASSED |
+| 7E.3 | Tavsiyalar qoidalari (`management/recommendations.py`, `site_overview`) | 7 qoida: kechikish (zarar, hisoblanmagan qismlar, ulgurish uchun kerakli tezlik / muddat o'tgan), reja bo'yicha orqada (prognozgacha), to'xtatilgan qavat (texnika bekor turishi), kam / tugagan material (havola bilan), haftalik > 40 soat, bugungi davomat yo'q, narxlar kiritilmagan; qizil → sariq → ko'k → yashil; begona kompaniya ma'lumoti hech bir tavsiyaga kirmaydi (`tests/test_recommendations.py`, 26 ta; 6 ta mutatsiya ushlandi). Topilgan: muddatdan kech tugagan ob'ektga "har kun yo'qotyapsiz" chiqmasligi testda yo'q edi → test qo'shildi | TESTED AND PASSED |
+| 7E.4 | API `GET /api/sites/{id}/overview/`, `GET`/`PUT /api/sites/{id}/cost-rates/` | Tokensiz 401; platforma admini va tasdiqlanmagan o'z ob'ekti 403; begona ob'ekt 404 va uning narxi o'zgarmaydi; PUT — to'liq almashtirish (bo'sh = "noma'lum"), javobda yangi overview; noto'g'ri narx 400 o'zbekcha va hech narsa o'zgarmaydi (`tests/test_overview_api.py`, 16 ta; 3 ta mutatsiya ushlandi); regressiya 163 passed | TESTED AND PASSED |
+| 7E.5 | Frontend: "Qavatlar" sahifasida tavsiyalar, kechikish narxi, narxlar formasi (`js/pages/site-overview.js`) | Tavsiyalar server bilan bir xil va tartibda; material havolasi ishlaydi, "Kiritish" formaga olib boradi (manzil o'zgarmaydi); kiritilmagan narx "kiritilmagan" va summa "kamida $X" ($0 emas); xato maydon ostida; saqlangach summa va tavsiyalar darhol yangilanadi, qayta yuklashda saqlanadi; qavat amalidan keyin tavsiyalar yangilanadi; 360 px da siljish yo'q; raqib ko'rmaydi va API 404 (27 ta brauzer tekshiruvi) | TESTED AND PASSED |
+| 7E.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar (D19) | Faqat UI orqali: yangi ob'ekt (prognoz yo'q, summa o'ylab topilmaydi) → 1-qavat boshlanib qabul qilinadi → karta prognozga o'tadi → narxlar kiritiladi → chiqib qayta kirilganda hammasi joyida (9 ta brauzer tekshiruvi); to'liq to'plam 691 passed; ARCHITECTURE.md: API, hisoblash bo'limi, D19 | TESTED AND PASSED |
+
+Ma'lum cheklovlar (7E): ishchi soati narxi hamma kasb uchun bitta; texnika va jarima summasi qo'lda kiritiladi (shartnomadan); soat — so'nggi 7 kunlik davomat o'rtachasi (yangi ob'ektda bir kunlik ma'lumot ham hisobga olinadi); zarar 7B prognoziga bog'liq — prognoz noaniq bo'lsa, zarar ham taxminiy; tavsiyalar belgilangan qoidalar, o'rganuvchi model emas; valyuta faqat USD.
+
+---
+
+## Bloklangan vazifalar
+
+Yo'q.
+
+## MVP holati (EXISTING AT INITIAL AUDIT)
+
+FastAPI MVP (`main.py`, `static/`, `tests/test_arin.py`) ishlaydi; oxirgi tekshiruvda 25 ta test o'tgan.
+U Django tayyor bo'lguncha o'zgartirilmaydi.
