@@ -1,0 +1,96 @@
+# O'zgarishlar jurnali (CHANGELOG)
+
+Loyihadagi muhim o'zgarishlar: yangi imkoniyatlar, o'zgarishlar, olib tashlanganlar va xavfsizlik.
+Har bir mayda tahrir yozilmaydi: fayllar darajasidagi tarix `docs/DEVELOPMENT_HISTORY.md` da, vazifalar va
+testlar `docs/PROGRESS.md` da.
+
+Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali yo'q, shuning uchun yozuvlar sanaga
+qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi),
+**Removed** (olib tashlandi), **Security** (xavfsizlik).
+
+## 2026-12-02
+
+### Added
+- **Kechikish narxi va tavsiyalar (7E).**
+  - "Qavatlar" sahifasida kechikish zarari ko'rsatiladi: ishchi kuchi, texnika va jarima alohida, 1 kunga va jami.
+  - Ob'ekt narxlari formasi orqali kiritiladi; kiritilmagan narx "noma'lum" deb ko'rsatiladi, $0 emas (D19).
+  - "Bugun nima qilish kerak" ro'yxati — 7 ta qoida: kechikish, rejadan orqada qolish, to'xtatilgan qavat, kam material, haftasiga 40 soatdan ortiq ish, bugungi davomat yozilmagan, narxlar kiritilmagan.
+  - API: `GET /api/sites/{id}/overview/`, `GET`/`PUT /api/sites/{id}/cost-rates/`.
+- **Materiallar (7D).**
+  - Ob'ekt materiallari ro'yxati va "keldi / ishlatildi" daftari.
+  - Qoldiq daftardan hisoblanadi; "necha kunga yetadi" so'nggi 7 kunlik sarfdan; 3 kundan kam qolsa ogohlantirish.
+  - Qoldiq hech bir kunda manfiy bo'lolmaydi, orqa sana bilan yozilganda ham (D18).
+- **Ishchilar va davomat (7C).**
+  - Kompaniya ishchilari: qo'shish, tahrirlash, arxivlash (o'chirish yo'q).
+  - Kunlik davomat varag'i butunligicha saqlanadi; bir ishchi bir kunda faqat bitta ob'ektda belgilanadi.
+  - Haftalik hisobot: kuniga 8 soatdan va haftasiga 40 soatdan ortiq ish ajratib ko'rsatiladi.
+- **Jadval va prognoz (7B).** Reja muddat bo'yicha qavatlarga teng bo'linadi; birinchi qavat qabul qilingach tugash sanasi prognozi va kechikish kunlari hisoblanadi.
+- **Qavatlar (7A).**
+  - Ariza tasdiqlanganda ob'ekt qavatlari avtomatik yaratiladi.
+  - Qavat holatlari 4D rangda: reja (kulrang), jarayonda (sariq), qabul qilingan (yashil), to'xtatilgan (qizil).
+  - Amallar: boshlash, foiz, qabul qilish, to'xtatish, davom ettirish. Pastki qavat qabul qilinmaguncha keyingisi boshlanmaydi.
+- **Frontend (Faza F).**
+  - Oddiy HTML/CSS/JS, Django `/` manzilida beradi.
+  - Sahifalar: kirish; ro'yxatdan o'tish (3 qadam, fayllar bilan); "Mening arizalarim".
+  - Admin uchun: arizalar ro'yxati (filtr, qidiruv, sahifalash) va bitta ariza (hujjatlar, sun'iy yo'ldosh tasviri, tasdiqlash / rad etish).
+  - Telefonda ishlaydi.
+- **O'zbekcha xabarlar (F6.1).** Django, DRF va JWT xato xabarlari hamda model nomlari o'zbekchada.
+- **Sun'iy yo'ldosh tasviri (Faza 6).** Admin ariza sahifasida ob'ekt koordinatasi atrofidagi 500 × 500 m hudud tasviri (Esri World Imagery).
+- **Admin tekshiruvi (Faza 5).**
+  - Arizalar ro'yxati va to'liq ariza.
+  - Hujjatlarni yuklab olish.
+  - Tasdiqlash yoki sabab bilan rad etish. Kim va qachon qaror qilgani saqlanadi.
+- **Kirish (Faza 4).** JWT: login, token yangilash, chiqish, `GET /api/auth/me/`; rollar: platforma admini va kompaniya.
+- **Ro'yxatdan o'tish (Faza 3).**
+  - Bitta so'rovda kompaniya, birinchi ob'ekt, akkaunt va 3 ta hujjat yuboriladi: davlat ro'yxat guvohnomasi, qurilish ruxsatnomasi, kadastr hujjati.
+  - Ariza "tekshiruvda" holatida tushadi.
+
+### Removed
+- `LOYIHA_XARITASI.md` — FastAPI'ni bo'lish rejasi eskirgan; o'rnini `docs/` hujjatlari egalladi (0.8).
+
+### Changed
+- Vaqt zonasi `Asia/Tashkent`; "bugun" O'zbekiston sanasi bo'yicha olinadi, server UTC'da ishlasa ham (7B.1, D15).
+
+### Security
+- Har kompaniya faqat o'z ma'lumotini ko'radi.
+  - Boshqa kompaniya ob'ekti, ishchisi, materiali va narxi har qanday API'da 404 qaytaradi: hatto borligi ham bilinmaydi.
+  - Tasdiqlanmagan o'z ob'ekti — 403.
+  - Platforma admini kompaniya API'siga kira olmaydi.
+- Login 5 ta / daqiqa, ro'yxatdan o'tish 10 ta / soat (IP bo'yicha).
+- Chiqishda refresh token serverda bekor qilinadi.
+- Ikki admin bir arizaga bir vaqtda qaror qila olmaydi (qator qulfi).
+- Hujjatlar faqat admin uchun, tasodifiy nom bilan, ochiq internetdan yopiq saqlanadi.
+  - Fayl turi kengaytmadan emas, mazmunidan tekshiriladi; hajmi 10 MB gacha.
+- Frontend'da Content-Security-Policy: faqat o'z serverdan skript, inline kod yo'q. Foydalanuvchi matni har doim matn bo'lib chiqadi (XSS himoyasi).
+
+## 2026-12-01
+
+### Added
+- Django loyihasi (`backend/`), PostgreSQL ulanishi, pytest-django (Faza 1).
+- `accounts` ilovasi: o'z `User` modeli va rol (admin / company), Django admin paneli (Faza 2).
+- Loyiha hujjatlari: `docs/PROJECT_OVERVIEW.md`, `ARCHITECTURE.md`, `PROGRESS.md` (Faza 0).
+
+### Security
+- Maxfiy kalit va baza paroli kodda emas, `.env` da; `.env` va yuklangan fayllar Git'ga tushmaydi.
+
+## 2026-11-30
+
+### Changed
+- **Breaking:** backend FastAPI'da emas, Django + DRF + PostgreSQL'da qayta quriladi. FastAPI MVP (`main.py`, `static/`) namuna sifatida o'zgartirilmasdan saqlanadi.
+
+### Removed
+- FastAPI'ni bo'laklarga ajratish uchun boshlangan `backend/` va `frontend/` papkalari (vazifa 0.1).
+
+## 2026-11-10 — 2026-11-24 — FastAPI MVP
+
+Bu davr ishlari FastAPI MVP'ga tegishli; ular Django versiyasiga hali to'liq ko'chirilmagan.
+
+### Added
+- **Boshqaruv paneli.**
+  - "Oltin uchburchak" formulasi: Δ$ = (Δt_active × C_labor) + (T_idle × R_machinery) + P_penalty.
+  - Sahifalar: AI tavsiyalar, ish grafigi va prognoz, ishchilar va charchoq, materiallar, moliya, xavfsizlik va SOS, sozlamalar.
+- **3D BIM.** `.ifc` fayldan qavat va elementlarni sanash, 4D rangli 3D model (Three.js), vaqt bo'yicha prognoz slayderi.
+- **Qurilmalar.** Zonalar daraxti (`YUN-A-04-BETON`), kamera va BLE teg nomlari; telefon kamerasi sahifasi va QR kod.
+- **Qo'shimchalar.** Qurilish maydoni simulyatori, namuna IFC fayllar va ularning generatori, `start.bat`.
+- **Testlar.** MVP testlari (`tests/test_arin.py`, 25 ta): formula, chegaraviy qiymatlar, xavfsizlik.
+- **Reja.** `LOYIHA_XARITASI.md`: MVP'ni modullarga ajratish rejasi (2026-11-30 da Django'ga o'tish qarori bilan almashtirildi).

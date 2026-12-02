@@ -1,0 +1,149 @@
+# Loyiha daraxti (PROJECT_TREE)
+
+Faqat Git'dagi fayllar. Git'ga kirmaydiganlar bu yerda yo'q: `venv/`, `backend/.env`, `backend/media/` (yuklangan
+hujjatlar), `__pycache__/`. Har bir Django ilovasidagi `__init__.py`, `apps.py` va `migrations/` — Django'ning standart
+qismlari, alohida izohlanmaydi.
+
+## A. Haqiqiy fayl daraxti
+
+```
+arin-project/
+├── claude.md                     Ish qoidalari (CLAUDE.md): rejalashtirish, test, hujjatlar, o'zbek tilida tushuntirish
+├── README.md                     Loyiha haqida qisqacha va ishga tushirish
+├── LICENSE                       Litsenziya
+├── .gitignore                    Git'ga kirmaydiganlar: venv, .env, media, kesh
+│
+├── docs/                         Loyiha hujjatlari
+│   ├── PROJECT_OVERVIEW.md       Maqsad, muammo, foydalanuvchilar, texnologiyalar
+│   ├── ARCHITECTURE.md           Arxitektura, API ro'yxati, modellar, oqimlar, qarorlar (D1–D19)
+│   ├── PROGRESS.md               Yo'l xaritasi, fazalar, vazifalar va ularning holati
+│   └── PROJECT_TREE.md           Shu fayl
+│
+├── backend/                      Django + DRF + PostgreSQL (asosiy backend)
+│   ├── manage.py                 Django buyruqlari: runserver, migrate, test ...
+│   ├── requirements.txt          Backend kutubxonalari (Django, DRF, simplejwt, psycopg, pytest ...)
+│   ├── pytest.ini                pytest sozlamasi (DJANGO_SETTINGS_MODULE)
+│   ├── .env.example              .env namunasi: maxfiy kalit, DEBUG, PostgreSQL ulanishi (qiymatlarsiz)
+│   │
+│   ├── config/                   Loyiha sozlamalari
+│   │   ├── settings.py           Sozlamalar; maxfiy qiymatlar faqat muhit o'zgaruvchilaridan; JWT, til, vaqt zonasi
+│   │   ├── urls.py               Bosh URL'lar: /api/..., /admin/, / (frontend)
+│   │   ├── views.py              Frontend'ni / da berish va CSP sarlavhasi
+│   │   └── asgi.py, wsgi.py      Serverga ulanish nuqtalari (standart)
+│   │
+│   ├── core/                     Bir nechta ilovaga umumiy yordamchilar
+│   │   ├── storage.py            Yuklangan hujjatlar diskda qayerga va qanday (tasodifiy) nom bilan saqlanadi
+│   │   └── validators.py         Hujjat tekshiruvi: turi mazmunidan aniqlanadi, hajm chegarasi
+│   │
+│   ├── accounts/                 Foydalanuvchi va kirish
+│   │   ├── models.py             User (rol: admin / company)
+│   │   ├── serializers.py        Ro'yxatdan o'tish: akkaunt + kompaniya + ob'ekt bitta tranzaksiyada
+│   │   ├── views.py              register, login, refresh, logout, me
+│   │   ├── urls.py               /api/auth/...
+│   │   ├── permissions.py        Rolga qarab ruxsat (IsPlatformAdmin, IsCompany)
+│   │   └── admin.py              Django admin panelidagi ko'rinish
+│   │
+│   ├── companies/                Kompaniya
+│   │   ├── models.py             Company: nomi, STIR, rahbar, aloqa, guvohnoma fayli
+│   │   └── admin.py
+│   │
+│   ├── sites/                    Qurilish ob'ekti arizasi va admin tekshiruvi
+│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, holat; tasdiqlash / rad etish
+│   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, rad etish sababi
+│   │   ├── views.py              /api/admin/sites/... (faqat admin)
+│   │   ├── urls.py
+│   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
+│   │   ├── signals.py            site_approved signali — boshqa ilovalar import qilmasdan javob beradi
+│   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
+│   │   └── admin.py
+│   │
+│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7)
+│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates va biznes qoidalari
+│   │   ├── schedule.py           Reja va prognoz — sof funksiyalar (bazasiz, soatsiz)
+│   │   ├── costs.py              Kechikish narxi — sof funksiya
+│   │   ├── recommendations.py    Tavsiyalar qoidalari va /overview/ javobi
+│   │   ├── serializers.py        Kompaniya ko'radigan JSON shakllari
+│   │   ├── views.py              /api/sites/{id}/..., /api/workers/... (yupqa: qoidalar models.py da)
+│   │   ├── urls.py
+│   │   ├── signals.py            Ariza tasdiqlanganda qavatlarni yaratadi
+│   │   └── admin.py              Admin panelida faqat ko'rish
+│   │
+│   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
+│   │
+│   └── tests/                    pytest testlari (691 ta)
+│       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
+│       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
+│       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
+│       ├── test_companies.py, test_sites.py, test_storage.py, test_validators.py   Modellar va fayllar
+│       ├── test_registration_serializer.py, test_register_api.py                   Ro'yxatdan o'tish
+│       ├── test_admin_review.py, test_admin_panel.py, test_satellite.py             Admin tekshiruvi
+│       ├── test_floors.py, test_floor_rules.py, test_floors_api.py, test_schedule.py   7A–7B
+│       ├── test_workers.py, test_workforce.py, test_workforce_api.py                7C
+│       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
+│       └── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
+│
+├── frontend/                     Oddiy HTML/CSS/JS (build yo'q), Django / da beradi
+│   ├── index.html                Yagona sahifa qobig'i
+│   ├── favicon.svg
+│   ├── css/app.css               Butun ko'rinish: Eco mavzu, telefon uchun qoidalar (inline style yo'q — CSP)
+│   └── js/
+│       ├── app.js                Kirish nuqtasi: qobiq, sessiya, router
+│       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
+│       ├── api.js                Backend bilan barcha aloqa: token, avtomatik refresh, xatolar
+│       ├── session.js            Kim kirgani va yuqori paneldagi foydalanuvchi qismi
+│       ├── dom.js                h() — elementlar yaratish (matn har doim matn bo'lib qoladi: XSS himoyasi)
+│       ├── format.js             Sana va son formatlari
+│       ├── choices.js            Formalardagi tanlovlar (backend qiymatlari bilan bir xil)
+│       └── pages/
+│           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
+│           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza
+│           ├── site-nav.js           Ob'ekt sahifalarining umumiy tepasi va bo'limlar (tabs)
+│           ├── site.js               "Qavatlar": bino, qavat amallari, prognoz
+│           ├── site-overview.js      "Qavatlar" tepasi: tavsiyalar, kechikish narxi, narxlar formasi
+│           ├── workers.js            "Ishchilar"
+│           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
+│           └── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari
+│
+└── MVP (FastAPI) — EXISTING AT INITIAL AUDIT, faqat namuna, o'zgartirilmaydi
+    ├── main.py                   FastAPI ilova (SQLite)
+    ├── static/                   app.html, bim.html (3D, three.js), camera.html; vendor/ — tashqi JS kutubxonalar
+    ├── simulator.py              Qurilish maydoni simulyatori
+    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori
+    ├── database.sql              Dastlabki jadval eskizi (ma'lumotsiz)
+    ├── tests/test_arin.py        MVP testlari
+    ├── requirements.txt, requirements-dev.txt   MVP kutubxonalari (backend/requirements.txt dan alohida)
+    └── start.bat                 MVP'ni ishga tushirish
+```
+
+## B. Bog'liqlik daraxti
+
+```
+frontend (brauzer)
+└── HTTP /api/...
+    ├── accounts ──► User
+    ├── sites ──────► companies ──► accounts
+    └── management ─► sites ──► companies ──► accounts
+                         └──────────────────────────────► PostgreSQL
+```
+
+- Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
+- `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi.
+- `core` (fayl saqlash va tekshiruv) — `companies` va `sites` ishlatadi.
+
+## C. Funksiya oqimi: kechikish narxi
+
+```
+Brauzer: "Qavatlar" sahifasi (site.js → site-overview.js)
+  ↓ GET /api/sites/{id}/overview/  (api.js, JWT bilan)
+management/urls.py → OverviewView (views.py)
+  ↓ get_site(): faqat o'z kompaniyasi (begona → 404), faqat tasdiqlangan (aks holda 403)
+recommendations.overview_payload() → site_overview()
+  ├── site_schedule()            → schedule.py: prognoz, kechikish kunlari
+  ├── labor_hours_per_day()      → models.py: davomatdan kuniga o'rtacha soat
+  ├── delay_cost()               → costs.py: qismlar va jami (noma'lum → null)
+  └── qoidalar                   → tavsiyalar ro'yxati
+  ↓ Django ORM
+PostgreSQL
+  ↓ JSON
+Brauzer: tavsiyalar va "Kechikish narxi" kartasi chiziladi
+```

@@ -4,17 +4,16 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** yo'q — Faza 7 (7A–7E) yakunlandi; keyingi qadam kelishilishi kerak
+**Hozirgi vazifa:** yo'q — Faza 0 yakunlandi (0.2–0.3 sizning ko'rib chiqishingizni kutmoqda)
 
 
-**Keyinga qoldirilgan (DEFERRED):** 0.5–0.8 — kod paydo bo'lganda yoziladi.
 
 ---
 
 ## Yo'l xaritasi
 
 ```
-Faza 0 — Audit va hujjatlar                 IN PROGRESS (0.5–0.8 DEFERRED)
+Faza 0 — Audit va hujjatlar                 TESTED AND PASSED (0.2–0.3 ko'rib chiqish kutilmoqda)
 Faza 1 — Django loyihasini sozlash          TESTED AND PASSED
 Faza 2 — Foydalanuvchilar (accounts)        TESTED AND PASSED
 Faza 3 — Ro'yxatdan o'tish (kompaniya + ob'ekt + hujjatlar)   TESTED AND PASSED
@@ -36,10 +35,10 @@ Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BIM (IFC), BLE
 | 0.2 | `docs/PROJECT_OVERVIEW.md` | Maqsad, muammo, rollar, funksiyalar, texnologiyalar yozilgan | IMPLEMENTED (ko'rib chiqish kutilmoqda) |
 | 0.3 | `docs/ARCHITECTURE.md` | MVP holati va Django rejasi, bog'liqliklar, oqimlar, qarorlar | IMPLEMENTED (ko'rib chiqish kutilmoqda) |
 | 0.4 | `docs/PROGRESS.md` | Fazalar, vazifalar, holatlar | IMPLEMENTED |
-| 0.5 | `docs/PROJECT_TREE.md` | Haqiqiy fayl daraxti, har bir muhim fayl vazifasi bilan | DEFERRED |
-| 0.6 | `docs/DEVELOPMENT_HISTORY.md` | Mavjud fayllar "EXISTING AT INITIAL AUDIT", shu sessiyadagi o'zgarishlar | DEFERRED |
-| 0.7 | `docs/CHANGELOG.md` | MVP'dagi asosiy imkoniyatlar va Django'ga o'tish qarori | DEFERRED |
-| 0.8 | `LOYIHA_XARITASI.md` ni o'chirish (o'rniga shu fayl) | Alohida ruxsat bilan; mazmuni `docs/` da saqlangan | DEFERRED |
+| 0.5 | `docs/PROJECT_TREE.md` | Haqiqiy fayl daraxti, har bir muhim fayl vazifasi bilan; bog'liqlik daraxti; "kechikish narxi" oqimi. Skript bilan solishtirildi: hujjatdagi har fayl Git'da bor, Git'dagi har muhim fayl hujjatda bor | TESTED AND PASSED |
+| 0.6 | `docs/DEVELOPMENT_HISTORY.md` | 143 fayl yaratilish vaqti bilan (manba: sessiya yozuvi; Git va fayl tizimi faqat yordamchi), fazalar xronologiyasi, o'chirilgan / nomi o'zgargan fayllar, 13 ta muhim o'zgarish. Skript bilan tekshirildi: Git'dagi har fayl jadvalda, ID'lar uzluksiz, tartib xronologik. MVP fayllari audit paytida bor edi, lekin ularning tarixi yozuvdan ma'lum (2026-11-10 dan), shuning uchun haqiqiy sana berildi; tarixi noma'lum ("EXISTING AT INITIAL AUDIT") faqat `database.sql` | TESTED AND PASSED |
+| 0.7 | `docs/CHANGELOG.md` | Keep a Changelog formatida, sanalar bo'yicha (Toshkent): MVP (11-10 — 11-24), Django'ga o'tish (11-30, Breaking), Faza 0–2 (12-01), Faza 3–7 va F (12-02); Added / Changed / Removed / Security. Har yozuv PROGRESS, README yoki koddan tekshirildi (son va qoidalar: 500 m, 5/daqiqa, 10/soat, 25 ta MVP testi, 7 qoida, CSP) | TESTED AND PASSED |
+| 0.8 | `LOYIHA_XARITASI.md` ni o'chirish (o'rniga shu fayl) | Ruxsat bilan o'chirildi (`git rm`, nusxasi `3cb0b67` da). Oldin solishtirildi: reja eskirgan, tuzilma `PROJECT_TREE.md` da, qoidalar `claude.md` da, tarix `DEVELOPMENT_HISTORY.md` / `CHANGELOG.md` da. Havolalar yangilandi | TESTED AND PASSED |
 
 ## Faza 1 — Django loyihasini sozlash
 

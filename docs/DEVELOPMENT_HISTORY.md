@@ -1,0 +1,221 @@
+# Rivojlanish tarixi (DEVELOPMENT_HISTORY)
+
+Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tartiblanmaydi. Hozirgi tuzilma
+`docs/PROJECT_TREE.md` da.
+
+## Manbalar va ishonchlilik
+
+| Manba | Nima beradi | Ishonchliligi |
+|---|---|---|
+| Ish sessiyasi yozuvi (Claude Code, 2026-11-10 dan) | Har fayl qachon yaratilgan (Write) yoki qaysi buyruq yaratgan (`startproject`, `startapp`, `makemigrations`, `curl`, `mv`); keyingi o'zgarishlar | Asosiy manba, aniq vaqt bilan |
+| Git tarixi | Faqat "Initial commit" (2026-11-10 21:36) va 2026-12-02 dagi 4 ta commit | Fayllarning paydo bo'lish tartibini bermaydi: hamma narsa bir kunda commit qilingan |
+| Fayl tizimi sanasi | Faqat `claude.md` uchun (boshqa manba yo'q) | Past: `git switch` va qayta yozishlar sanani o'zgartiradi. Jadvalda `*` bilan belgilangan |
+
+- Vaqtlar **Toshkent vaqtida** (UTC+5).
+- **"Yaratilgan"** — fayl birinchi marta yozilgan payt. Faza shu paytdan keyin ham davom etgan bo'lishi mumkin.
+- **Holat:**
+  - `ACTIVE` — yaratilgandan keyin o'zgartirilgani yozuvda topilmadi.
+  - `MODIFIED` — keyin o'zgartirilgan: Edit vositasi, yoki terminal skriptida faylga yozish (`p = "…"`, `rep/sub("…")`, `>>`, `sed -i`).
+  - Terminal orqali o'zgarishlar avtomatik qidirildi, shuning uchun bitta-ikkita `ACTIVE` fayl aslida o'zgargan bo'lishi mumkin.
+- **EXISTING AT INITIAL AUDIT** — sessiya yozuvi boshlanishidan oldin bor bo'lgan fayl (faqat `database.sql`).
+
+## Fazalar xronologiyasi
+
+| Davr (Toshkent) | Bosqich | Nima bo'ldi |
+|---|---|---|
+| 2026-11-10 21:36 | Repozitoriy | GitHub'da "Initial commit": `LICENSE`, `README.md`, `.gitignore` |
+| 2026-11-10 22:51 — 11-11 09:03 | MVP (FastAPI) | `main.py` (SQLite), `static/` (boshqaruv paneli, 3D BIM, kamera), simulyator, IFC namunalar, `start.bat` |
+| 2026-11-11 20:22 | — | Eski `docs/` papkasidagi `.docx` hujjat Ish stoliga ko'chirildi, papka o'chirildi |
+| 2026-11-23 23:37 — 11-24 00:36 | MVP | MVP testlari (`tests/test_arin.py`), `requirements-dev.txt`; `LOYIHA_XARITASI.md` |
+| 2026-11-24 10:05 | FastAPI qayta tuzish | `backend/app/...` skeleti (keyin 0.1 da o'chirildi) |
+| 2026-11-27 * | Rejalashtirish | `claude.md` — ish qoidalari (foydalanuvchi qo'shgan) |
+| 2026-11-30 10:22 | Faza 0 (0.1) | FastAPI uchun yaratilgan `backend/`, `frontend/` o'chirildi; Django'ga o'tish qarori |
+| 2026-12-01 09:38 — 09:44 | Faza 0 | `docs/PROJECT_OVERVIEW.md`, `ARCHITECTURE.md`, `PROGRESS.md` |
+| 2026-12-01 09:48 — 10:22 | Faza 1 | Django loyihasi, `.env`, PostgreSQL, pytest |
+| 2026-12-01 11:01 — 11:02 | Faza 2 | `accounts`, `User` + rol |
+| 2026-12-02 00:18 — 01:00 | Faza 3 | Fayl tekshiruvi, `companies`, `sites`, ro'yxatdan o'tish API |
+| 2026-12-02 01:04 — 01:31 | Faza 4 | JWT, ruxsatlar, rate limit |
+| 2026-12-02 01:40 — 01:48 | Faza 5 | Admin tekshiruvi API |
+| 2026-12-02 01:59 — 02:00 | Faza 6 | Sun'iy yo'ldosh tasviri |
+| 2026-12-02 02:08 — 08:20 | Faza F | Frontend (F1–F10), o'zbekcha xabarlar (F6.1) |
+| 2026-12-02 08:53 — 16:34 | Faza 7 | 7A qavatlar → 7B prognoz → 7C ishchilar va davomat → 7D materiallar → 7E kechikish narxi va tavsiyalar |
+| 2026-12-02 19:04 — 19:39 | Git | 4 ta commit, `feat/django-backend` va `main` GitHub'ga yuborildi |
+| 2026-12-02 19:41 | Faza 0 (0.5–0.7) | `docs/PROJECT_TREE.md`, shu fayl, `docs/CHANGELOG.md` |
+| 2026-12-02 20:42 | Faza 0 (0.8) | `LOYIHA_XARITASI.md` o'chirildi |
+
+## Fayllar tarixi
+
+Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/PROJECT_TREE.md`; shu fayl (F143) oxirida. Keyin o'chirilganlar jadvalda qoladi, holati DELETED.
+
+| ID | Fayl | Yaratilgan (Toshkent) | Faza | Manba | Holat |
+|---|---|---|---|---|---|
+| F001 | `database.sql` | EXISTING AT INITIAL AUDIT | MVP (FastAPI) | birinchi kuzatuvdan (2026-11-10) oldin bor edi | ACTIVE |
+| F002 | `.gitignore` | 2026-11-10 21:36 | Repozitoriy | Git: "Initial commit"; 22:57 da qayta yozilgan | MODIFIED |
+| F003 | `LICENSE` | 2026-11-10 21:36 | Repozitoriy | Git: "Initial commit" (GitHub) | ACTIVE |
+| F004 | `README.md` | 2026-11-10 21:36 | Repozitoriy | Git: "Initial commit"; 22:57 da qayta yozilgan | MODIFIED |
+| F005 | `static/vendor/OrbitControls.js` | 2026-11-10 22:51 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F006 | `static/vendor/three.min.js` | 2026-11-10 22:51 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F007 | `main.py` | 2026-11-10 22:52 | MVP (FastAPI) | Write | MODIFIED |
+| F008 | `requirements.txt` | 2026-11-10 22:52 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F009 | `simulator.py` | 2026-11-10 22:55 | MVP (FastAPI) | Write | ACTIVE |
+| F010 | `static/bim.html` | 2026-11-10 22:55 | MVP (FastAPI) | buyruq (yozuvda) | RENAMED (static/index.html dan) |
+| F011 | `static/app.html` | 2026-11-10 23:11 | MVP (FastAPI) | Write | MODIFIED |
+| F012 | `samples/namuna_bino.ifc` | 2026-11-11 00:10 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F013 | `static/vendor/BufferGeometryUtils.js` | 2026-11-11 08:24 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F014 | `static/camera.html` | 2026-11-11 08:35 | MVP (FastAPI) | Write | MODIFIED |
+| F015 | `static/vendor/qrcode.js` | 2026-11-11 08:35 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F016 | `start.bat` | 2026-11-11 08:39 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F017 | `samples/generate_majmua_ifc.py` | 2026-11-11 09:03 | MVP (FastAPI) | Write | MODIFIED |
+| F018 | `samples/navroz_majmuasi.ifc` | 2026-11-11 09:03 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F019 | `tests/test_arin.py` | 2026-11-23 23:37 | MVP (FastAPI) | Write | ACTIVE |
+| F020 | `requirements-dev.txt` | 2026-11-23 23:38 | MVP (FastAPI) | buyruq (yozuvda) | ACTIVE |
+| F021 | `LOYIHA_XARITASI.md` | 2026-11-24 00:36 | Rejalashtirish | Write | DELETED (2026-12-02, 0.8) |
+| F022 | `claude.md` | 2026-11-27 22:01 * | Rejalashtirish | foydalanuvchi qo'shgan; sana faqat fayl tizimidan | ACTIVE |
+| F023 | `docs/PROJECT_OVERVIEW.md` | 2026-12-01 09:38 | Faza 0 | Write | ACTIVE |
+| F024 | `docs/ARCHITECTURE.md` | 2026-12-01 09:42 | Faza 0 | Write | MODIFIED |
+| F025 | `docs/PROGRESS.md` | 2026-12-01 09:44 | Faza 0 | Write | MODIFIED |
+| F026 | `backend/requirements.txt` | 2026-12-01 09:48 | Faza 1 | Write | ACTIVE |
+| F027 | `backend/config/__init__.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | ACTIVE |
+| F028 | `backend/config/asgi.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | ACTIVE |
+| F029 | `backend/config/settings.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | MODIFIED |
+| F030 | `backend/config/urls.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | MODIFIED |
+| F031 | `backend/config/wsgi.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | ACTIVE |
+| F032 | `backend/manage.py` | 2026-12-01 09:49 | Faza 1 | buyruq (yozuvda) | ACTIVE |
+| F033 | `backend/.env.example` | 2026-12-01 09:53 | Faza 1 | Write | MODIFIED |
+| F034 | `backend/pytest.ini` | 2026-12-01 10:22 | Faza 1 | Write | ACTIVE |
+| F035 | `backend/tests/test_setup.py` | 2026-12-01 10:22 | Faza 1 | Write | ACTIVE |
+| F036 | `backend/accounts/__init__.py` | 2026-12-01 11:01 | Faza 2 | buyruq (yozuvda) | ACTIVE |
+| F037 | `backend/accounts/apps.py` | 2026-12-01 11:01 | Faza 2 | buyruq (yozuvda) | ACTIVE |
+| F038 | `backend/accounts/migrations/0001_initial.py` | 2026-12-01 11:01 | Faza 2 | buyruq (yozuvda) | ACTIVE |
+| F039 | `backend/accounts/migrations/__init__.py` | 2026-12-01 11:01 | Faza 2 | buyruq (yozuvda) | ACTIVE |
+| F040 | `backend/accounts/models.py` | 2026-12-01 11:01 | Faza 2 | Write | ACTIVE |
+| F041 | `backend/accounts/admin.py` | 2026-12-01 11:02 | Faza 2 | Write | ACTIVE |
+| F042 | `backend/tests/test_accounts.py` | 2026-12-01 11:02 | Faza 2 | Write | ACTIVE |
+| F043 | `backend/core/__init__.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
+| F044 | `backend/core/validators.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
+| F045 | `backend/tests/test_validators.py` | 2026-12-02 00:18 | Faza 3 | Write | ACTIVE |
+| F046 | `backend/core/storage.py` | 2026-12-02 00:21 | Faza 3 | Write | ACTIVE |
+| F047 | `backend/tests/test_storage.py` | 2026-12-02 00:21 | Faza 3 | Write | ACTIVE |
+| F048 | `backend/companies/__init__.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F049 | `backend/companies/apps.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F050 | `backend/companies/migrations/0001_initial.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F051 | `backend/companies/migrations/__init__.py` | 2026-12-02 00:23 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F052 | `backend/companies/models.py` | 2026-12-02 00:23 | Faza 3 | Write | MODIFIED |
+| F053 | `backend/tests/test_companies.py` | 2026-12-02 00:24 | Faza 3 | Write | ACTIVE |
+| F054 | `backend/sites/__init__.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F055 | `backend/sites/apps.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F056 | `backend/sites/migrations/__init__.py` | 2026-12-02 00:26 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F057 | `backend/sites/models.py` | 2026-12-02 00:26 | Faza 3 | Write | MODIFIED |
+| F058 | `backend/sites/migrations/0001_initial.py` | 2026-12-02 00:27 | Faza 3 | buyruq (yozuvda) | ACTIVE |
+| F059 | `backend/tests/test_sites.py` | 2026-12-02 00:30 | Faza 3 | Write | MODIFIED |
+| F060 | `backend/accounts/serializers.py` | 2026-12-02 00:35 | Faza 3 | Write | MODIFIED |
+| F061 | `backend/tests/test_registration_serializer.py` | 2026-12-02 00:40 | Faza 3 | Write | MODIFIED |
+| F062 | `backend/accounts/urls.py` | 2026-12-02 00:44 | Faza 3 | Write | MODIFIED |
+| F063 | `backend/accounts/views.py` | 2026-12-02 00:44 | Faza 3 | Write | MODIFIED |
+| F064 | `backend/tests/registration_payload.py` | 2026-12-02 00:49 | Faza 3 | Write | MODIFIED |
+| F065 | `backend/tests/test_register_api.py` | 2026-12-02 00:49 | Faza 3 | Write | MODIFIED |
+| F066 | `backend/companies/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | ACTIVE |
+| F067 | `backend/sites/admin.py` | 2026-12-02 01:00 | Faza 3 | Write | ACTIVE |
+| F068 | `backend/tests/test_admin_panel.py` | 2026-12-02 01:00 | Faza 3 | Write | MODIFIED |
+| F069 | `backend/tests/test_auth.py` | 2026-12-02 01:04 | Faza 4 | Write | MODIFIED |
+| F070 | `backend/accounts/permissions.py` | 2026-12-02 01:30 | Faza 4 | Write | ACTIVE |
+| F071 | `backend/tests/conftest.py` | 2026-12-02 01:31 | Faza 4 | Write | ACTIVE |
+| F072 | `backend/sites/migrations/0002_constructionsite_reviewed_at_and_more.py` | 2026-12-02 01:40 | Faza 5 | buyruq (yozuvda) | ACTIVE |
+| F073 | `backend/sites/permissions.py` | 2026-12-02 01:42 | Faza 5 | Write | ACTIVE |
+| F074 | `backend/sites/serializers.py` | 2026-12-02 01:42 | Faza 5 | Write | MODIFIED |
+| F075 | `backend/sites/urls.py` | 2026-12-02 01:42 | Faza 5 | Write | ACTIVE |
+| F076 | `backend/sites/views.py` | 2026-12-02 01:42 | Faza 5 | Write | MODIFIED |
+| F077 | `backend/tests/test_admin_review.py` | 2026-12-02 01:48 | Faza 5 | Write | MODIFIED |
+| F078 | `backend/sites/satellite.py` | 2026-12-02 01:59 | Faza 6 | Write | ACTIVE |
+| F079 | `backend/tests/test_satellite.py` | 2026-12-02 02:00 | Faza 6 | Write | ACTIVE |
+| F080 | `backend/config/views.py` | 2026-12-02 02:08 | Faza F | Write | ACTIVE |
+| F081 | `backend/tests/test_frontend.py` | 2026-12-02 02:08 | Faza F | Write | ACTIVE |
+| F082 | `frontend/css/app.css` | 2026-12-02 02:08 | Faza F | Write | MODIFIED |
+| F083 | `frontend/index.html` | 2026-12-02 02:08 | Faza F | Write | MODIFIED |
+| F084 | `frontend/js/dom.js` | 2026-12-02 02:09 | Faza F | Write | ACTIVE |
+| F085 | `frontend/favicon.svg` | 2026-12-02 02:10 | Faza F | Write | ACTIVE |
+| F086 | `frontend/js/app.js` | 2026-12-02 02:10 | Faza F | Write | MODIFIED |
+| F087 | `frontend/js/api.js` | 2026-12-02 02:12 | Faza F | Write | MODIFIED |
+| F088 | `frontend/js/pages/home.js` | 2026-12-02 02:16 | Faza F | Write | ACTIVE |
+| F089 | `frontend/js/router.js` | 2026-12-02 02:16 | Faza F | Write | MODIFIED |
+| F090 | `frontend/js/session.js` | 2026-12-02 02:16 | Faza F | Write | ACTIVE |
+| F091 | `frontend/js/pages/login.js` | 2026-12-02 02:19 | Faza F | Write | ACTIVE |
+| F092 | `frontend/js/choices.js` | 2026-12-02 02:23 | Faza F | Write | MODIFIED |
+| F093 | `frontend/js/pages/register.js` | 2026-12-02 02:24 | Faza F | Write | MODIFIED |
+| F094 | `backend/companies/migrations/0002_alter_company_options.py` | 2026-12-02 02:35 | Faza F | buyruq (yozuvda) | ACTIVE |
+| F095 | `backend/locale/uz/LC_MESSAGES/django.mo` | 2026-12-02 02:35 | Faza F | buyruq (yozuvda) | ACTIVE |
+| F096 | `backend/locale/uz/LC_MESSAGES/django.po` | 2026-12-02 02:35 | Faza F | Write | MODIFIED |
+| F097 | `backend/sites/migrations/0003_alter_constructionsite_options_and_more.py` | 2026-12-02 02:35 | Faza F | buyruq (yozuvda) | ACTIVE |
+| F098 | `frontend/js/pages/my-applications.js` | 2026-12-02 02:38 | Faza F | Write | MODIFIED |
+| F099 | `frontend/js/pages/admin-list.js` | 2026-12-02 08:12 | Faza F | Write | ACTIVE |
+| F100 | `frontend/js/pages/admin-detail.js` | 2026-12-02 08:20 | Faza F | Write | MODIFIED |
+| F101 | `backend/management/__init__.py` | 2026-12-02 08:53 | Faza 7 (7A) | buyruq (yozuvda) | ACTIVE |
+| F102 | `backend/management/migrations/0001_initial.py` | 2026-12-02 08:53 | Faza 7 (7A) | buyruq (yozuvda) | ACTIVE |
+| F103 | `backend/management/migrations/__init__.py` | 2026-12-02 08:53 | Faza 7 (7A) | buyruq (yozuvda) | ACTIVE |
+| F104 | `backend/management/models.py` | 2026-12-02 08:53 | Faza 7 (7A) | Write | MODIFIED |
+| F105 | `backend/management/admin.py` | 2026-12-02 08:54 | Faza 7 (7A) | Write | MODIFIED |
+| F106 | `backend/tests/test_floors.py` | 2026-12-02 08:54 | Faza 7 (7A) | Write | MODIFIED |
+| F107 | `backend/management/apps.py` | 2026-12-02 08:58 | Faza 7 (7A) | Write | ACTIVE |
+| F108 | `backend/management/signals.py` | 2026-12-02 08:58 | Faza 7 (7A) | Write | ACTIVE |
+| F109 | `backend/sites/signals.py` | 2026-12-02 08:58 | Faza 7 (7A) | Write | ACTIVE |
+| F110 | `backend/management/migrations/0002_floors_for_approved_sites.py` | 2026-12-02 08:59 | Faza 7 (7A) | Write | ACTIVE |
+| F111 | `backend/tests/test_floor_rules.py` | 2026-12-02 09:06 | Faza 7 (7A) | Write | MODIFIED |
+| F112 | `backend/management/serializers.py` | 2026-12-02 09:10 | Faza 7 (7A) | Write | MODIFIED |
+| F113 | `backend/management/urls.py` | 2026-12-02 09:10 | Faza 7 (7A) | Write | MODIFIED |
+| F114 | `backend/management/views.py` | 2026-12-02 09:10 | Faza 7 (7A) | Write | MODIFIED |
+| F115 | `backend/tests/test_floors_api.py` | 2026-12-02 09:13 | Faza 7 (7A) | Write | MODIFIED |
+| F116 | `frontend/js/format.js` | 2026-12-02 09:30 | Faza 7 (7A) | Write | MODIFIED |
+| F117 | `frontend/js/pages/site.js` | 2026-12-02 09:30 | Faza 7 (7A) | Write | MODIFIED |
+| F118 | `backend/management/schedule.py` | 2026-12-02 10:04 | Faza 7 (7B) | Write | MODIFIED |
+| F119 | `backend/tests/test_schedule.py` | 2026-12-02 10:04 | Faza 7 (7B) | Write | MODIFIED |
+| F120 | `backend/management/migrations/0003_workers_and_attendance.py` | 2026-12-02 10:50 | Faza 7 (7C) | buyruq (yozuvda) | ACTIVE |
+| F121 | `backend/tests/test_workers.py` | 2026-12-02 10:51 | Faza 7 (7C) | Write | MODIFIED |
+| F122 | `backend/tests/test_workforce.py` | 2026-12-02 11:25 | Faza 7 (7C) | Write | MODIFIED |
+| F123 | `backend/tests/test_workforce_api.py` | 2026-12-02 11:43 | Faza 7 (7C) | Write | ACTIVE |
+| F124 | `frontend/js/pages/site-nav.js` | 2026-12-02 11:57 | Faza 7 (7C) | Write | MODIFIED |
+| F125 | `frontend/js/pages/workers.js` | 2026-12-02 11:58 | Faza 7 (7C) | Write | MODIFIED |
+| F126 | `frontend/js/pages/attendance.js` | 2026-12-02 12:04 | Faza 7 (7C) | Write | ACTIVE |
+| F127 | `frontend/js/pages/attendance-week.js` | 2026-12-02 12:06 | Faza 7 (7C) | Write | MODIFIED |
+| F128 | `backend/management/migrations/0004_materials.py` | 2026-12-02 12:31 | Faza 7 (7D) | buyruq (yozuvda) | MODIFIED |
+| F129 | `backend/tests/test_materials.py` | 2026-12-02 12:31 | Faza 7 (7D) | Write | ACTIVE |
+| F130 | `backend/tests/test_material_rules.py` | 2026-12-02 12:40 | Faza 7 (7D) | Write | MODIFIED |
+| F131 | `backend/tests/test_materials_api.py` | 2026-12-02 12:55 | Faza 7 (7D) | Write | MODIFIED |
+| F132 | `frontend/js/pages/materials.js` | 2026-12-02 13:08 | Faza 7 (7D) | Write | ACTIVE |
+| F133 | `frontend/js/pages/material.js` | 2026-12-02 13:09 | Faza 7 (7D) | Write | MODIFIED |
+| F134 | `backend/management/migrations/0005_cost_rates.py` | 2026-12-02 13:48 | Faza 7 (7E) | buyruq (yozuvda) | MODIFIED |
+| F135 | `backend/tests/test_cost_rates.py` | 2026-12-02 13:54 | Faza 7 (7E) | Write | ACTIVE |
+| F136 | `backend/management/costs.py` | 2026-12-02 16:11 | Faza 7 (7E) | Write | MODIFIED |
+| F137 | `backend/tests/test_costs.py` | 2026-12-02 16:12 | Faza 7 (7E) | Write | MODIFIED |
+| F138 | `backend/management/recommendations.py` | 2026-12-02 16:20 | Faza 7 (7E) | Write | MODIFIED |
+| F139 | `backend/tests/test_recommendations.py` | 2026-12-02 16:21 | Faza 7 (7E) | Write | MODIFIED |
+| F140 | `backend/tests/test_overview_api.py` | 2026-12-02 16:30 | Faza 7 (7E) | Write | MODIFIED |
+| F141 | `frontend/js/pages/site-overview.js` | 2026-12-02 16:34 | Faza 7 (7E) | Write | ACTIVE |
+| F142 | `docs/PROJECT_TREE.md` | 2026-12-02 19:41 | Faza 0 (0.5) | Write | MODIFIED |
+| F143 | `docs/DEVELOPMENT_HISTORY.md` | 2026-12-02 | Faza 0 (0.6) | Write | ACTIVE |
+
+## O'chirilgan va nomi o'zgargan fayllar
+
+| Vaqt (Toshkent) | Fayl / papka | O'zgarish | Sabab |
+|---|---|---|---|
+| 2026-11-10 23:06 | `static/index.html` → `static/bim.html` | RENAMED | Bosh sahifa `app.html` bo'ldi, 3D ko'rinish alohida sahifaga o'tdi |
+| 2026-11-11 20:22 | `docs/ARIN_Construction_loyiha_hujjati.docx` | MOVED (Ish stoliga), `docs/` o'chirildi | Loyiha papkasidan tashqarida saqlash |
+| 2026-11-30 10:22 | `backend/`, `frontend/` (FastAPI tuzilmasi: `backend/app/core/config.py`, `reference_data.py`, README'lar) | DELETED | Vazifa 0.1: backend Django'da qayta quriladi |
+| 2026-12-02 20:42 | `LOYIHA_XARITASI.md` | DELETED (`git rm`; nusxasi commit `3cb0b67` da) | Vazifa 0.8: FastAPI'ni bo'lish rejasi eskirgan; tuzilma, qoidalar va tarix `docs/` va `claude.md` da |
+
+## Muhim o'zgarishlar
+
+| ID | Vaqt (Toshkent) | Vazifa | Fayl | O'zgarish | Sabab |
+|---|---|---|---|---|---|
+| C001 | 2026-11-10 22:57 | MVP | `README.md`, `.gitignore` | GitHub shablonidan MVP tavsifiga qayta yozildi | Loyiha haqida ma'lumot |
+| C002 | 2026-12-01 | 1.3–1.4 | `backend/config/settings.py` | Maxfiy qiymatlar `.env` dan; PostgreSQL ulanishi | Parol va kalit kodda bo'lmasligi kerak |
+| C003 | 2026-12-01 | 2.4 | `settings.py`, `accounts/migrations/0001_initial.py` | `AUTH_USER_MODEL = accounts.User` | O'z User modeli birinchi migratsiyadan oldin |
+| C004 | 2026-12-02 00:22 | 3.2 | `.gitignore` | `media/` qo'shildi | Yuklangan hujjatlar Git'ga tushmasin |
+| C005 | 2026-12-02 | 4.1 | `settings.py` | DRF + JWT, sukut bo'yicha kirish talab qilinadi | API himoyasi |
+| C006 | 2026-12-02 01:40 | 5.1 | `sites/models.py`, `sites/migrations/0002_…` | `reviewed_by` (PROTECT), `reviewed_at` | Kim va qachon tasdiqlagani saqlanadi |
+| C007 | 2026-12-02 02:35 | F6.1 | `settings.py`, `locale/uz/…`, `companies 0002`, `sites 0003` | `LANGUAGE_CODE = 'uz'`, o'zbekcha xabarlar va model nomlari | Xatolar foydalanuvchi tilida |
+| C008 | 2026-12-02 08:59 | 7A.2 | `sites/signals.py`, `management/signals.py`, `management/migrations/0002_…` | Ariza tasdiqlanganda qavatlar yaratiladi; mavjud tasdiqlangan ob'ektlar uchun ma'lumot migratsiyasi | `sites` → `management` bog'liqligi bir tomonlama qoladi (D13) |
+| C009 | 2026-12-02 10:57 | 7C | `frontend/js/pages/site-nav.js`, `site.js` | Ob'ekt sahifasiga bo'limlar menyusi | Ishchilar, davomat sahifalari qo'shildi |
+| C010 | 2026-12-02 12:37 | 7D.2 | `management/models.py` | `_to_hours` → `_to_decimal` | Bir xil son tekshiruvi materiallar va narxlarda ham ishlatiladi |
+| C011 | 2026-12-02 | 7D.1 | `management/migrations/0004_materials.py` | Harakat → material `CASCADE` (`RESTRICT` emas) | `RESTRICT` ob'ekt va akkaunt o'chirilishini ham to'sar edi (D18) |
+| C012 | 2026-12-02 | 7E.5 | `frontend/js/pages/site.js`, `css/app.css` | "Qavatlar" sahifasiga tavsiyalar va kechikish narxi | 7E |
+| C013 | 2026-12-02 19:04 | Git | butun loyiha | 4 ta mantiqiy commit, `main` ga fast-forward, push | Ishni saqlash |
