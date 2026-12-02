@@ -5,7 +5,7 @@ Har bir mayda tahrir yozilmaydi: fayllar darajasidagi tarix `docs/DEVELOPMENT_HI
 testlar `docs/PROGRESS.md` da.
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali yo'q, shuning uchun yozuvlar sanaga
-qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi),
+qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi), **Fixed** (tuzatildi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
 ## 2026-12-03
@@ -18,6 +18,9 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
   - "Qavatlar va model" jadvali; "Qavatlar" sahifasidagi qavat panelida "Modelda" qatori.
   - 3D ko'rinish: izometrik bino, har qavat 4D holat rangida (reja / jarayonda / to'xtatilgan / qabul qilingan); qavatni bosish yoki klaviatura bilan tanlash — foiz, modeldagi nom, elementlar, to'xtatish sababi.
   - API: `GET`/`PUT /api/sites/{id}/bim/`, `GET /api/sites/{id}/bim/file/`; `/floors/` javobida qavat bo'yicha `bim` (D21).
+
+### Fixed
+- "Mening arizalarim" sahifasi yuklanayotganda boshqa sahifaga o'tilsa, kech kelgan javob yangi sahifani bosib qo'yardi — endi chizilmaydi.
 
 ### Security
 - IFC fayl kengaytmasi, sarlavhasi va sxemasi tekshiriladi; buzilgan fayl chiziqli vaqtda rad etiladi (regex — possessive).

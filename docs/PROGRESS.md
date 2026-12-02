@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 9 tugadi — commit va keyingi faza bo'yicha qaror kutilmoqda
+**Hozirgi vazifa:** yo'q — keyingi faza bo'yicha qaror kutilmoqda
 
 
 
@@ -294,7 +294,7 @@ Bog'liqlik: 9.2 → 9.3 → 9.4 → 9.5 → 9.6 → 9.7 → 9.8 → 9.9 (9.2 va 
 
 Ma'lum cheklovlar (9): 3D — sxematik ko'rinish (qavatlar qutisi), haqiqiy geometriya emas; juda ko'p qavatda (≈120 dan ortiq) qavat qalinligi 3 birlikka tushadi — sichqoncha bilan aniq bosish qiyin, Tab/Enter va jadval ishlaydi; IFC2X3 / IFC4 dan boshqa sxemalar qabul qilinmaydi; modelning bino tanlovi qavatlar soniga bog'liq.
 
-Topilgan eski xato (Faza 9 ga tegishli emas, 9.8 brauzer tekshiruvida takrorlandi): "Mening arizalarim" (`js/pages/my-applications.js`) yuklanayotganda boshqa sahifaga o'tilsa, kechikkan `/api/auth/me/` javobi yangi sahifa ustidan chiziladi (`stillOn` tekshiruvi yo'q). Tuzatish alohida vazifa sifatida taklif qilinadi — PLANNED.
+Topilgan eski xato (Faza 9 ga tegishli emas, 9.8 brauzer tekshiruvida takrorlandi): "Mening arizalarim" (`js/pages/my-applications.js`) yuklanayotganda boshqa sahifaga o'tilsa, kechikkan `/api/auth/me/` javobi yangi sahifa ustidan chiziladi (`stillOn` tekshiruvi yo'q). Tuzatildi (2026-12-03): sahifa boshida hash eslab qolinadi, kech kelgan javob (muvaffaqiyatli yoki xato) foydalanuvchi boshqa sahifada bo'lsa chizilmaydi — TESTED AND PASSED: brauzer 8/8 (sekin javob va sekin 500 xato — BIM sahifasi joyida; sekin javob haqiqatan berilgani ham tekshiriladi; oddiy ochilish), har ikki tekshiruv olib tashlansa test FAIL beradi (2/2 mutatsiya), regressiya 9.9 11/11. Boshqa sahifalar tekshirildi: `admin-list.js` alohida konteynerga chizadi va `requestId` bilan himoyalangan, qolganlarida `stillOn` bor.
 
 ---
 
