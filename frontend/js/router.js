@@ -1,0 +1,76 @@
+// Hash router: #/path -> page. Role checks here are for convenience only;
+// the real protection is on the server (a company calling an admin API gets 403).
+import { onSessionExpired } from "./api.js";
+import { h, mount } from "./dom.js";
+import { clearUser, getUser, homeFor, renderUserBar } from "./session.js";
+
+// access: "guest" = only when logged out, "company" / "admin" = that role only
+const ROUTES = [
+  { pattern: /^\/$/, access: "guest", page: "home" },
+  { pattern: /^\/login$/, access: "guest", page: "login" },
+  { pattern: /^\/register$/, access: "guest", page: "register" },
+  { pattern: /^\/my$/, access: "company", page: "myApplications" },
+  { pattern: /^\/sites\/(\d+)$/, access: "company", page: "site" },
+  { pattern: /^\/sites\/(\d+)\/workers$/, access: "company", page: "workers" },
+  { pattern: /^\/sites\/(\d+)\/attendance$/, access: "company", page: "attendance" },
+  { pattern: /^\/sites\/(\d+)\/attendance\/week$/, access: "company", page: "attendanceWeek" },
+  { pattern: /^\/sites\/(\d+)\/materials$/, access: "company", page: "materials" },
+  { pattern: /^\/sites\/(\d+)\/materials\/(\d+)$/, access: "company", page: "material" },
+  { pattern: /^\/admin$/, access: "admin", page: "adminList" },
+  { pattern: /^\/admin\/sites\/(\d+)$/, access: "admin", page: "adminDetail" },
+];
+
+function currentPath() {
+  return location.hash.replace(/^#/, "") || "/";
+}
+
+/** Where this visitor must go instead, or null if the route is allowed. */
+function redirectFor(route, user) {
+  if (route.access === "guest") return user ? homeFor(user) : null;
+  if (!user) return "#/login";
+  return user.role === route.access ? null : homeFor(user);
+}
+
+function notFound() {
+  return h("section", { class: "card hero" },
+    h("h1", {}, "Sahifa topilmadi"),
+    h("p", { class: "muted" }, "Bunday manzil mavjud emas."),
+    h("div", { class: "actions" }, h("a", { class: "btn", href: homeFor(getUser()) }, "Bosh sahifaga")),
+  );
+}
+
+/**
+ * pages: {name: (view, params) => void}. userBar: element for the name + logout button.
+ */
+export function startRouter({ view, userBar }, pages) {
+  async function render() {
+    const path = currentPath();
+    const user = getUser();
+    renderUserBar(userBar);
+    for (const route of ROUTES) {
+      const match = route.pattern.exec(path);
+      if (!match) continue;
+      const target = redirectFor(route, user);
+      if (target) {
+        location.replace(target);   // replace, so "Back" does not bounce into the redirect again
+        return;
+      }
+      window.scrollTo(0, 0);
+      await pages[route.page](view, match.slice(1));
+      return;
+    }
+    mount(view, notFound());
+  }
+
+  onSessionExpired(() => {
+    clearUser();
+    location.hash = "#/login";
+  });
+  window.addEventListener("hashchange", render);
+  return render();
+}
+
+/** Navigate after a successful action (e.g. login): go to the user's start page. */
+export function goHome() {
+  location.hash = homeFor(getUser());
+}

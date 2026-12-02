@@ -1,0 +1,51 @@
+// Entry point: draws the shell, restores the session, starts the router.
+import { h, mount } from "./dom.js";
+import { renderAttendanceWeekPage } from "./pages/attendance-week.js";
+import { renderAttendancePage } from "./pages/attendance.js";
+import { renderAdminDetail } from "./pages/admin-detail.js";
+import { renderAdminList } from "./pages/admin-list.js";
+import { renderHome } from "./pages/home.js";
+import { renderLogin } from "./pages/login.js";
+import { renderMaterialPage } from "./pages/material.js";
+import { renderMaterialsPage } from "./pages/materials.js";
+import { renderMyApplications } from "./pages/my-applications.js";
+import { renderRegister } from "./pages/register.js";
+import { renderSitePage } from "./pages/site.js";
+import { renderWorkersPage } from "./pages/workers.js";
+import { startRouter } from "./router.js";
+import { loadUser } from "./session.js";
+
+function renderShell(root) {
+  const userBar = h("div", { class: "topbar-user", id: "topbar-user" });
+  const view = h("main", { class: "view", id: "view" });
+  mount(root,
+    h("header", { class: "topbar" },
+      h("a", { class: "brand", href: "#/" },
+        h("span", { class: "brand-mark" }, "A"),
+        h("span", { class: "brand-name" }, "ARIN ", h("b", {}, "Construction")),
+      ),
+      userBar,
+    ),
+    view,
+  );
+  return { view, userBar };
+}
+
+const pages = {
+  home: renderHome,
+  login: renderLogin,
+  register: renderRegister,
+  myApplications: renderMyApplications,
+  site: renderSitePage,
+  workers: renderWorkersPage,
+  attendance: renderAttendancePage,
+  attendanceWeek: renderAttendanceWeekPage,
+  materials: renderMaterialsPage,
+  material: renderMaterialPage,
+  adminList: renderAdminList,
+  adminDetail: renderAdminDetail,
+};
+
+const shell = renderShell(document.getElementById("app"));
+await loadUser();
+startRouter(shell, pages);

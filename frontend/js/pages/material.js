@@ -1,0 +1,134 @@
+// Company: one material of a site — its stock, the "Keldi / Ishlatildi" form, the book, and the card.
+// Every rule (no use beyond the stock on any day, no future dates, no deleting a delivery already used)
+// is the server's; its answer is shown under the field it is about.
+import { api } from "../api.js";
+import { h, mount } from "../dom.js";
+import { day as formatDay, number } from "../format.js";
+import { apiForm, daysLeftText, materialInputs, quantityText } from "./materials.js";
+import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
+
+const KINDS = [["receipt", "Keldi"], ["usage", "Ishlatildi"]];
+
+function errorText(error) {
+  return error.fields ? Object.values(error.fields).flat().join(" ") : error.message;
+}
+
+function summary(m, lowDays) {
+  return h("section", { class: `card mat-summary${m.low ? " mat-low" : ""}` },
+    h("div", { class: "mat-summary-item" }, h("span", { class: "muted small" }, "Qoldiq"),
+      h("strong", { class: "mat-summary-stock" }, quantityText(m.stock, m.unit_label))),
+    h("div", { class: "mat-summary-item" }, h("span", { class: "muted small" }, "O'rtacha sarf"),
+      h("strong", {}, m.daily_use === null ? "—" : `${quantityText(m.daily_use, m.unit_label)} / kun`)),
+    h("div", { class: "mat-summary-item" }, h("span", { class: "muted small" }, "Necha kunga yetadi"),
+      h("strong", { class: "mat-summary-days" }, daysLeftText(m))),
+    m.low ? h("p", { class: "notice notice-warn mat-summary-note" },
+      `Zaxira ${number(lowDays)} kundan kamga yetadi — buyurtma bering.`) : null,
+  );
+}
+
+function movementForm(id, state, onSaved) {
+  const today = state.today;
+  const inputs = {
+    kind: h("select", { id: "mv-kind" }, ...KINDS.map(([value, label]) => h("option", { value }, label))),
+    quantity: h("input", { id: "mv-quantity", type: "number", min: "0.001", step: "any", inputmode: "decimal",
+                           autocomplete: "off", placeholder: state.material.unit_label }),
+    date: h("input", { id: "mv-date", type: "date", value: today, max: today }),
+    note: h("input", { id: "mv-note", maxlength: "300", autocomplete: "off", placeholder: "ixtiyoriy: kimdan, qaysi qavatga" }),
+  };
+  inputs.kind.value = state.lastKind;
+  return apiForm({
+    className: "mv-form", submitLabel: "Yozish",
+    fields: [["kind", "Turi", inputs.kind], ["quantity", `Miqdor, ${state.material.unit_label}`, inputs.quantity],
+             ["date", "Sana", inputs.date], ["note", "Izoh", inputs.note]],
+    values: () => ({ kind: inputs.kind.value, quantity: inputs.quantity.value, date: inputs.date.value,
+                     note: inputs.note.value.trim() }),
+    async onSubmit(data) {
+      const fresh = await api(`/api/sites/${id}/materials/${state.material.id}/movements/`, { method: "POST", json: data });
+      state.lastKind = data.kind;
+      onSaved(fresh, `Yozildi: ${data.kind === "receipt" ? "keldi" : "ishlatildi"} ${quantityText(Number(data.quantity), state.material.unit_label)}`);
+    },
+  });
+}
+
+function bookRow(m, unitLabel, onDelete) {
+  const sign = m.kind === "receipt" ? "+" : "−";
+  return h("li", { class: `mv-row mv-${m.kind}`, "data-id": String(m.id) },
+    h("span", { class: "mv-date" }, formatDay(m.date)),
+    h("span", { class: "mv-kind" }, m.kind_label),
+    h("strong", { class: "mv-qty" }, `${sign}${quantityText(m.quantity, unitLabel)}`),
+    h("span", { class: "muted small mv-note" }, m.note),
+    h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": `O'chirish: ${formatDay(m.date)} ${m.kind_label} ${number(m.quantity)}`,
+                  onclick: () => onDelete(m) }, "O'chirish"));
+}
+
+function draw(view, id, state) {
+  const hash = siteHash(id, `/materials/${state.material.id}`);
+  const redraw = () => { if (stillOn(hash)) draw(view, id, state); };
+  const m = state.material;
+  const update = (fresh, text, kind = "success") => {
+    Object.assign(state, { material: fresh.material, movements: fresh.movements, notice: { kind, text } });
+    redraw();
+  };
+
+  async function removeEntry(entry) {
+    if (!confirm(`${formatDay(entry.date)} — ${entry.kind_label.toLowerCase()} ${quantityText(entry.quantity, m.unit_label)}. Bu yozuv o'chirilsinmi?`)) return;
+    try {
+      update(await api(`/api/sites/${id}/movements/${entry.id}/`, { method: "DELETE" }), "Yozuv o'chirildi.");
+    } catch (error) {
+      state.notice = { kind: "error", text: errorText(error) };
+      redraw();
+    }
+  }
+
+  let card;
+  if (state.editing) {
+    const inputs = materialInputs("edit", m);
+    card = apiForm({
+      className: "mat-form", submitLabel: "Saqlash", onCancel: () => { state.editing = false; redraw(); },
+      fields: [["name", "Nomi", inputs.name], ["unit", "O'lchov birligi", inputs.unit], ["price_usd", "Narxi, $ (1 birlik)", inputs.price_usd]],
+      values: () => ({ name: inputs.name.value.trim(), price_usd: inputs.price_usd.value,
+                       ...(m.has_movements ? {} : { unit: inputs.unit.value }) }),
+      async onSubmit(data) {
+        const fresh = await api(`/api/sites/${id}/materials/${m.id}/`, { method: "PATCH", json: data });
+        state.editing = false;
+        update({ material: fresh, movements: state.movements }, `Saqlandi: ${fresh.name}`);
+      },
+    });
+  } else {
+    card = h("div", { class: "mat-card-view" },
+      h("span", {}, `Birligi: ${m.unit_label} · Narxi: ${m.price_usd === null ? "ko'rsatilmagan" : `${number(m.price_usd)} $`}`),
+      h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => { state.editing = true; redraw(); } }, "Tahrirlash"));
+  }
+
+  mount(view,
+    ...siteHeader(id, state.site.name, "/materials", null),
+    h("a", { class: "back-link", href: siteHash(id, "/materials") }, "← Barcha materiallar"),
+    h("h2", { class: "mat-title" }, m.name),
+    state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
+      state.notice.text) : null,
+    summary(m, state.lowDays),
+    h("section", { class: "card" }, h("h2", {}, "Keldi yoki ishlatildi"),
+      movementForm(id, state, (fresh, text) => update(fresh, text))),
+    h("section", { class: "card" },
+      h("h2", {}, "Tarix"),
+      state.movements.length
+        ? h("ul", { class: "mv-list" }, ...state.movements.map((e) => bookRow(e, m.unit_label, removeEntry)))
+        : h("p", { class: "muted empty" }, "Hali yozuv yo'q. Birinchi bo'lib kelgan miqdorni yozing.")),
+    h("section", { class: "card" }, h("h2", {}, "Material ma'lumotlari"), card,
+      m.has_movements && state.editing ? h("p", { class: "muted small" }, "Yozuvlari bor materialning birligi o'zgarmaydi.") : null),
+  );
+}
+
+export async function renderMaterialPage(view, [id, materialId]) {
+  const hash = siteHash(id, `/materials/${materialId}`);
+  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  try {
+    const book = await api(`/api/sites/${id}/materials/${materialId}/movements/`);
+    if (!stillOn(hash)) return;
+    draw(view, id, { site: book.site, material: book.material, movements: book.movements, lowDays: book.low_stock_days,
+                     today: book.today, lastKind: "receipt", editing: false, notice: null });
+  } catch (error) {
+    // 404 also for another company's site: "not found" either way, nothing more is revealed
+    if (stillOn(hash)) mount(view, ...siteError(error, () => renderMaterialPage(view, [id, materialId]), "Material topilmadi."));
+  }
+}

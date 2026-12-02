@@ -1,0 +1,58 @@
+// Company: its applications and their review status (always fetched fresh from /api/auth/me/).
+import { api } from "../api.js";
+import { STATUS_LABELS } from "../choices.js";
+import { h, mount } from "../dom.js";
+
+const STATUS_TEXT = {
+  pending: "Administrator hujjatlaringizni tekshirmoqda. Natija shu sahifada ko'rinadi.",
+  approved: "Ariza tasdiqlandi. Endi qavatlar bo'yicha qurilish jarayonini yuritishingiz mumkin.",
+  rejected: "Ariza rad etildi. Sababi:",
+};
+
+export function statusBadge(status) {
+  return h("span", { class: `badge badge-${status}` }, STATUS_LABELS[status] ?? status);
+}
+
+function siteCard(site) {
+  return h("article", { class: "card site-card", "data-status": site.status },
+    h("div", { class: "site-card-head" },
+      h("h2", {}, site.name),
+      statusBadge(site.status),
+    ),
+    h("p", { class: "muted" }, STATUS_TEXT[site.status] ?? ""),
+    site.status === "rejected"
+      ? h("p", { class: "notice notice-error rejection-reason" }, site.rejection_reason)
+      : null,
+    site.status === "approved"
+      ? h("div", { class: "actions actions-left" }, h("a", { class: "btn", href: `#/sites/${site.id}` }, "Ob'ektni ochish"))
+      : null,
+  );
+}
+
+export async function renderMyApplications(view) {
+  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  let me;
+  try {
+    me = await api("/api/auth/me/");
+  } catch (error) {
+    mount(view, h("section", { class: "card" },
+      h("p", { class: "notice notice-error", role: "alert" }, error.message),
+      h("button", { class: "btn", type: "button", onclick: () => renderMyApplications(view) }, "Qayta urinish"),
+    ));
+    return;
+  }
+
+  mount(view,
+    h("section", { class: "page-head" },
+      h("div", {},
+        h("h1", {}, "Mening arizalarim"),
+        h("p", { class: "muted" }, me.company.name, " · STIR ", me.company.tin),
+      ),
+      h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => renderMyApplications(view) },
+        "Yangilash"),
+    ),
+    me.sites.length
+      ? me.sites.map(siteCard)
+      : h("section", { class: "card" }, h("p", { class: "muted" }, "Hozircha ariza yo'q.")),
+  );
+}
