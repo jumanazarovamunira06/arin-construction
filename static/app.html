@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARIN Construction</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316A34A'/%3E%3Ctext x='16' y='23' font-size='19' font-family='Arial' font-weight='700' text-anchor='middle' fill='%23fff'%3EA%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #F4F7F5; --panel: #FFFFFF; --card: #FFFFFF; --card-2: #F1F5F2; --line: #E3E9E5; --line-2: #D2DBD5;
+    --text: #1C2B22; --muted: #66756C; --faint: #9AA69F;
+    --plan: #B5C0B9; --active: #E3A008; --done: #16A34A; --danger: #DC2626; --info: #2563EB; --accent: #16A34A; --accent-soft: rgba(22,163,74,.1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; }
+  [hidden] { display: none !important; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none;
+    background: linear-gradient(135deg, #22C55E, #15803D); color: #fff; font-weight: 800; font-size: 17px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand b { font-size: 16px; letter-spacing: .4px; }
+  .brand b span { color: var(--accent); font-weight: 600; }
+  .brand small { display: block; color: var(--muted); font-size: 11.5px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(16,40,24,.05); }
+  .card h3 { margin: 0 0 14px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h3 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; }
+
+  /* Forms */
+  label.f { display: block; margin-bottom: 14px; }
+  label.f span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; }
+  input, select { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: 9px; padding: 10px 12px; outline: none; transition: .15s; }
+  input:focus, select:focus { border-color: var(--accent); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .inline { display: flex; gap: 8px; }
+  .inline input { flex: 1; }
+  .err { background: rgba(239,83,80,.1); border: 1px solid rgba(239,83,80,.4); color: #B91C1C; padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
+  .hint { background: rgba(78,168,255,.07); border: 1px solid rgba(78,168,255,.3); color: #1D4ED8; padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--text); border: 1px solid var(--line-2); border-radius: 9px;
+    padding: 8px 14px; cursor: pointer; transition: .15s; white-space: nowrap; text-decoration: none; }
+  .btn:hover:not(:disabled) { background: var(--card-2); border-color: var(--muted); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: #15803D; border-color: #15803D; }
+  .btn.sm { padding: 5px 10px; font-size: 12.5px; }
+  .btn.block { width: 100%; justify-content: center; padding: 11px; }
+
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .b-ok { background: rgba(34,181,115,.12); color: #15803D; }
+  .b-bad { background: rgba(239,83,80,.12); color: #B91C1C; }
+  .b-warn { background: rgba(245,179,1,.12); color: #A16207; }
+  .b-info { background: rgba(78,168,255,.12); color: #1D4ED8; }
+  .b-mute { background: #EBF0EC; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+
+  .bar { height: 6px; background: #E6ECE8; border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--active); border-radius: 99px; transition: width .5s; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .table-wrap { overflow-x: auto; }
+
+  /* ---------- AUTH ---------- */
+  #auth { min-height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; }
+  .hero { padding: 56px; background: radial-gradient(circle at 15% 15%, rgba(22,163,74,.10), transparent 50%), var(--panel); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+  .hero h1 { font-size: 34px; line-height: 1.2; margin: 0; font-weight: 700; }
+  .hero h1 em { color: var(--accent); font-style: normal; }
+  .hero ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+  .hero li { display: flex; gap: 14px; align-items: flex-start; }
+  .hero li .ic { width: 36px; height: 36px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border-radius: 10px; flex: none; }
+  .auth-side { display: grid; place-items: center; padding: 32px 16px; }
+  .auth-card { width: min(440px, 100%); }
+  .tabs { display: flex; gap: 4px; background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 4px; margin-bottom: 20px; }
+  .tabs button { flex: 1; background: none; border: 0; color: var(--muted); padding: 8px; border-radius: 7px; cursor: pointer; }
+  .tabs button.on { background: #fff; box-shadow: 0 1px 3px rgba(16,40,24,.1); color: var(--text); font-weight: 600; }
+  @media (max-width: 900px) { #auth { grid-template-columns: 1fr; } .hero { padding: 28px 20px; border-right: 0; border-bottom: 1px solid var(--line); } }
+
+  /* ---------- ONBOARDING ---------- */
+  #onboard { max-width: 860px; margin: 0 auto; padding: 32px 16px 60px; }
+  .stepper { display: flex; gap: 8px; margin: 24px 0; flex-wrap: wrap; }
+  .stepper div { flex: 1; min-width: 140px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--muted); }
+  .stepper div b { display: block; font-size: 11px; letter-spacing: .5px; font-weight: 600; }
+  .stepper div.on { border-color: var(--accent); color: var(--text); }
+  .stepper div.ok { border-color: rgba(34,181,115,.5); color: #15803D; }
+  .analysis { display: grid; gap: 8px; }
+  .analysis .a { padding: 11px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 13.5px; }
+  .drop { display: block; border: 2px dashed var(--line-2); border-radius: 12px; padding: 36px; text-align: center; cursor: pointer; transition: .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 14px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+  .connect { padding: 0; margin: 0; }
+  .connect li { padding: 8px 0; list-style: none; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); }
+  .wiz-nav { display: flex; justify-content: space-between; margin-top: 20px; gap: 10px; }
+  .tree { font-size: 13.5px; }
+  .tree ul { list-style: none; margin: 0; padding-left: 18px; border-left: 1px dashed var(--line-2); }
+  .tree li { padding: 3px 0; }
+  .tree > ul { padding-left: 0; border-left: 0; }
+
+  /* ---------- APP ---------- */
+  #app { display: grid; grid-template-columns: 228px 1fr; height: 100%; }
+  nav.side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 18px 12px; gap: 2px; overflow-y: auto; }
+  nav.side .brand { padding: 0 6px 22px; }
+  nav.side a { display: flex; align-items: center; gap: 11px; padding: 9px 11px; border-radius: 9px; color: var(--muted); text-decoration: none; transition: .12s; }
+  nav.side a:hover { color: var(--text); background: var(--card-2); }
+  nav.side a.on { color: var(--accent); background: var(--accent-soft); }
+  nav.side a .cnt { margin-left: auto; background: var(--danger); color: #fff; font-size: 11px; border-radius: 99px; padding: 0 7px; font-weight: 700; line-height: 18px; }
+  .company-box { margin-top: auto; padding: 12px; border-radius: 10px; background: var(--card-2); font-size: 12.5px; }
+  .company-box b { display: block; font-size: 13.5px; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; position: relative; z-index: 20; }
+  .topbar select { width: auto; min-width: 240px; padding: 7px 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; background: var(--card-2); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--done); box-shadow: 0 0 8px var(--done); }
+  .live-dot.off { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  .topbar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: relative; }
+  #page { flex: 1; overflow-y: auto; padding: 26px 28px 40px; }
+  #page.full { padding: 0; overflow: hidden; }
+  .page-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+  .page-title h2 { margin: 0; font-size: 22px; font-weight: 650; }
+  .page-title p { margin: 3px 0 0; color: var(--muted); }
+
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: 1.5fr 1fr; }
+  .g2e { grid-template-columns: 1fr 1fr; }
+  .mt { margin-top: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(16,40,24,.05); }
+  .kpi .label { font-size: 13px; color: var(--muted); }
+  .kpi .value { font-size: 30px; font-weight: 650; margin: 4px 0 2px; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .kpi .sub { font-size: 12.5px; color: var(--muted); }
+  .kpi.bad .value { color: #DC2626; } .kpi.warn .value { color: #A16207; } .kpi.good .value { color: #16A34A; }
+  @media (max-width: 1150px) { .g2, .g2e { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    nav.side { flex-direction: row; overflow-x: auto; padding: 8px; }
+    nav.side .brand, .company-box { display: none; }
+    nav.side a { white-space: nowrap; }
+    #page { padding: 18px 16px; }
+    .kpis { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* Tavsiyalar */
+  .recs { display: grid; gap: 10px; }
+  .rec { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 12px; background: var(--card-2); box-shadow: inset 3px 0 0 var(--muted); }
+  .rec.danger { box-shadow: inset 3px 0 0 var(--danger); } .rec.warn { box-shadow: inset 3px 0 0 var(--active); } .rec.success { box-shadow: inset 3px 0 0 var(--done); }
+  .rec .txt { flex: 1; min-width: 0; }
+  .rec .cat { font-size: 11px; letter-spacing: .6px; text-transform: uppercase; font-weight: 600; color: var(--muted); }
+  .rec.danger .cat { color: #B91C1C; } .rec.warn .cat { color: #A16207; } .rec.success .cat { color: #15803D; }
+  .rec .t { font-weight: 600; margin: 1px 0; }
+  .rec .s { color: var(--muted); font-size: 13px; }
+  .rec .btn { flex: none; }
+
+  /* Hodisalar */
+  .events { display: flex; flex-direction: column; }
+  .ev { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .ev:last-child { border-bottom: 0; }
+  .ev time { color: var(--faint); font-size: 12px; flex: none; width: 58px; padding-top: 1px; }
+  .ev .dot { margin-top: 6px; flex: none; }
+
+  /* Mini bino */
+  .mini { display: flex; flex-direction: column-reverse; gap: 4px; }
+  .mini .fl { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .mini .fl > span:first-child { width: 20px; text-align: right; }
+  .mini .fl .slab { flex: 1; height: 13px; border-radius: 4px; background: #EBF0EC; position: relative; overflow: hidden; }
+  .mini .fl .slab > div { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+  .mini .fl > span:last-child { width: 36px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 14px; }
+
+  .formula { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+  .formula .eq { color: var(--muted); margin-bottom: 10px; }
+  .formula .r { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); gap: 10px; }
+  .formula .r:last-child { border-bottom: 0; font-weight: 700; font-size: 15px; padding-top: 10px; }
+
+  .rows .r { display: flex; justify-content: space-between; padding: 8px 0; gap: 10px; border-bottom: 1px solid var(--line); }
+  .rows .r:last-child { border-bottom: 0; }
+  .rows .r span:first-child { color: var(--muted); }
+
+  .person b { display: block; font-weight: 600; }
+  .person span { font-size: 12.5px; color: var(--muted); }
+
+  iframe.bim { width: 100%; height: 100%; border: 0; display: block; }
+
+  /* Demo menyusi */
+  .demo-menu { position: absolute; right: 0; top: calc(100% + 8px); width: 270px; background: var(--card-2); border: 1px solid var(--line-2); border-radius: 12px;
+    padding: 8px; box-shadow: 0 12px 36px rgba(16,40,24,.14); z-index: 30; }
+  .demo-menu .h { font-size: 11.5px; color: var(--muted); padding: 6px 8px 8px; }
+  .demo-menu button { display: flex; width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: 9px 10px; border-radius: 8px; cursor: pointer; gap: 10px; align-items: center; }
+  .demo-menu button:hover:not(:disabled) { background: var(--card-2); }
+  .demo-menu button:disabled { opacity: .35; cursor: not-allowed; }
+  .demo-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+
+  /* Toast */
+  #toast { position: fixed; top: 70px; left: 50%; transform: translateX(-50%) translateY(-16px); opacity: 0; max-width: min(600px, 92vw); padding: 13px 18px; border-radius: 12px;
+    font-size: 14px; background: #FEF2F2; color: #7F1D1D; border: 1px solid #FCA5A5; box-shadow: 0 12px 32px rgba(127,29,29,.15); transition: .3s; pointer-events: none; z-index: 60; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* SOS */
+  #sos { position: fixed; inset: 0; background: rgba(50,0,0,.6); display: none; place-items: center; z-index: 70; animation: flash 1s infinite; }
+  #sos.show { display: grid; }
+  @keyframes flash { 0%,100% { box-shadow: inset 0 0 0 0 rgba(239,83,80,0); } 50% { box-shadow: inset 0 0 120px 30px rgba(239,83,80,.7); } }
+  .sos-card { background: var(--card); border: 2px solid var(--danger); border-radius: 16px; padding: 24px; width: min(500px, 92vw); }
+  .sos-card h2 { margin: 0 0 2px; color: var(--danger); font-size: 26px; }
+  .sos-card .loc { font-size: 18px; font-weight: 700; margin: 12px 0; }
+  .plan-svg { width: 100%; height: auto; margin: 4px 0 12px; }
+  @keyframes pulse { 0% { r: 6; opacity: 1; } 100% { r: 22; opacity: 0; } }
+  .pulse { animation: pulse 1.2s infinite; }
+</style>
+</head>
+<body>
+
+<!-- SVG ikonkalar -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/><path d="M6 6V4h12v2"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M6 17V10M11 17V5M16 17v-4M21 17V8"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></symbol>
+</svg>
+
+<!-- ====================== KIRISH / RO'YXATDAN O'TISH ====================== -->
+<section id="auth" hidden>
+  <div class="hero">
+    <div class="brand"><div class="logo">A</div><div><b>ARIN <span>Construction</span></b><small>Aqlli qurilish va BIM platformasi</small></div></div>
+    <h1>Qurilish maydonidagi har bir uzilishni <em>muddat va pulga</em> aylantiramiz.</h1>
+    <ul>
+      <li><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><div><b>Davomat va charchoq nazorati</b><div class="muted small">BLE teglar va AI kameralar kim qayerda ishlayotganini ko'rsatadi</div></div></li>
+      <li><div class="ic"><svg class="i"><use href="#i-chart"/></svg></div><div><b>Kechikish narxi</b><div class="muted small">Bitta ishchi kelmasa ham loyiha necha kunga surilishi va qancha zarar ko'rishini hisoblaydi</div></div></li>
+      <li><div class="ic"><svg class="i"><use href="#i-bell"/></svg></div><div><b>AI tavsiyalar</b><div class="muted small">Muammo bilan birga yechimini ham beradi va bir bosishda bajaradi</div></div></li>
+      <li><div class="ic"><svg class="i"><use href="#i-cube"/></svg></div><div><b>4D BIM model</b><div class="muted small">Bino holati 3D modelda jonli ranglarda va kelajak prognozi bilan</div></div></li>
+      <li><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><div><b>Xavfsizlik va SOS</b><div class="muted small">Jarohatlangan ishchining aniq joyi, texnikani avtomatik to'xtatish</div></div></li>
+    </ul>
+  </div>
+  <div class="auth-side">
+    <div class="auth-card card">
+      <div class="tabs"><button id="tabLogin" class="on">Kirish</button><button id="tabReg">Ro'yxatdan o'tish</button></div>
+
+      <form id="fLogin">
+        <div class="err" id="loginErr" hidden></div>
+        <div class="hint">Demo akkaunt: STIR <b class="mono">305123456</b>, parol <b class="mono">demo123</b>
+          <button type="button" class="btn sm" id="fillDemo" style="margin-left:6px">To'ldirish</button></div>
+        <label class="f"><span>Kompaniya STIR (ИНН)</span><input name="inn" inputmode="numeric" maxlength="9" placeholder="9 ta raqam" required></label>
+        <label class="f"><span>Parol</span><input name="password" type="password" required></label>
+        <button class="btn primary block">Kirish</button>
+      </form>
+
+      <form id="fReg" hidden>
+        <div class="err" id="regErr" hidden></div>
+        <label class="f"><span>Kompaniya nomi</span><input name="company_name" placeholder="Masalan: Golden House" required></label>
+        <label class="f"><span>STIR (ИНН): 9 ta raqam</span><input name="inn" inputmode="numeric" maxlength="9" placeholder="305123456" required></label>
+        <label class="f"><span>Rahbar ism-familiyasi</span><input name="director_name" placeholder="Masalan: Murod Salimov" required></label>
+        <label class="f"><span>Aloqa telefoni</span>
+          <div class="inline"><input name="phone" placeholder="+998 90 123 45 67" required><button type="button" class="btn" id="sendCode">SMS-kod</button></div></label>
+        <div class="hint" id="codeHint" hidden></div>
+        <label class="f" id="codeWrap" hidden><span>SMS-kod</span><input name="code" inputmode="numeric" maxlength="4" placeholder="____"></label>
+        <label class="f"><span>Parol (kamida 6 belgi)</span><input name="password" type="password" required></label>
+        <button class="btn primary block">Ro'yxatdan o'tish</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== ONBOARDING ====================== -->
+<section id="onboard" hidden>
+  <div class="brand"><div class="logo">A</div><div><b>ARIN <span>Construction</span></b><small id="obCompany"></small></div></div>
+  <div class="stepper" id="stepper">
+    <div data-s="1"><b>1-QADAM</b>Yangi ob'ekt</div>
+    <div data-s="2"><b>2-QADAM</b>3D BIM model</div>
+    <div data-s="3"><b>3-QADAM</b>Zonalar va qurilmalar</div>
+    <div data-s="4"><b>4-QADAM</b>Tayyor</div>
+  </div>
+
+  <div class="card" data-step="1">
+    <h3>Yangi ob'ekt ochish</h3>
+    <div class="err" id="projErr" hidden></div>
+    <form id="fProj">
+      <label class="f"><span>Loyiha nomi</span><input name="name" placeholder="Masalan: Yunusobod Siti — Blok A" required></label>
+      <div class="row2">
+        <label class="f"><span>Hudud</span><select name="region" id="regionSel"></select></label>
+        <label class="f"><span>Qavatlar soni</span><input name="floors" type="number" min="1" max="40" value="12" required></label>
+      </div>
+      <div class="row2">
+        <label class="f"><span>Yakuniy muddat</span><input name="deadline" type="date" required></label>
+        <label class="f"><span>Umumiy budjet ($)</span><input name="budget" type="number" min="1" step="any" value="4500000" required></label>
+      </div>
+      <h3 style="margin-top:6px">AI hududiy tahlili</h3>
+      <div class="analysis" id="analysis"></div>
+      <div class="wiz-nav"><button type="button" class="btn" id="obCancel" hidden>← Bekor qilish</button><span></span><button class="btn primary">Davom etish →</button></div>
+    </form>
+  </div>
+
+  <div class="card" data-step="2" hidden>
+    <h3>3D BIM modelni yuklash</h3>
+    <p class="muted" style="margin-top:0">Arxitektor tayyorlagan modelni (.ifc yoki .gltf) yuklang. Tizim har bir ustun, plita va devorni ID raqam bilan qavatlarga ajratadi. Boshida butun bino <b>kulrang (Reja)</b> holatida bo'ladi.</p>
+    <label class="drop" id="drop">
+      <input type="file" id="bimFile" accept=".ifc,.gltf,.glb" hidden>
+      <svg class="i" style="width:34px;height:34px;color:var(--accent)"><use href="#i-cube"/></svg>
+      <div><b>Faylni shu yerga tashlang yoki bosing</b></div>
+      <div class="muted small">.ifc, .gltf, .glb</div>
+    </label>
+    <div id="bimResult"></div>
+    <div class="wiz-nav">
+      <button class="btn" id="bimSample">Namuna modeldan foydalanish</button>
+      <button class="btn primary" id="bimNext" disabled>Davom etish →</button>
+    </div>
+  </div>
+
+  <div class="card" data-step="3" hidden>
+    <h3>Ierarxik zonalar va qurilmalar</h3>
+    <div class="grid g2e">
+      <div><div class="muted small" style="margin-bottom:8px">Avtomatik yaratilgan zonalar daraxti</div><div class="tree" id="obTree"></div></div>
+      <div><div class="muted small" style="margin-bottom:8px">Qurilmalarni ulash</div><ul class="connect" id="obConnect"></ul></div>
+    </div>
+    <div class="wiz-nav"><span></span><button class="btn primary" id="hwNext" disabled>Davom etish →</button></div>
+  </div>
+
+  <div class="card" data-step="4" hidden style="text-align:center;padding:44px">
+    <div style="width:56px;height:56px;border-radius:50%;background:rgba(34,181,115,.15);color:#15803D;display:grid;place-items:center;margin:0 auto;font-size:28px">✓</div>
+    <h2 style="margin:14px 0 6px">Ob'ekt tizimga ulandi</h2>
+    <p class="muted">Endi maydondagi barcha ma'lumotlar real vaqtda boshqaruv paneliga tushadi.</p>
+    <button class="btn primary" id="obFinish" style="margin-top:12px;padding:11px 22px">Boshqaruv paneliga o'tish →</button>
+  </div>
+</section>
+
+<!-- ====================== ASOSIY ILOVA ====================== -->
+<section id="app" hidden>
+  <nav class="side">
+    <div class="brand"><div class="logo">A</div><div><b>ARIN <span>Construction</span></b></div></div>
+    <a href="#/dashboard" data-p="dashboard"><svg class="i"><use href="#i-home"/></svg>Bosh sahifa <span class="cnt" id="cntRec" hidden></span></a>
+    <a href="#/bim" data-p="bim"><svg class="i"><use href="#i-cube"/></svg>3D model</a>
+    <a href="#/schedule" data-p="schedule"><svg class="i"><use href="#i-cal"/></svg>Ish grafigi</a>
+    <a href="#/workers" data-p="workers"><svg class="i"><use href="#i-users"/></svg>Ishchilar</a>
+    <a href="#/cameras" data-p="cameras"><svg class="i"><use href="#i-cam"/></svg>Kameralar <span class="cnt" id="cntCam" style="background:var(--done)" hidden></span></a>
+    <a href="#/materials" data-p="materials"><svg class="i"><use href="#i-box"/></svg>Materiallar <span class="cnt" id="cntMat" hidden></span></a>
+    <a href="#/finance" data-p="finance"><svg class="i"><use href="#i-wallet"/></svg>Moliya</a>
+    <a href="#/settings" data-p="settings"><svg class="i"><use href="#i-cog"/></svg>Sozlamalar</a>
+    <div class="company-box"><b id="cmpName"></b><span class="muted" id="cmpDir"></span>
+      <div style="margin-top:10px"><button class="btn sm" id="logout">Chiqish</button></div></div>
+  </nav>
+  <div class="main">
+    <div class="topbar">
+      <select id="projSel" title="Loyiha"></select>
+      <button class="btn sm" id="newProj">+ Yangi ob'ekt</button>
+      <div class="right">
+        <span class="chip" id="weatherChip"></span>
+        <span class="chip"><span class="live-dot" id="liveDot"></span><span id="clock">--:--</span></span>
+        <button class="btn sm" id="demoBtn"><svg class="i" style="width:14px;height:14px"><use href="#i-play"/></svg>Demo</button>
+        <div class="demo-menu" id="demoMenu" hidden></div>
+      </div>
+    </div>
+    <div id="page"></div>
+  </div>
+</section>
+
+<div id="toast"></div>
+<div id="sos">
+  <div class="sos-card">
+    <h2>SOS</h2>
+    <div class="muted">Favqulodda holat: joylashuv BLE teg orqali aniqlandi</div>
+    <div class="loc" id="sosLoc"></div>
+    <svg class="plan-svg" viewBox="0 0 400 170">
+      <rect x="10" y="10" width="380" height="150" rx="6" fill="#F1F5F2" stroke="#CBD5CF"/>
+      <rect x="10" y="10" width="95" height="150" fill="rgba(220,38,38,.12)" stroke="#DC2626"/>
+      <line x1="105" y1="10" x2="105" y2="160" stroke="#CBD5CF"/><line x1="295" y1="10" x2="295" y2="160" stroke="#CBD5CF"/><line x1="105" y1="85" x2="295" y2="85" stroke="#CBD5CF"/>
+      <text x="57" y="30" fill="#DC2626" font-size="12" text-anchor="middle">G'arbiy</text>
+      <text x="200" y="50" fill="#66756C" font-size="12" text-anchor="middle">Shimoliy</text>
+      <text x="200" y="125" fill="#66756C" font-size="12" text-anchor="middle">Janubiy</text>
+      <text x="342" y="90" fill="#66756C" font-size="12" text-anchor="middle">Sharqiy</text>
+      <circle cx="57" cy="95" r="6" fill="#DC2626"/><circle cx="57" cy="95" r="6" fill="none" stroke="#DC2626" stroke-width="2" class="pulse"/>
+    </svg>
+    <div class="rows" id="sosRows"></div>
+    <button class="btn primary block" style="margin-top:16px" data-act="sos_resolve">Tibbiy yordam yetib keldi: SOSni yopish</button>
+  </div>
+</div>
+
+<script src="/static/vendor/qrcode.js"></script>
+<script>
+/* =====================================================================
+   MATNLAR (o'zbekcha). Boshqa til qo'shish uchun shu lug'atlarni tarjima qilish kifoya.
+   ===================================================================== */
+const TXT = {
+  alerts: {
+    absence: "{floor}-qavatda {missing} ta usta kelmadi: loyiha {delay_days} kunga surilmoqda, zarar {loss}.",
+    reserve_moved: "{source}dan {count} ta zaxira ishchi {floor}-qavatga yuborildi.",
+    violation: "{floor}-qavatda kaskasiz ishchi aniqlandi ({camera}).",
+    violation_resolved: "Xavfsizlik buzilishi bartaraf etildi.",
+    extreme_weather: "Ob-havo {temp}°C: ish normasi 20% ga kamaytirildi, majburiy dam olish yoqildi.",
+    weather_normal: "Ob-havo {temp}°C: normal ish rejimi.",
+    sos: "SOS: {worker}, {floor}-qavat. Texnikalar to'xtatildi.",
+    sos_resolved: "SOS yopildi, texnikalar ishga qaytdi.",
+    floor_ready: "{floor}-qavat tayyor, muhandis qabulini kutmoqda.",
+    floor_accepted: "{floor}-qavat qabul qilindi. Keyingi qavat boshlandi.",
+    floor_blocked: "{floor}-qavatni qabul qilib bo'lmaydi: xavf bartaraf etilmagan.",
+    project_opened: "\"{name}\" loyihasi ochildi.",
+    bim_loaded: "BIM model yuklandi: {storeys} qavat, {elements} ta element.",
+    fatigue: "{name}: charchoq darajasi yuqori ({hours} soat).",
+    rested: "{name}ga dam berildi.",
+    ordered: "{name} buyurtma qilindi: {qty} {unit}, {cost}.",
+    camera_moved: "Kamera ko'chirildi: {old} → {new}.",
+    config_saved: "Sozlamalar saqlandi.",
+    camera_live: "Kamera {camera} efirga ulandi.",
+    camera_workers_back: "AI kamera: {floor}-qavatda {count} ta usta ko'rinmoqda.",
+    camera_attendance_on: "AI davomat yoqildi: kamera ko'rgan odamlar soni hisobga olinadi.",
+    camera_attendance_off: "AI davomat o'chirildi.",
+  },
+  // [kategoriya, sarlavha, izoh, tugma]
+  recs: {
+    rec_sos: ["Xavfsizlik", "SOS: {worker}, {floor}-qavat", "Tibbiyot xodimi yo'lda, texnikalar to'xtatilgan.", "SOSni yopish"],
+    rec_violation: ["Xavfsizlik", "{floor}-qavatda kaskasiz ishchi", "Zona qizil, keyingi qavat bloklangan.", "Bartaraf etildi"],
+    rec_reserve: ["Ishchilar", "{missing} ta usta yetishmayapti", "Loyiha +{delay_days} kun, zarar {loss}. {source}dan zaxira olish mumkin.", "Zaxira yuborish"],
+    rec_rest: ["Ishchilar", "{name} charchagan", "{hours} soatdan beri og'ir ishda. Oylik kamaytirilmaydi.", "Dam berish"],
+    rec_heat: ["Ob-havo", "Ekstremal issiq: {temp}°C", "Ish normasi 20% ga kamaytirildi, har 2 soatda 15 daqiqa dam.", null],
+    rec_order: ["Material", "{name} {days} kunga yetadi", "{qty} {unit} buyurtma qilish tavsiya etiladi.", "Buyurtma berish"],
+    rec_accept: ["Grafik", "{floor}-qavat tayyor", "Muhandis qabul qilsa, keyingi qavat boshlanadi.", "Qabul qilish"],
+    rec_overdue: ["Grafik", "Muddatdan {days} kun kechikish xavfi", "Qo'shimcha brigada yoki smena kerak.", null],
+    rec_ok: ["Holat", "Hammasi reja bo'yicha", "Hozircha qo'shimcha chora kerak emas.", null],
+  },
+  roles: { concrete: "Betonchi usta", rebar: "Armaturachi", welder: "Payvandchi", crane_op: "Kranchi", electric: "Elektrik", helper: "Yordamchi" },
+  wstatus: { present: ["Maydonda", "b-ok"], absent: ["Kelmagan", "b-bad"], rest: ["Dam olmoqda", "b-info"], sos: ["SOS", "b-bad"] },
+  fatigue: { low: ["Normal", "b-mute"], medium: ["O'rta", "b-warn"], high: ["Yuqori", "b-bad"] },
+  fstatus: { plan: ["Reja", "b-mute"], active: ["Qurilmoqda", "b-warn"], done: ["Tayyor", "b-ok"], danger: ["Xavf", "b-bad"] },
+  machines: { crane: "Minorali kran", mixer: "Beton mikser" },
+  analysis: {
+    seismic_high: "Faol seysmik zona ({ball} ball). Tavsiya: beton markasi kamida {concrete}, armatura {rebar}, antiseysmik kamarlar. Yakuniy qarorni loyihachi QMQ bo'yicha tasdiqlaydi.",
+    seismic_normal: "Seysmiklik {ball} ball: standart me'yorlar yetarli.",
+    logistics_far: "Chekka hudud: yetkazib berish vaqti va logistika xarajati +{pct}% ga oshiriladi.",
+    logistics_ok: "Logistika: shahar ichida, qo'shimcha koeffitsient yo'q.",
+  },
+  config: {
+    labor_rate_usd_h: "Ishchi kuchi yo'qotishi (C_labor), $/soat",
+    workday_hours: "Ish kuni, soat",
+    chain_factor: "Kritik yo'l koeffitsienti",
+    penalty_usd_day: "Muddat o'tganda jarima, $/kun",
+    heat_threshold_c: "Ekstremal issiqlik chegarasi, °C",
+    cold_threshold_c: "Ekstremal sovuq chegarasi, °C",
+    extreme_weather_factor: "Ekstremal ob-havoda unumdorlik (0–1)",
+    base_floors_per_month: "Normal qurilish tezligi, qavat/oy",
+    fatigue_hours: "Charchoq chegarasi, soat",
+    material_low_days: "Material zaxirasi ogohlantirishi, kun",
+  },
+};
+const STAGES = [["Armatura bog'lash", 0, 25], ["Opalubka o'rnatish", 25, 45], ["Beton quyish", 45, 75], ["Qotish (kutish)", 75, 95], ["Muhandis qabuli", 95, 100]];
+const LEVEL_COLOR = { danger: "var(--danger)", warn: "var(--active)", success: "var(--done)", info: "var(--info)" };
+
+/* ===================== Yordamchilar ===================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const usd = v => "$" + Math.round(v).toLocaleString("en-US");
+const num = (v, d = 1) => (+v).toFixed(d).replace(/\.0+$/, "");
+const fill = (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => esc(p[k] ?? ""));
+const badge = ([txt, cls]) => `<span class="badge ${cls}">${esc(txt)}</span>`;
+function fmtParams(p) {
+  const q = { ...p };
+  ["loss", "cost"].forEach(k => { if (q[k] != null) q[k] = usd(q[k]); });
+  ["delay_h", "delay_days", "hours", "days"].forEach(k => { if (q[k] != null) q[k] = num(q[k]); });
+  return q;
+}
+const alertText = a => fill(TXT.alerts[a.code] || a.code, fmtParams(a.params));
+
+let TOKEN = null;
+try { TOKEN = localStorage.getItem("arin_token"); } catch (e) {}
+function setToken(t) { TOKEN = t; try { t ? localStorage.setItem("arin_token", t) : localStorage.removeItem("arin_token"); } catch (e) {} }
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method, headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    let msg = "Xatolik";
+    if (data && typeof data.detail === "string") msg = data.detail;
+    else if (data && Array.isArray(data.detail)) msg = data.detail.map(d => String(d.msg).replace(/^Value error, /, "")).join("; ");
+    const err = new Error(msg); err.status = r.status; throw err;
+  }
+  return data;
+}
+function showErr(id, msg) { const el = $(id); el.textContent = msg || ""; el.hidden = !msg; }
+let toastTimer;
+function toast(msg) {
+  const el = $("toast"); el.textContent = msg;
+  requestAnimationFrame(() => el.classList.add("show"));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 6000);
+}
+
+/* ===================== Ekranlar ===================== */
+let ME = null, S = null, page = "dashboard", pollTimer = null;
+function show(which) { ["auth", "onboard", "app"].forEach(id => $(id).hidden = id !== which); }
+
+async function boot() {
+  if (!TOKEN) { show("auth"); return; }
+  try { ME = await api("GET", "/api/me"); }
+  catch (e) { setToken(null); show("auth"); return; }
+  if (!ME.projects.length) { startOnboarding(false); return; }
+  if (!ME.active_project_id) await api("POST", `/api/projects/${ME.projects[0].id}/activate`);
+  enterApp();
+}
+
+/* ---------- Auth ---------- */
+$("tabLogin").onclick = () => { $("tabLogin").classList.add("on"); $("tabReg").classList.remove("on"); $("fLogin").hidden = false; $("fReg").hidden = true; };
+$("tabReg").onclick = () => { $("tabReg").classList.add("on"); $("tabLogin").classList.remove("on"); $("fReg").hidden = false; $("fLogin").hidden = true; };
+$("fillDemo").onclick = () => { $("fLogin").inn.value = "305123456"; $("fLogin").password.value = "demo123"; };
+$("fLogin").onsubmit = async e => {
+  e.preventDefault(); showErr("loginErr");
+  const f = e.target;
+  try { const r = await api("POST", "/api/auth/login", { inn: f.inn.value, password: f.password.value }); setToken(r.token); boot(); }
+  catch (err) { showErr("loginErr", err.message); }
+};
+$("sendCode").onclick = async () => {
+  showErr("regErr");
+  try {
+    const r = await api("POST", "/api/auth/send-code", { phone: $("fReg").phone.value });
+    $("codeWrap").hidden = false; $("codeHint").hidden = false;
+    $("codeHint").innerHTML = `SMS yuborildi. <b>Demo rejim:</b> kod <b class="mono">${esc(r.demo_code)}</b>`;
+    $("fReg").code.focus();
+  } catch (err) { showErr("regErr", err.message); }
+};
+$("fReg").onsubmit = async e => {
+  e.preventDefault(); showErr("regErr");
+  const f = e.target;
+  if ($("codeWrap").hidden) { showErr("regErr", "Avval telefon raqamni SMS-kod orqali tasdiqlang"); return; }
+  try {
+    const r = await api("POST", "/api/auth/register", {
+      company_name: f.company_name.value, inn: f.inn.value, director_name: f.director_name.value,
+      phone: f.phone.value, code: f.code.value, password: f.password.value,
+    });
+    setToken(r.token); boot();
+  } catch (err) { showErr("regErr", err.message); }
+};
+
+/* ---------- Onboarding ---------- */
+let REGIONS = null, obProjectId = null;
+function setStep(n) {
+  document.querySelectorAll("#onboard [data-step]").forEach(el => el.hidden = +el.dataset.step !== n);
+  document.querySelectorAll("#stepper div").forEach(el => { const s = +el.dataset.s; el.className = s < n ? "ok" : s === n ? "on" : ""; });
+}
+async function startOnboarding(cancelable) {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  show("onboard"); setStep(1);
+  $("obCompany").textContent = ME.company.name + " · STIR " + ME.company.inn;
+  $("obCancel").hidden = !cancelable;
+  showErr("projErr");
+  if (!REGIONS) REGIONS = await api("GET", "/api/regions");
+  const sel = $("regionSel");
+  if (!sel.options.length) Object.keys(REGIONS).forEach(r => sel.add(new Option(r, r)));
+  const d = new Date(); d.setFullYear(d.getFullYear() + 1);
+  $("fProj").deadline.value ||= d.toISOString().slice(0, 10);
+  renderAnalysis();
+  $("bimResult").innerHTML = ""; $("bimNext").disabled = true;
+}
+function renderAnalysis() {
+  const a = REGIONS[$("regionSel").value];
+  $("analysis").innerHTML = `<div class="a">Seysmiklik: <b>${a.seismic} ball</b> · Logistika koeffitsienti: <b>×${a.logistics}</b></div>` +
+    a.notes.map(n => `<div class="a">${fill(TXT.analysis[n.code], n.params)}</div>`).join("");
+}
+$("regionSel").onchange = renderAnalysis;
+$("obCancel").onclick = () => enterApp();
+$("fProj").onsubmit = async e => {
+  e.preventDefault(); showErr("projErr");
+  const f = e.target;
+  try {
+    const r = await api("POST", "/api/projects", {
+      name: f.name.value, region: f.region.value, deadline: f.deadline.value, budget: +f.budget.value, floors: +f.floors.value,
+    });
+    obProjectId = r.project_id; setStep(2);
+  } catch (err) { showErr("projErr", err.message); }
+};
+
+const drop = $("drop");
+["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
+drop.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files[0]) parseBim(e.dataTransfer.files[0]); });
+$("bimFile").onchange = e => { if (e.target.files[0]) parseBim(e.target.files[0]); };
+
+async function parseBim(file) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  const stats = { source: "file", filename: file.name, size: file.size, storeys: 0, columns: 0, slabs: 0, walls: 0, beams: 0 };
+  $("bimResult").innerHTML = `<p class="muted">"${esc(file.name)}" tahlil qilinmoqda...</p>`;
+  if (ext === "ifc" && file.size < 80e6) {
+    const text = await file.text();
+    const count = re => (text.match(re) || []).length;
+    stats.storeys = count(/=\s*IFCBUILDINGSTOREY\s*\(/gi);
+    stats.columns = count(/=\s*IFCCOLUMN(STANDARDCASE)?\s*\(/gi);
+    stats.slabs = count(/=\s*IFCSLAB(STANDARDCASE)?\s*\(/gi);
+    stats.walls = count(/=\s*IFCWALL(STANDARDCASE)?\s*\(/gi);
+    stats.beams = count(/=\s*IFCBEAM(STANDARDCASE)?\s*\(/gi);
+    Object.assign(stats, parseIfcStructure(text));
+    if (stats.floors_detail.length) stats.storeys = stats.floors_detail.length;   // faqat asosiy bino qavatlari
+  }
+  await uploadBim(stats);
+}
+/* IFC (STEP) o'quvchi: binolar, qavatlar, elementlar, joylashuv va o'lchamlar.
+   Haqiqiy IFC bog'lanishlari orqali: IfcRelAggregates (bino → qavatlar),
+   IfcRelContainedInSpatialStructure (qavat → elementlar), IfcLocalPlacement (koordinata),
+   IfcElementQuantity (uzunlik/kenglik/soni). */
+function splitArgs(str) {
+  const out = []; let depth = 0, cur = "", inStr = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      cur += ch;
+      if (ch === "'") { if (str[i + 1] === "'") { cur += "'"; i++; } else inStr = false; }
+      continue;
+    }
+    if (ch === "'") { inStr = true; cur += ch; continue; }
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+const ifcStr = a => (a && a.startsWith("'")) ? a.slice(1, -1).replace(/''/g, "'") : "";
+const ifcRefs = a => (a && a.match(/#\d+/g) || []).map(r => r.slice(1));
+const ifcNum = a => { const v = parseFloat(String(a || "").replace(/^[A-Z]+\(|\)$/g, "")); return isNaN(v) ? null : v; };
+
+function guessKind(name) {
+  const n = name.toLowerCase();
+  if (/maktab|school|shkola/.test(n)) return "school";
+  if (/bog'?cha|kindergarten|detsad|bog‘cha/.test(n)) return "kindergarten";
+  if (/do'?kon|savdo|shop|market|magazin|tijorat/.test(n)) return "shops";
+  if (/turargoh|parking|parkovka|avto/.test(n)) return "parking";
+  if (/maydoncha|playground|bolalar/.test(n)) return "playground";
+  return "other";
+}
+
+function parseIfcStructure(text) {
+  const E = {};
+  for (const m of text.matchAll(/^#(\d+)\s*=\s*([A-Z0-9_]+)\s*\((.*)\)\s*;\s*$/gim)) E[m[1]] = { type: m[2].toUpperCase(), args: splitArgs(m[3]) };
+  const byType = t => Object.keys(E).filter(id => E[id].type === t);
+  const name = id => ifcStr(E[id] && E[id].args[2]);
+
+  // Joylashuv: IfcLocalPlacement zanjiri bo'ylab koordinatalar yig'indisi
+  const placeXY = (plId, guard = 0) => {
+    const pl = E[plId]; if (!pl || pl.type !== "IFCLOCALPLACEMENT" || guard > 20) return [0, 0];
+    const ax = E[ifcRefs(pl.args[1])[0]], pt = ax && E[ifcRefs(ax.args[0])[0]];
+    const c = pt ? (pt.args[0].match(/-?[\d.]+(?:E-?\d+)?/gi) || []).map(Number) : [0, 0];
+    const parent = ifcRefs(pl.args[0])[0];
+    const [px, py] = parent ? placeXY(parent, guard + 1) : [0, 0];
+    return [px + (c[0] || 0), py + (c[1] || 0)];
+  };
+  const objXY = id => placeXY(ifcRefs(E[id].args[5])[0]);
+
+  // O'lchamlar: IfcRelDefinesByProperties → IfcElementQuantity → IfcQuantityLength/Count
+  const qty = {};
+  for (const id of byType("IFCRELDEFINESBYPROPERTIES")) {
+    const objs = ifcRefs(E[id].args[4]), def = E[ifcRefs(E[id].args[5])[0]];
+    if (!def || def.type !== "IFCELEMENTQUANTITY") continue;
+    for (const qid of ifcRefs(def.args[5])) {
+      const qe = E[qid]; if (!qe) continue;
+      objs.forEach(o => { (qty[o] ||= {})[ifcStr(qe.args[0])] = ifcNum(qe.args[3]); });
+    }
+  }
+  // Bog'lanishlar
+  const agg = {};   // bino/uchastka → tarkibiy qismlar
+  for (const id of byType("IFCRELAGGREGATES")) agg[ifcRefs(E[id].args[4])[0]] = ifcRefs(E[id].args[5]);
+  const contains = {};   // fazoviy tuzilma → elementlar
+  for (const id of byType("IFCRELCONTAINEDINSPATIALSTRUCTURE")) {
+    const host = ifcRefs(E[id].args[5])[0];
+    (contains[host] ||= []).push(...ifcRefs(E[id].args[4]));
+  }
+
+  const storeyDetail = sid => {
+    const d = { name: name(sid), elev: ifcNum(E[sid].args[9]) ?? 0, columns: 0, slabs: 0, walls: 0, beams: 0, balconies: 0 };
+    for (const ref of contains[sid] || []) {
+      const t = (E[ref] && E[ref].type) || "", nm = name(ref).toLowerCase(), balcony = /balkon|balcony/.test(nm);
+      if (t.startsWith("IFCCOLUMN")) d.columns++;
+      else if (t.startsWith("IFCSLAB")) balcony ? d.balconies++ : d.slabs++;
+      else if (t.startsWith("IFCWALL")) d.walls++;
+      else if (t.startsWith("IFCBEAM")) d.beams++;
+    }
+    return d;
+  };
+
+  // Binolar: eng ko'p qavatlisi — asosiy bino, qolganlari — uchastkadagi ob'ektlar
+  const buildings = byType("IFCBUILDING").map(id => ({ id, storeys: (agg[id] || []).filter(s => E[s] && E[s].type === "IFCBUILDINGSTOREY") }));
+  buildings.sort((a, b) => b.storeys.length - a.storeys.length);
+  const main = buildings[0];
+  let storeyIds = main && main.storeys.length ? main.storeys : byType("IFCBUILDINGSTOREY");   // eski fayllar: barcha qavatlar
+  const floors_detail = storeyIds.map(storeyDetail).sort((a, b) => a.elev - b.elev).slice(0, 40)
+    .map(({ elev, ...rest }) => rest);
+
+  const [mx, my] = main ? objXY(main.id) : [0, 0];
+  const site_objects = [];
+  for (const b of buildings.slice(1)) {
+    const [x, y] = objXY(b.id), q = qty[b.id] || {};
+    site_objects.push({ kind: guessKind(name(b.id)), name: name(b.id), x: x - mx, y: y - my, w: q["Uzunlik"] || 20, d: q["Kenglik"] || 12, storeys: Math.max(1, b.storeys.length) });
+  }
+  for (const t of ["IFCBUILDINGELEMENTPROXY", "IFCSPACE", "IFCGEOGRAPHICELEMENT"]) for (const id of byType(t)) {
+    if (!E[id].args[5] || E[id].args[5] === "$") continue;
+    const nm = name(id), kind = guessKind(nm); if (kind === "other") continue;
+    const [x, y] = objXY(id), q = qty[id] || {};
+    site_objects.push({ kind, name: nm, x: x - mx, y: y - my, w: q["Uzunlik"] || 20, d: q["Kenglik"] || 12, storeys: 0, slots: q["Joylar soni"] || 0 });
+  }
+
+  const project_name = ifcStr((E[byType("IFCPROJECT")[0]] || { args: [] }).args[2]);
+  return { project_name, floors_detail, site_objects: site_objects.slice(0, 30), main_name: main ? name(main.id) : "" };
+}
+$("bimSample").onclick = () => uploadBim({ source: "sample" });
+async function uploadBim(body) {
+  try {
+    const { bim } = await api("POST", `/api/projects/${obProjectId}/bim`, body);
+    $("bimResult").innerHTML = `<p style="margin:16px 0 0">✓ <b>${esc(bim.filename)}</b> ${bim.source === "sample" ? "(namuna model)" : ""}: elementlar ID bo'yicha ajratildi</p>
+      <div class="stats">
+        <div class="stat"><b>${bim.storeys}</b><span>Qavat</span></div>
+        <div class="stat"><b>${bim.columns}</b><span>Ustun</span></div>
+        <div class="stat"><b>${bim.slabs}</b><span>Plita</span></div>
+        <div class="stat"><b>${bim.walls}</b><span>Devor</span></div>
+        <div class="stat"><b>${bim.beams}</b><span>To'sin</span></div>
+      </div>
+      ${bim.floors_detail && bim.floors_detail.length ? `<div class="table-wrap" style="margin-top:14px;max-height:220px;overflow-y:auto"><table>
+        <tr><th>Qavat (fayldan)</th><th>Ustun</th><th>Plita</th><th>Devor</th><th>To'sin</th></tr>
+        ${bim.floors_detail.map(d => `<tr><td>${esc(d.name)}</td><td>${d.columns}</td><td>${d.slabs}</td><td>${d.walls}</td><td>${d.beams}</td></tr>`).join("")}
+      </table></div>` : ""}
+      ${bim.site_objects && bim.site_objects.length ? `<p style="margin:16px 0 6px"><b>Uchastkadagi ob'ektlar (fayldan):</b></p>
+        <div class="table-wrap"><table><tr><th>Ob'ekt</th><th>O'lcham</th><th>Joylashuv</th><th></th></tr>
+        ${bim.site_objects.map(o => `<tr><td>${esc(o.name)}</td><td>${num(o.w)} × ${num(o.d)} m</td><td class="muted">x ${num(o.x)}, y ${num(o.y)}</td>
+          <td class="muted">${o.storeys ? o.storeys + " qavat" : o.slots ? o.slots + " joy" : ""}</td></tr>`).join("")}</table></div>` : ""}`;
+    $("bimNext").disabled = false;
+  } catch (err) { $("bimResult").innerHTML = `<div class="err" style="margin-top:12px">${esc(err.message)}</div>`; }
+}
+$("bimNext").onclick = async () => {
+  setStep(3);
+  S = await api("GET", "/api/state");
+  const p = S.project;
+  $("obTree").innerHTML = `<ul><li><b>${esc(p.name)}</b><ul><li>Blok A<ul>${S.floors.map(f =>
+    `<li>${f.n}-qavat · <span class="mono" style="color:var(--accent)">${esc(f.zone_tag)}</span></li>`).join("")}</ul></li></ul></li></ul>`;
+  const items = [
+    ...S.cameras.map(c => [`AI kamera ${c.tag}`, "Ulandi"]),
+    [`BLE mayoqchalar (${S.floors.length} qavat × 4)`, `${S.floors.length * 4} ta faol`],
+    [`Kaska teglari`, `${S.workers.length} ta ishchiga biriktirildi`],
+    [`Ob-havo API (${p.region})`, "Ulandi"],
+  ];
+  const ul = $("obConnect"); ul.innerHTML = ""; $("hwNext").disabled = true;
+  for (const [name, ok] of items) {
+    const li = document.createElement("li"); li.innerHTML = `<span>${esc(name)}</span><span class="muted">ulanmoqda...</span>`; ul.append(li);
+    await new Promise(r => setTimeout(r, 300));
+    li.lastElementChild.outerHTML = `<span style="color:#15803D">✓ ${esc(ok)}</span>`;
+  }
+  $("hwNext").disabled = false;
+};
+$("hwNext").onclick = () => setStep(4);
+$("obFinish").onclick = () => { location.hash = "#/dashboard"; enterApp(); };
+
+/* ---------- Asosiy ilova ---------- */
+async function enterApp() {
+  ME = await api("GET", "/api/me");
+  show("app");
+  $("cmpName").textContent = ME.company.name;
+  $("cmpDir").textContent = ME.company.director_name;
+  const sel = $("projSel"); sel.innerHTML = "";
+  ME.projects.forEach(p => sel.add(new Option(p.name, p.id)));
+  if (ME.active_project_id) sel.value = ME.active_project_id;
+  if (!pollTimer) pollTimer = setInterval(poll, 1000);
+  onRoute();
+}
+$("projSel").onchange = async e => { await api("POST", `/api/projects/${e.target.value}/activate`); lastAlertId = null; e.target.blur(); forceRender = true; poll(); };
+$("newProj").onclick = () => startOnboarding(true);
+$("logout").onclick = () => { setToken(null); if (pollTimer) clearInterval(pollTimer); pollTimer = null; siren(false); $("sos").classList.remove("show"); show("auth"); };
+$("demoBtn").onclick = e => { e.stopPropagation(); $("demoMenu").hidden = !$("demoMenu").hidden; renderDemoMenu(); };
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".demo-menu, #demoBtn")) $("demoMenu").hidden = true; });
+
+addEventListener("hashchange", () => { if (!$("app").hidden) onRoute(); });
+let forceRender = false, lastHtml = "";
+function onRoute() {
+  page = (location.hash.match(/^#\/(\w+)/) || [])[1] || "dashboard";
+  if (!PAGES[page]) page = "dashboard";
+  document.querySelectorAll("nav.side a").forEach(a => a.classList.toggle("on", a.dataset.p === page));
+  forceRender = true;
+  poll();
+}
+
+async function poll() {
+  try { S = await api("GET", "/api/state"); $("liveDot").classList.remove("off"); }
+  catch (e) { $("liveDot").classList.add("off"); return; }
+  renderChrome();
+  const pg = PAGES[page];
+  if (forceRender || !pg.static) {
+    const el = $("page");
+    el.classList.toggle("full", !!pg.full);
+    // foydalanuvchi input/select ichida bo'lsa, qayta chizmaymiz (aks holda yozgani yo'qoladi)
+    const typing = el.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (forceRender || !typing) {
+      const html = pg.render(S);
+      if (html !== lastHtml) { el.innerHTML = html; lastHtml = html; }
+    }
+    forceRender = false;
+  }
+  if (pg.after) pg.after(S);   // statik sahifalar ham jonli qismlarini yangilaydi
+}
+// amaldan keyin sahifani yangilash (3D sahifa qayta yuklanmaydi)
+function refresh() { if (page !== "bim") forceRender = true; poll(); }
+
+/* ---------- Umumiy: sarlavha, toast (faqat jiddiy hodisalar), SOS ---------- */
+let lastAlertId = null;
+function renderChrome() {
+  const s = S;
+  $("clock").textContent = s.server_time.slice(0, 5);
+  $("weatherChip").textContent = `${s.project.region} · ${s.weather.temp_c}°C`;
+  if ($("projSel").value != s.project.id) $("projSel").value = s.project.id;
+  const urgent = s.recommendations.filter(r => r.action && (r.level === "danger" || r.level === "warn")).length;
+  $("cntRec").hidden = !urgent; $("cntRec").textContent = urgent;
+  const low = s.materials.filter(m => m.days_left != null && m.days_left < s.config.material_low_days).length;
+  $("cntMat").hidden = !low; $("cntMat").textContent = low;
+  const liveCams = s.cameras.filter(c => c.live).length;
+  $("cntCam").hidden = !liveCams; $("cntCam").textContent = liveCams;
+
+  const newest = s.alerts[0];
+  if (newest) {
+    if (lastAlertId !== null && newest.id > lastAlertId && newest.level === "danger" && newest.code !== "sos") toast(alertText(newest));
+    lastAlertId = newest.id;
+  } else lastAlertId = 0;
+
+  if (s.sos) {
+    $("sos").classList.add("show");
+    $("sosLoc").textContent = `A Blok, ${s.sos.floor}-qavat, G'arbiy sektor`;
+    $("sosRows").innerHTML = [["Ishchi", esc(s.sos.worker)], ["BLE teg", esc(s.sos.tag)], ["Vaqt", esc(s.sos.time)],
+      ...s.machinery.map(m => [TXT.machines[m.name], `<b style="color:var(--danger)">To'xtatildi</b>`])]
+      .map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join("");
+    siren(true);
+  } else { $("sos").classList.remove("show"); siren(false); }
+  if (!$("demoMenu").hidden) renderDemoMenu();
+}
+
+function renderDemoMenu() {
+  const s = S; if (!s) return;
+  const short = s.task.present_workers < s.task.required_workers;
+  const af = activeFloor(s);
+  const item = (act, label, dis) => `<button data-act="${act}" ${dis ? "disabled" : ""}>${label}</button>`;
+  const html = `<div class="h">Maydon hodisalarini simulyatsiya qilish</div>
+    ${item("d_absence", "2 ta usta kelmadi", short)}
+    ${item("d_violation", "Kaskasiz ishchi aniqlandi", s.violations > 0)}
+    ${s.weather.temp_c >= 40 ? item("d_normal", "Ob-havo: normal (27°C)") : item("d_heat", "Ob-havo: issiq (42°C)")}
+    ${item("d_sos", "SOS signali", !!s.sos)}
+    ${item("d_boost", "Aktiv qavatni tugatish", !af || af.progress >= 100 || s.danger_reasons.length > 0)}
+    <hr>${item("d_reset", "Boshlang'ich holatga qaytarish")}`;
+  if ($("demoMenu").innerHTML !== html) $("demoMenu").innerHTML = html;
+}
+
+let audioCtx, osc, sirenTimer;
+function siren(on) {
+  if (on && !osc) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      osc = audioCtx.createOscillator(); const g = audioCtx.createGain(); osc.type = "sawtooth"; g.gain.value = 0.05;
+      osc.connect(g).connect(audioCtx.destination); osc.start();
+      let hi = false; sirenTimer = setInterval(() => { hi = !hi; osc.frequency.setTargetAtTime(hi ? 960 : 640, audioCtx.currentTime, .1); }, 450);
+    } catch (e) { osc = null; }
+  } else if (!on && osc) { clearInterval(sirenTimer); try { osc.stop(); } catch (e) {} osc = null; }
+}
+
+/* ---------- Amallar (data-act tugmalari) ---------- */
+const ACTIONS = {
+  reserve: () => api("POST", "/api/scenario/reserve"),
+  violation_fix: () => api("POST", "/api/scenario/violation/resolve"),
+  rest: id => api("POST", `/api/workers/${id}/rest`),
+  return: id => api("POST", `/api/workers/${id}/return`),
+  order: id => api("POST", `/api/materials/${id}/order`),
+  accept: n => api("POST", `/api/floors/${n}/accept`),
+  sos_resolve: () => api("POST", "/api/scenario/sos/resolve"),
+  d_absence: () => api("POST", "/api/scenario/absence", { missing: 2 }),
+  d_violation: () => api("POST", "/api/scenario/violation"),
+  d_heat: () => api("POST", "/api/scenario/weather", { temp_c: 42 }),
+  d_normal: () => api("POST", "/api/scenario/weather", { temp_c: 27 }),
+  d_sos: () => { try { (audioCtx = audioCtx || new AudioContext()).resume(); } catch (e) {} return api("POST", "/api/scenario/sos"); },
+  d_boost: () => api("POST", "/api/scenario/boost"),
+  d_reset: () => api("POST", "/api/scenario/reset"),
+  cam_att: () => api("POST", "/api/cameras/attendance", { on: !S.camera_attendance }),
+};
+// pointerdown: sahifa har soniyada yangilanganda ham bosish yo'qolmaydi; click (detail=0) — klaviatura uchun
+async function runAct(e) {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  if (e.type === "click" && e.detail !== 0) return;
+  if (e.type === "pointerdown" && e.button !== 0) return;
+  b.disabled = true;
+  if (b.closest(".demo-menu")) $("demoMenu").hidden = true;
+  try { await ACTIONS[b.dataset.act](b.dataset.arg); }
+  catch (err) { toast(err.message); }
+  refresh();
+}
+document.addEventListener("pointerdown", runAct);
+document.addEventListener("click", runAct);
+document.addEventListener("change", async e => {
+  if (e.target.dataset.move) {
+    await api("POST", `/api/cameras/${e.target.dataset.move}/move`, { floor: +e.target.value });
+    e.target.blur(); forceRender = true; poll();
+  }
+});
+
+/* ===================== SAHIFALAR ===================== */
+const activeFloor = s => s.floors.find(f => f.status === "active" || f.status === "danger");
+const kpi = (label, value, sub, cls = "") => `<div class="kpi ${cls}"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+const title = (h, p, right = "") => `<div class="page-title"><div><h2>${h}</h2><p>${p}</p></div><div>${right}</div></div>`;
+const FCOLOR = { plan: "var(--plan)", active: "var(--active)", done: "var(--done)", danger: "var(--danger)" };
+
+function recsHtml(s) {
+  return `<div class="recs">${s.recommendations.map(r => {
+    const [cat, t, sub, btn] = TXT.recs[r.code]; const p = fmtParams(r.params);
+    return `<div class="rec ${r.level}"><div class="txt"><div class="cat">${cat}</div><div class="t">${fill(t, p)}</div><div class="s">${fill(sub, p)}</div></div>
+      ${btn && r.action ? `<button class="btn ${r.level === "danger" ? "primary" : ""}" data-act="${r.action}" data-arg="${r.arg ?? ""}">${btn}</button>` : ""}</div>`;
+  }).join("")}</div>`;
+}
+function eventsHtml(list) {
+  return list.length ? `<div class="events">${list.map(a => `<div class="ev"><time>${a.ts.slice(0, 5)}</time><span class="dot" style="background:${LEVEL_COLOR[a.level]}"></span><span>${alertText(a)}</span></div>`).join("")}</div>`
+    : `<div class="muted small">Hozircha hodisa yo'q</div>`;
+}
+function formulaHtml(s) {
+  const m = s.metrics;
+  return `<div class="formula">
+    <div class="eq">Δ$ = (Δt × C<sub>labor</sub>) + (T<sub>idle</sub> × R<sub>machinery</sub>) + P<sub>penalty</sub></div>
+    <div class="r"><span>Unumdorlik (${s.task.present_workers}/${s.task.required_workers} usta)</span><span>${num(m.productivity_pct)}%</span></div>
+    <div class="r"><span>Δt (kechikish)</span><span>${num(m.delay_hours)} soat</span></div>
+    <div class="r"><span>Δt × C_labor (${num(m.delay_hours)} × ${usd(s.config.labor_rate_usd_h)})</span><span>${usd(m.labor_loss_usd)}</span></div>
+    <div class="r"><span>T_idle × R_mach (${num(m.idle_hours)} × ${usd(m.machinery_rate_usd_h)})</span><span>${usd(m.machinery_loss_usd)}</span></div>
+    <div class="r"><span>P_penalty</span><span>${usd(m.penalty_usd)}</span></div>
+    <div class="r"><span>Δ$ · loyiha +${num(m.project_delay_days)} kun</span><span style="color:${m.loss_usd > 0 ? "#DC2626" : "#16A34A"}">${usd(m.loss_usd)}</span></div>
+  </div>`;
+}
+function miniBuilding(s) {
+  return `<div class="mini">${s.floors.map(f => `<div class="fl"><span>${f.n}</span><div class="slab">
+    <div style="width:${f.status === "plan" ? 0 : f.progress}%;background:${FCOLOR[f.status]}"></div></div>
+    <span>${f.status === "plan" ? "" : Math.floor(f.progress) + "%"}</span></div>`).join("")}</div>
+    <div class="legend">${["done", "active", "danger", "plan"].map(k => `<span><span class="dot" style="background:${FCOLOR[k]}"></span>${TXT.fstatus[k][0]}</span>`).join("")}</div>`;
+}
+
+const PAGES = {
+  /* ---------------- BOSH SAHIFA ---------------- */
+  dashboard: { render: s => {
+    const m = s.metrics, fc = s.forecast, af = activeFloor(s);
+    const onSite = s.workers.filter(w => w.status === "present").length;
+    const absent = s.workers.filter(w => w.status === "absent").length;
+    return title(`Xayrli kun, ${esc(ME.company.director_name.split(" ")[0])}`, esc(s.project.name)) +
+      `<div class="kpis">
+        ${kpi("Maydonda", `${onSite}<span class="muted" style="font-size:18px"> / ${s.workers.length}</span>`, absent ? `${absent} ta ishchi kelmagan` : "Hamma joyida", absent ? "bad" : "")}
+        ${kpi("Faol qavat", af ? `${af.n}-qavat` : "—", af ? `${Math.floor(af.progress)}% bajarildi` : "", af && af.status === "danger" ? "bad" : "")}
+        ${kpi("Kechikish", `${num(s.schedule_delay_days)} kun`, fc.on_time ? `Tugash: ${fc.finish_date}` : `Muddatdan ${fc.overdue_days} kun o'tadi`, s.schedule_delay_days > 0 ? "bad" : "")}
+        ${kpi("Zarar", usd(m.loss_usd), `Bugun jami: ${usd(s.total_loss_usd)}`, m.loss_usd > 0 ? "bad" : "")}
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>Bugun nima qilish kerak <small>AI tavsiyalar</small></h3>${recsHtml(s)}</div>
+        <div class="card"><h3>Bino holati ${fc.on_time ? badge(["Muddatida", "b-ok"]) : badge([fc.overdue_days + " kun kechikadi", "b-bad"])}</h3>
+          ${miniBuilding(s)}
+          <a class="btn block" href="#/bim" style="margin-top:16px">3D modelni ochish</a></div>
+      </div>
+      <div class="card mt"><h3>So'nggi hodisalar</h3>${eventsHtml(s.alerts.slice(0, 6))}</div>`;
+  }},
+
+  /* ---------------- 3D ---------------- */
+  bim: { static: true, full: true, render: () => `<iframe class="bim" src="/static/bim.html?embed=1"></iframe>` },
+
+  /* ---------------- ISH GRAFIGI ---------------- */
+  schedule: { render: s => {
+    const af = activeFloor(s), fc = s.forecast;
+    return title("Ish grafigi", `${num(fc.built_floors)} / ${s.project.floors_total} qavat · yakuniy muddat ${fc.deadline}`,
+        fc.on_time ? badge(["Prognoz: " + fc.finish_date, "b-ok"]) : badge([`${fc.overdue_days} kun kechikadi`, "b-bad"])) +
+      `<div class="grid g2">
+        <div class="card"><h3>Qavatlar</h3><div class="table-wrap"><table>
+          <tr><th>Qavat</th><th>Holat</th><th style="width:28%">Progress</th><th>Reja</th><th>Prognoz</th></tr>
+          ${s.floors.map((f, i) => { const r = s.schedule[i]; return `<tr>
+            <td><b>${f.n}</b></td><td>${badge(TXT.fstatus[f.status])}</td>
+            <td><div class="bar"><div style="width:${f.progress}%;background:${FCOLOR[f.status]}"></div></div></td>
+            <td class="muted">${r.plan_end}</td>
+            <td>${r.forecast_end ? `${r.forecast_end}${r.deviation_days > 0 ? ` <span style="color:#DC2626">+${r.deviation_days}</span>` : ""}` : `<span class="muted">—</span>`}</td></tr>`; }).join("")}
+        </table></div></div>
+        <div class="card"><h3>${af ? `${af.n}-qavat bosqichlari` : "Aktiv qavat yo'q"}</h3>
+          ${af ? `<div class="rows">${STAGES.map(([name, a, b]) => {
+              const st = af.progress >= b ? "done" : af.progress >= a ? (af.status === "danger" ? "danger" : "active") : "plan";
+              return `<div class="r"><span style="color:var(--text)">${name}</span>${badge(TXT.fstatus[st])}</div>`; }).join("")}</div>
+            <div style="margin-top:16px">${af.progress >= 100 ? `<button class="btn primary block" data-act="accept" data-arg="${af.n}">Qavatni qabul qilish</button>`
+              : `<div class="muted small">100% bo'lganda muhandis qavatni qabul qiladi. Xavf bartaraf etilmaguncha keyingi qavatga o'tilmaydi.</div>`}</div>` : ""}</div>
+      </div>`;
+  }},
+
+  /* ---------------- ISHCHILAR (+ xavfsizlik) ---------------- */
+  workers: { render: s => {
+    const c = st => s.workers.filter(w => w.status === st).length;
+    return title("Ishchilar", "Davomat va charchoq: BLE kaska teglari orqali") +
+      `<div class="kpis">
+        ${kpi("Maydonda", c("present"), "ish taymeri faol")}
+        ${kpi("Kelmagan", c("absent"), c("absent") ? "BLE tasdiqlamadi" : "—", c("absent") ? "bad" : "")}
+        ${kpi("Dam olmoqda", c("rest"), "oylik kamaytirilmaydi")}
+        ${kpi("Xavfsizlik", s.violations || s.sos ? "Buzilish" : "Normal", s.violations ? "kaskasiz ishchi" : s.sos ? "SOS faol" : "buzilish yo'q", s.violations || s.sos ? "bad" : "good")}
+      </div>
+      <div class="card"><div class="table-wrap"><table>
+        <tr><th>Ishchi</th><th>Holat</th><th>Bugun</th><th>Charchoq</th><th></th></tr>
+        ${s.workers.map(w => `<tr>
+          <td class="person"><b>${esc(w.name)}</b><span>${TXT.roles[w.role]}${w.source ? ` · zaxira (${esc(w.source)})` : ""}</span></td>
+          <td>${badge(TXT.wstatus[w.status])}</td>
+          <td>${w.status === "absent" ? `<span class="muted">—</span>` : num(w.hours) + " soat"}</td>
+          <td>${w.status === "absent" ? "" : badge(TXT.fatigue[w.fatigue])}</td>
+          <td style="text-align:right">${w.status === "present" && w.fatigue === "high" ? `<button class="btn sm" data-act="rest" data-arg="${w.id}">Dam berish</button>` : ""}
+              ${w.status === "rest" ? `<button class="btn sm" data-act="return" data-arg="${w.id}">Ishga qaytarish</button>` : ""}</td>
+        </tr>`).join("")}
+      </table></div></div>`;
+  }},
+
+  /* ---------------- MATERIALLAR ---------------- */
+  materials: { render: s => {
+    const ordered = new Set(s.deliveries.map(d => d.material));
+    return title("Materiallar", `Logistika koeffitsienti ×${s.project.logistics_factor} (${esc(s.project.region)})`) +
+      `<div class="card"><div class="table-wrap"><table>
+        <tr><th>Material</th><th>Omborda</th><th>Kunlik sarf</th><th style="width:24%">Yetadi</th><th></th></tr>
+        ${s.materials.map(m => { const low = m.days_left < s.config.material_low_days; const pct = Math.min(100, m.days_left / 10 * 100);
+          return `<tr><td><b>${esc(m.name)}</b></td><td>${num(m.stock)} ${esc(m.unit)}</td><td class="muted">${num(m.daily)} ${esc(m.unit)}</td>
+          <td><div style="display:flex;align-items:center;gap:10px"><div class="bar" style="flex:1"><div style="width:${pct}%;background:${low ? "var(--danger)" : "var(--done)"}"></div></div>
+            <span style="width:52px;color:${low ? "#DC2626" : "inherit"}">${m.days_left} kun</span></div></td>
+          <td style="text-align:right">${ordered.has(m.id) ? badge(["Yo'lda", "b-info"]) : `<button class="btn sm ${low ? "primary" : ""}" data-act="order" data-arg="${m.id}">Buyurtma</button>`}</td></tr>`; }).join("")}
+      </table></div></div>
+      ${s.deliveries.length ? `<div class="card mt"><h3>Yetkazib berishlar</h3><table><tr><th>Material</th><th>Miqdor</th><th>Yetib keladi</th><th>Narx</th></tr>
+        ${s.deliveries.map(d => `<tr><td>${esc(d.name)}</td><td>${num(d.qty)} ${esc(d.unit)}</td><td>${esc(d.eta)}</td><td>${usd(d.cost)}</td></tr>`).join("")}</table></div>` : ""}`;
+  }},
+
+  /* ---------------- MOLIYA ---------------- */
+  finance: { render: s => {
+    const f = s.finance, pct = f.spent_usd / f.budget_usd * 100;
+    return title("Moliya", "Budjet sarfi va uzilishlar narxi") +
+      `<div class="kpis">
+        ${kpi("Budjet", usd(f.budget_usd), esc(s.project.name))}
+        ${kpi("Sarflangan", usd(f.spent_usd), `${num(pct)}% budjet`)}
+        ${kpi("Uzilishlar zarari", usd(f.loss_usd), `${s.incidents.length} ta hodisa`, f.loss_usd ? "bad" : "")}
+        ${kpi("Jarima xavfi", usd(f.penalty_risk_usd), `muddat o'tsa ${usd(s.config.penalty_usd_day)}/kun`, f.penalty_risk_usd ? "bad" : "")}
+      </div>
+      <div class="grid g2e">
+        <div class="card"><h3>Kechikish narxi <small>Oltin uchburchak</small></h3>${formulaHtml(s)}</div>
+        <div class="card"><h3>Hodisalar tarixi</h3>${s.incidents.length ? `<table>
+          <tr><th>Vaqt</th><th>Hodisa</th><th>Kechikish</th><th style="text-align:right">Zarar</th></tr>
+          ${s.incidents.map(i => `<tr><td class="muted small">${esc(i.time.slice(11))}</td><td>${i.floor}-qavat: ${i.detail.missing} usta kelmadi</td>
+            <td>+${num(i.project_delay_days)} kun</td><td style="text-align:right;color:#DC2626"><b>${usd(i.loss_usd)}</b></td></tr>`).join("")}</table>`
+          : `<div class="muted small">Hozircha zarar keltirgan hodisa yo'q</div>`}</div>
+      </div>`;
+  }},
+
+  /* ---------------- SOZLAMALAR (+ zonalar va kameralar) ---------------- */
+  /* ---------------- KAMERALAR (telefon orqali jonli video + AI) ---------------- */
+  cameras: { static: true, render: s => title("Kameralar", "Jonli video va AI: kadrdagi odamlarni sanash") +
+    `<div class="grid g2">
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-content:start">
+        ${s.cameras.map(c => `<div class="card" style="padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <b class="mono">${esc(c.tag)}</b><span id="camst-${c.id}"></span></div>
+          <div style="position:relative;border-radius:10px;overflow:hidden;background:#EEF2EF;aspect-ratio:4/3;display:grid;place-items:center">
+            <img id="camimg-${c.id}" alt="" style="width:100%;height:100%;object-fit:contain;display:none">
+            <div id="camboxes-${c.id}" style="position:absolute;inset:0;pointer-events:none"></div>
+            <div id="camph-${c.id}" class="muted small" style="text-align:center;padding:12px">Ulanmagan<br>Telefonni shu kamera sifatida ulang</div>
+          </div>
+          <div class="muted small" style="margin-top:8px">${c.floor ? c.floor + "-qavat" : "Kran"} · AI: <b id="campers-${c.id}" style="color:var(--text)">—</b></div>
+        </div>`).join("")}
+      </div>
+      <div>
+        <div class="card"><h3>Telefonni kamera sifatida ulash</h3>
+          <ol style="margin:0 0 12px;padding-left:18px;line-height:1.7">
+            <li>Telefon va kompyuter <b>bitta Wi-Fi</b> tarmog'ida bo'lsin</li>
+            <li>Telefonda QR-kodni skanerlang yoki manzilni oching</li>
+            <li>"Xavfsiz emas" ogohlantirishida <b>Дополнительно → Перейти</b> (Advanced → Proceed) ni bosing</li>
+            <li>Kameraga ruxsat bering va <b>"Kamerani yoqish"</b> ni bosing</li>
+          </ol>
+          <div id="camQr" style="display:grid;place-items:center;margin:8px 0"></div>
+          <div id="camUrls" class="mono" style="text-align:center;word-break:break-all"></div>
+        </div>
+        <div class="card mt"><h3>AI davomat</h3>
+          <p class="muted small" style="margin-top:0">Yoqilsa, aktiv qavat kamerasi ko'rgan odamlar soni maydondagi ustalar soni sifatida olinadi. Kam bo'lsa, tizim kechikish va zararni avtomatik hisoblaydi.</p>
+          <button class="btn" id="camAttBtn" data-act="cam_att"></button>
+        </div>
+      </div>
+    </div>`,
+    after: s => {
+      if (!$("camQr")) return;
+      // telefon uchun manzil va QR (bir marta)
+      if (!$("camQr").dataset.done) {
+        $("camQr").dataset.done = 1;
+        api("GET", "/api/network").then(net => {
+          const port = net.port ? ":" + net.port : "";
+          const urls = net.ips.map(ip => `https://${ip}${port}/camera?cam=1`);
+          $("camUrls").innerHTML = urls.map(u => esc(u)).join("<br>");
+          if (urls[0] && window.qrcode) { const q = qrcode(0, "M"); q.addData(urls[0]); q.make(); $("camQr").innerHTML = q.createSvgTag(5, 8); }
+          if (net.scheme !== "https") {
+            $("camQr").innerHTML = "";
+            $("camUrls").innerHTML = `<div class="err" style="margin-top:10px;font-family:inherit;text-align:left">Sayt oddiy <b>http</b> serverda ochilgan, telefon kamerasi bunga ulana olmaydi.<br><br>
+              Terminalda serverni to'xtating (<b>Ctrl+C</b>) va <b>python main.py</b> buyrug'i (yoki <b>start.bat</b>) bilan ishga tushiring, so'ng shu manzilni oching:<br>
+              <a href="https://localhost:8443/#/cameras">https://localhost:8443</a></div>`;
+          }
+        }).catch(() => {});
+      }
+      s.cameras.forEach(c => {
+        const img = $("camimg-" + c.id); if (!img) return;
+        $("camst-" + c.id).innerHTML = c.live ? badge(["● Efirda", "b-bad"]) : badge(["Oflayn", "b-mute"]);
+        img.style.display = c.live ? "block" : "none"; $("camph-" + c.id).style.display = c.live ? "none" : "block";
+        $("campers-" + c.id).textContent = c.persons == null ? "—" : `${c.persons} kishi`;
+        // ramkalar telefonda kadrning o'ziga chiziladi — bu yerda alohida chizilmaydi (aks holda siljib qoladi)
+        $("camboxes-" + c.id).innerHTML = "";
+      });
+      $("camAttBtn").textContent = s.camera_attendance ? "AI davomatni o'chirish" : "AI davomatni yoqish";
+      $("camAttBtn").className = s.camera_attendance ? "btn primary" : "btn";
+      // video kadrlarini tezroq yangilash (sekundiga ~3 marta)
+      if (!window.camTimer) window.camTimer = setInterval(() => {
+        if (page !== "cameras" || !S) { clearInterval(window.camTimer); window.camTimer = null; return; }
+        S.cameras.forEach(c => { const img = $("camimg-" + c.id); if (img && c.live) img.src = `/api/cameras/${c.id}/frame.jpg?t=${Date.now()}`; });
+      }, 350);
+    } },
+
+  settings: { static: true, render: s => {
+    const opts = sel => s.floors.map(f => `<option value="${f.n}" ${f.n === sel ? "selected" : ""}>${f.n}-qavat</option>`).join("");
+    return title("Sozlamalar", "Kompaniya, qurilmalar va hisob koeffitsientlari") +
+    `<div class="grid g2e">
+      <div>
+        <div class="card"><h3>Kompaniya</h3><div class="rows">
+          <div class="r"><span>Nomi</span><span>${esc(ME.company.name)}</span></div>
+          <div class="r"><span>STIR</span><span>${esc(ME.company.inn)}</span></div>
+          <div class="r"><span>Rahbar</span><span>${esc(ME.company.director_name)}</span></div>
+          <div class="r"><span>Telefon</span><span>${esc(ME.company.phone)}</span></div>
+        </div></div>
+        <div class="card mt"><h3>AI kameralar <small>${s.floors.length * 4} ta BLE mayoqcha</small></h3><table>
+          <tr><th>Teg</th><th>Joyi</th></tr>
+          ${s.cameras.map(c => `<tr><td class="mono"><span class="dot" style="background:var(--done)"></span>${esc(c.tag)}</td>
+            <td>${c.floor ? `<select data-move="${c.id}" style="padding:5px 8px;width:auto">${opts(c.floor)}</select>` : "Kran"}</td></tr>`).join("")}
+        </table><p class="muted small" style="margin:12px 0 0">Kamera boshqa qavatga ko'chirilsa, unga yangi hududiy kod beriladi va eski zona tarixi arxivlanadi.</p></div>
+      </div>
+      <div class="card"><h3>Hisob koeffitsientlari <small>hozircha taxminiy</small></h3><form id="fCfg">
+        ${Object.entries(TXT.config).map(([k, lbl]) => `<label class="f"><span>${lbl}</span><input name="${k}" type="number" step="any" value="${s.config[k]}"></label>`).join("")}
+        ${s.machinery.map(m => `<label class="f"><span>${TXT.machines[m.name]} ijarasi, $/soat</span><input name="m_${m.id}" type="number" step="any" value="${m.rate_usd_h}"></label>`).join("")}
+        <button class="btn primary">Saqlash</button> <span id="cfgMsg" class="muted small" style="margin-left:8px"></span>
+      </form></div>
+    </div>`; },
+    after: () => {
+      const f = $("fCfg"); if (!f || f.dataset.bound) return; f.dataset.bound = 1;
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const config = {}, machinery = {};
+        new FormData(f).forEach((v, k) => { if (k.startsWith("m_")) machinery[k.slice(2)] = +v; else config[k] = +v; });
+        try { await api("POST", "/api/config", { config, machinery }); $("cfgMsg").textContent = "✓ Saqlandi"; }
+        catch (err) { $("cfgMsg").textContent = err.message; }
+      };
+    } },
+};
+
+boot();
+</script>
+</body>
+</html>

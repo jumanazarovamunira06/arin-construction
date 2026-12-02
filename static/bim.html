@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARIN Construction — Boshqaruv paneli</title>
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --panel: #FFFFFF;
+    --panel-2: #F1F5F2;
+    --line: #DCE4DE;
+    --text: #1C2B22;
+    --muted: #66756C;
+    --plan: #B5C0B9;
+    --active: #F6C445;
+    --done: #7CCF9C;
+    --danger: #EF6B6B;
+    --forecast: #7FB2F0;
+    --accent: #15803D;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  button { font: inherit; }
+  body.embed > header { display: none; }
+  body.embed main { grid-template-columns: 1fr; }
+  body.embed aside { display: none; }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #15803D); color: #fff; font-weight: 800; font-size: 18px;
+  }
+  .brand b { font-size: 17px; letter-spacing: .5px; }
+  .brand small { display: block; color: var(--muted); font-size: 11px; }
+  .proj { border-left: 1px solid var(--line); padding-left: 18px; }
+  .proj b { display: block; }
+  .proj span { color: var(--muted); font-size: 12px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; color: var(--muted);
+  }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--done); box-shadow: 0 0 8px var(--done); }
+  .live-dot.off { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+
+  /* ---------- Layout ---------- */
+  main { flex: 1; display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+  #viewport { position: relative; min-height: 420px; overflow: hidden; }
+  #viewport canvas { display: block; }
+  aside {
+    border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto;
+    padding: 14px; display: flex; flex-direction: column; gap: 12px;
+  }
+  @media (max-width: 1000px) {
+    main { grid-template-columns: 1fr; }
+    #viewport { height: 60vh; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+  }
+
+  .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+
+  /* KPI */
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .kpi .label { font-size: 11px; color: var(--muted); }
+  .kpi .value { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11px; color: var(--muted); }
+  .kpi.bad .value { color: var(--danger); }
+  .kpi.warn .value { color: var(--active); }
+  .kpi.good .value { color: var(--done); }
+
+  /* Formula */
+  .formula { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+  .formula .eq { color: var(--muted); margin-bottom: 6px; }
+  .formula .row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .formula .row:last-child { border-bottom: 0; font-weight: 700; font-size: 15px; padding-top: 6px; }
+  .formula .row span:last-child { font-variant-numeric: tabular-nums; }
+
+  /* Info rows */
+  .rows .r { display: flex; justify-content: space-between; padding: 4px 0; gap: 10px; }
+  .rows .r span:first-child { color: var(--muted); }
+  .badge { padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+  .badge.ok { background: rgba(34,181,115,.15); color: var(--done); }
+  .badge.bad { background: rgba(229,72,77,.15); color: var(--danger); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+
+  /* Buttons */
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; text-align: left; transition: .15s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.red { border-color: rgba(229,72,77,.6); }
+  .btn.red:hover:not(:disabled) { background: rgba(229,72,77,.15); border-color: var(--danger); }
+  .btn.green { border-color: rgba(34,181,115,.6); }
+  .btn.green:hover:not(:disabled) { background: rgba(34,181,115,.15); border-color: var(--done); }
+  .btn.wide { grid-column: span 2; }
+
+  /* Alerts */
+  .alerts { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+  .alert { border-left: 3px solid var(--muted); background: var(--panel); padding: 7px 9px; border-radius: 6px; font-size: 12.5px; }
+  .alert time { color: var(--muted); font-size: 11px; display: block; }
+  .alert.danger { border-color: var(--danger); }
+  .alert.warn { border-color: var(--active); }
+  .alert.success { border-color: var(--done); }
+  .alert.info { border-color: var(--forecast); }
+  .empty { color: var(--muted); font-size: 12px; }
+
+  /* ---------- Viewport overlays ---------- */
+  .legend {
+    position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.92); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; backdrop-filter: blur(4px);
+  }
+  .legend div { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .task-box {
+    position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,.92); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; min-width: 220px; backdrop-filter: blur(4px);
+  }
+  .task-box b { display: block; font-size: 13px; }
+  .task-box .zone { font-family: Consolas, monospace; color: var(--accent); font-size: 12px; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--active); transition: width .5s; }
+  .bar.danger > div { background: var(--danger); }
+  .bar.done > div { background: var(--done); }
+
+  .timeline {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; background: rgba(255,255,255,.94);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(4px);
+  }
+  .timeline .top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+  .timeline .top b { color: var(--forecast); }
+  .timeline input { width: 100%; margin-top: 10px; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 99px; background: #E3E9E5; outline: none; }
+  .timeline input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #2563EB; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; }
+
+  #tooltip {
+    position: absolute; pointer-events: none; background: rgba(255,255,255,.97); color: var(--text); box-shadow: 0 6px 20px rgba(16,40,24,.15); border: 1px solid var(--line);
+    padding: 6px 9px; border-radius: 6px; font-size: 12px; display: none; white-space: nowrap;
+  }
+
+  /* Toast */
+  #toast {
+    position: absolute; top: 70px; left: 50%; transform: translateX(-50%) translateY(-20px); opacity: 0;
+    max-width: min(640px, 90%); padding: 12px 16px; border-radius: 10px; font-size: 14px;
+    background: #2a1215; border: 1px solid var(--danger); box-shadow: 0 10px 40px #000a;
+    transition: .3s; pointer-events: none; z-index: 5;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.success { background: #0f2a1d; border-color: var(--done); }
+  #toast.warn { background: #2a2210; border-color: var(--active); }
+  #toast.info { background: #0f1f2e; border-color: var(--forecast); }
+
+  /* SOS */
+  #sos {
+    position: fixed; inset: 0; background: rgba(60,0,0,.55); display: none; place-items: center; z-index: 50;
+    animation: flash 1s infinite;
+  }
+  #sos.show { display: grid; }
+  @keyframes flash { 0%,100% { box-shadow: inset 0 0 0 0 rgba(229,72,77,.0); } 50% { box-shadow: inset 0 0 120px 30px rgba(229,72,77,.8); } }
+  .sos-card {
+    background: var(--panel); border: 2px solid var(--danger); border-radius: 14px; padding: 22px; width: min(520px, 92vw);
+  }
+  .sos-card h2 { margin: 0 0 4px; color: var(--danger); font-size: 26px; }
+  .sos-card .loc { font-size: 18px; font-weight: 700; margin: 10px 0; }
+  .plan-svg { width: 100%; height: auto; margin: 6px 0 12px; }
+  .sos-card .rows .r { border-bottom: 1px dashed var(--line); }
+  .sos-card .btn { margin-top: 14px; width: 100%; text-align: center; padding: 12px; font-weight: 600; }
+  @keyframes pulse { 0% { r: 6; opacity: 1; } 100% { r: 22; opacity: 0; } }
+  .pulse { animation: pulse 1.2s infinite; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">A</div>
+    <div><b>ARIN</b> <span style="color:var(--accent);font-weight:600">Construction</span><small data-i18n="tagline"></small></div>
+  </div>
+  <div class="proj">
+    <b id="projName">—</b>
+    <span id="projRegion">—</span>
+  </div>
+  <span class="chip" id="seismicChip"></span>
+  <div class="header-right">
+    <span class="chip"><span class="live-dot" id="liveDot"></span><span id="clock">--:--:--</span></span>
+    <select id="lang" title="Til"></select>
+  </div>
+</header>
+
+<main>
+  <section id="viewport">
+    <div class="legend">
+      <button class="btn" id="facadeBtn" style="width:100%;margin-bottom:8px;text-align:center"></button>
+      <div><i style="background:var(--plan)"></i><span data-i18n="st_plan"></span></div>
+      <div><i style="background:var(--active)"></i><span data-i18n="st_active"></span></div>
+      <div><i style="background:var(--done)"></i><span data-i18n="st_done"></span></div>
+      <div><i style="background:var(--danger)"></i><span data-i18n="st_danger"></span></div>
+      <div><i style="background:var(--forecast)"></i><span data-i18n="st_forecast"></span></div>
+    </div>
+
+    <div class="task-box">
+      <span class="zone" id="taskZone">—</span>
+      <b id="taskTitle">—</b>
+      <span style="color:var(--muted);font-size:12px" id="taskSub"></span>
+      <div class="bar" id="taskBar"><div style="width:0"></div></div>
+    </div>
+
+    <div id="toast"></div>
+    <div id="tooltip"></div>
+
+    <div class="timeline">
+      <div class="top">
+        <span><span data-i18n="tl_title"></span>: <b id="tlLabel"></b></span>
+        <span id="tlFinish"></span>
+      </div>
+      <input type="range" id="tl" min="0" max="24" step="1" value="0">
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3 data-i18n="kpi_title"></h3>
+      <div class="kpis">
+        <div class="kpi" id="kWorkers"><div class="label" data-i18n="kpi_workers"></div><div class="value">—</div><div class="sub"></div></div>
+        <div class="kpi" id="kProd"><div class="label" data-i18n="kpi_prod"></div><div class="value">—</div><div class="sub"></div></div>
+        <div class="kpi" id="kDelay"><div class="label" data-i18n="kpi_delay"></div><div class="value">—</div><div class="sub"></div></div>
+        <div class="kpi" id="kLoss"><div class="label" data-i18n="kpi_loss"></div><div class="value">—</div><div class="sub"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="formula_title"></h3>
+      <div class="formula">
+        <div class="eq">Δ$ = (Δt × C<sub>labor</sub>) + (T<sub>idle</sub> × R<sub>machinery</sub>) + P<sub>penalty</sub></div>
+        <div class="row"><span id="fLabor"></span><span id="fLaborV"></span></div>
+        <div class="row"><span id="fMach"></span><span id="fMachV"></span></div>
+        <div class="row"><span data-i18n="f_penalty"></span><span id="fPenV"></span></div>
+        <div class="row"><span>Δ$</span><span id="fTotal"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="demo_title"></h3>
+      <div class="btns">
+        <button class="btn red" id="bAbsence" data-i18n="b_absence"></button>
+        <button class="btn green" id="bReserve" data-i18n="b_reserve"></button>
+        <button class="btn red" id="bViolation" data-i18n="b_violation"></button>
+        <button class="btn green" id="bViolationFix" data-i18n="b_violation_fix"></button>
+        <button class="btn" id="bHeat" data-i18n="b_heat"></button>
+        <button class="btn" id="bNormal" data-i18n="b_normal"></button>
+        <button class="btn" id="bBoost" data-i18n="b_boost"></button>
+        <button class="btn green" id="bAccept" data-i18n="b_accept"></button>
+        <button class="btn red wide" id="bSos" data-i18n="b_sos"></button>
+        <button class="btn wide" id="bReset" data-i18n="b_reset"></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="proj_title"></h3>
+      <div class="rows">
+        <div class="r"><span data-i18n="p_deadline"></span><span id="pDeadline"></span></div>
+        <div class="r"><span data-i18n="p_finish"></span><span id="pFinish"></span></div>
+        <div class="r"><span data-i18n="p_status"></span><span id="pStatus"></span></div>
+        <div class="r"><span data-i18n="p_built"></span><span id="pBuilt"></span></div>
+        <div class="r"><span data-i18n="p_speed"></span><span id="pSpeed"></span></div>
+        <div class="r"><span data-i18n="p_budget"></span><span id="pBudget"></span></div>
+        <div class="r"><span data-i18n="p_weather"></span><span id="pWeather"></span></div>
+      </div>
+      <div class="rows" id="machList" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h3 data-i18n="alerts_title"></h3>
+      <div class="alerts" id="alerts"></div>
+    </div>
+  </aside>
+</main>
+
+<div id="sos">
+  <div class="sos-card">
+    <h2>🚨 SOS</h2>
+    <div style="color:var(--muted)" data-i18n="sos_sub"></div>
+    <div class="loc" id="sosLoc"></div>
+    <svg class="plan-svg" viewBox="0 0 400 170">
+      <rect x="10" y="10" width="380" height="150" rx="6" fill="#172131" stroke="#3a4a63"/>
+      <rect x="10" y="10" width="95" height="150" fill="rgba(229,72,77,.18)" stroke="#e5484d"/>
+      <line x1="105" y1="10" x2="105" y2="160" stroke="#3a4a63"/>
+      <line x1="295" y1="10" x2="295" y2="160" stroke="#3a4a63"/>
+      <line x1="105" y1="85" x2="295" y2="85" stroke="#3a4a63"/>
+      <text x="57" y="30" fill="#e5484d" font-size="12" text-anchor="middle" id="svgW"></text>
+      <text x="200" y="50" fill="#8b9bb3" font-size="12" text-anchor="middle" id="svgN"></text>
+      <text x="200" y="125" fill="#8b9bb3" font-size="12" text-anchor="middle" id="svgS"></text>
+      <text x="342" y="90" fill="#8b9bb3" font-size="12" text-anchor="middle" id="svgE"></text>
+      <circle cx="57" cy="95" r="6" fill="#e5484d"/>
+      <circle cx="57" cy="95" r="6" fill="none" stroke="#e5484d" stroke-width="2" class="pulse"/>
+    </svg>
+    <div class="rows" id="sosRows"></div>
+    <button class="btn green" id="bSosResolve" data-i18n="b_sos_resolve"></button>
+  </div>
+</div>
+
+<script src="/static/vendor/three.min.js"></script>
+<script src="/static/vendor/OrbitControls.js"></script>
+<script src="/static/vendor/BufferGeometryUtils.js"></script>
+<script>
+// ?embed=1 — asosiy ilova ichida (iframe) ochilganda: sarlavha, SOS oynasi va toastlarni ilova o'zi ko'rsatadi
+const EMBED = new URLSearchParams(location.search).has("embed");
+if (EMBED) document.body.classList.add("embed");
+/* =====================================================================
+   I18N — barcha matnlar shu yerda. Yangi til qo'shish uchun I18N.ru = {...}
+   ===================================================================== */
+const I18N = {
+  uz: {
+    _name: "O'zbekcha",
+    tagline: "Aqlli qurilish va BIM platformasi",
+    seismic: "Seysmik zona: {n} ball",
+    st_plan: "Reja", st_active: "Aktiv (qurilmoqda)", st_done: "Tasdiqlangan",
+    st_danger: "Stop-faktor / Xavf", st_forecast: "AI prognozi",
+    kpi_title: "Jonli ko'rsatkichlar",
+    kpi_workers: "Ishchilar (zona)", kpi_prod: "Unumdorlik", kpi_delay: "Kechikish", kpi_loss: "Zarar (joriy)",
+    kpi_workers_sub: "kerak: {n} ta usta", kpi_prod_sub: "ob-havo koeff.: ×{f}",
+    kpi_delay_sub: "loyiha yakuni: +{d} kun", kpi_loss_sub: "bugun jami: {v}",
+    hours: "soat",
+    formula_title: "Oltin uchburchak — Delay-Cost",
+    f_labor: "Δt × C_labor ({h} × {r})", f_mach: "T_idle × R_mach ({h} × {r})", f_penalty: "P_penalty (jarima)",
+    demo_title: "Demo boshqaruvi",
+    b_absence: "👷 2 usta kelmadi", b_reserve: "🔄 Zaxira ishchilar",
+    b_violation: "⛑ Kaskasiz ishchi", b_violation_fix: "✓ Xavf bartaraf",
+    b_heat: "🌡 Issiq: 42°C", b_normal: "☀ Normal: 27°C",
+    b_boost: "⏩ Qavatni tugatish", b_accept: "✅ Qavatni qabul qilish",
+    b_sos: "🚨 SOS — Favqulodda holat", b_reset: "↺ Demoni qayta boshlash",
+    b_sos_resolve: "Tibbiy yordam yetib keldi — SOSni yopish",
+    proj_title: "Loyiha holati",
+    p_deadline: "Yakuniy muddat", p_finish: "AI prognoz: tugash", p_status: "Holat",
+    p_built: "Qurilgan", p_speed: "Tezlik", p_budget: "Budjet", p_weather: "Ob-havo",
+    on_time: "Muddatida", overdue: "{d} kun kechikadi",
+    floors_of: "{a} / {b} qavat", per_month: "{v} qavat/oy",
+    machine_crane: "Minorali kran", machine_mixer: "Beton mikser",
+    m_working: "ishlamoqda", m_paused: "TO'XTATILDI",
+    alerts_title: "AI ogohlantirishlar",
+    no_alerts: "Hozircha ogohlantirish yo'q",
+    task_concrete_pour: "Beton quyish",
+    task_sub: "{f}-qavat · {p}% bajarildi",
+    floor: "{n}-qavat",
+    tl_title: "Vaqt sayohati", tl_now: "Hozir",
+    tl_future: "+{m} oy ({date}) → ~{f}-qavat",
+    tl_finish: "Prognoz: {date} · {status}",
+    tl_finished: "bino tayyor",
+    sos_sub: "Favqulodda holat — BLE teg orqali joylashuv aniqlandi",
+    sos_loc: "A Blok, {f}-qavat, G'arbiy sektor",
+    sos_worker: "Ishchi", sos_tag: "BLE teg", sos_time: "Vaqt",
+    dir_w: "G'arbiy", dir_n: "Shimoliy", dir_s: "Janubiy", dir_e: "Sharqiy",
+    status: { plan: "Reja", active: "Aktiv", done: "Tasdiqlangan", danger: "XAVF", forecast: "Prognoz" },
+    alerts: {
+      absence: "{floor}-qavatda {missing} ta usta kelmadi. Beton quyish {delay_h} soatga kechikadi, loyiha yakuni {delay_days} kunga surilmoqda. Zarar: {loss}. Tavsiya: {reserve_from}dagi ob'ektdan {missing} ta zaxira ishchini ko'chiring.",
+      reserve_moved: "{source}dan {count} ta zaxira ishchi {floor}-qavatga yo'naltirildi. Ish tezligi tiklandi.",
+      violation: "{camera}: {floor}-qavatda kaskasiz ishchi aniqlandi! Zona qizil holatga o'tkazildi.",
+      violation_resolved: "Xavfsizlik qoidabuzarligi bartaraf etildi.",
+      extreme_weather: "Ob-havo {temp}°C: kunlik norma 20% ga kamaytirildi, ishchilarga har 2 soatda 15 daqiqa majburiy dam olish buyrug'i yuborildi. Qo'shimcha kechikish: {delay_h} soat.",
+      weather_normal: "Ob-havo {temp}°C: normal ish rejimi tiklandi.",
+      sos: "SOS! {worker}: A Blok, {floor}-qavat, G'arbiy sektor. Kran va texnikalar xavfsizlik uchun to'xtatildi.",
+      sos_resolved: "SOS yopildi. Texnikalar ishga qaytarildi.",
+      floor_ready: "{floor}-qavat 100% tayyor. Muhandis qabul qilishi kutilmoqda.",
+      floor_accepted: "{floor}-qavat muhandis tomonidan qabul qilindi ✓ Keyingi qavat boshlandi.",
+      floor_blocked: "{floor}-qavatni qabul qilib bo'lmaydi: qizil zona hali bartaraf etilmagan!",
+      reset: "Demo boshlang'ich holatga qaytarildi.",
+    },
+  },
+};
+let LANG = "uz";
+const L = () => I18N[LANG];
+function t(key, p = {}) {
+  let s = key.split(".").reduce((o, k) => (o || {})[k], L());
+  if (s == null) return key;
+  return String(s).replace(/\{(\w+)\}/g, (_, k) => (p[k] ?? ""));
+}
+function applyStatic() {
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.getElementById("svgW").textContent = t("dir_w");
+  document.getElementById("svgN").textContent = t("dir_n");
+  document.getElementById("svgS").textContent = t("dir_s");
+  document.getElementById("svgE").textContent = t("dir_e");
+}
+const langSel = document.getElementById("lang");
+Object.entries(I18N).forEach(([k, v]) => langSel.add(new Option(v._name, k)));
+langSel.onchange = () => { LANG = langSel.value; applyStatic(); if (S) render(S); };
+
+/* ===================== Formatlash ===================== */
+const usd = v => "$" + Math.round(v).toLocaleString("en-US");
+const num = (v, d = 1) => (+v).toFixed(d).replace(/\.0+$/, "");
+const $ = id => document.getElementById(id);
+
+/* ===================== API ===================== */
+let S = null;
+async function api(path, body) {
+  try {
+    const r = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : null,
+    });
+    await poll();
+    return r.ok;
+  } catch (e) { return false; }
+}
+async function poll() {
+  try {
+    const r = await fetch("/api/state");
+    S = await r.json();
+    $("liveDot").classList.remove("off");
+    render(S);
+  } catch (e) {
+    $("liveDot").classList.add("off");
+  }
+}
+
+/* ===================== UI render ===================== */
+let lastAlertId = null;
+function alertText(a) {
+  const p = { ...a.params };
+  if (p.loss != null) p.loss = usd(p.loss);
+  if (p.delay_h != null) p.delay_h = num(p.delay_h);
+  if (p.delay_days != null) p.delay_days = num(p.delay_days);
+  return t("alerts." + a.code, p);
+}
+let toastTimer;
+function toast(a) {
+  const el = $("toast");
+  el.className = a.level;
+  el.textContent = alertText(a);
+  requestAnimationFrame(() => el.classList.add("show"));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), a.level === "danger" ? 9000 : 5000);
+}
+function setKpi(id, value, sub, cls) {
+  const el = $(id);
+  el.className = "kpi " + (cls || "");
+  el.querySelector(".value").textContent = value;
+  el.querySelector(".sub").textContent = sub;
+}
+
+function render(s) {
+  const m = s.metrics, task = s.task, fc = s.forecast;
+  const af = s.floors.find(f => f.status === "active" || f.status === "danger");
+
+  $("projName").textContent = s.project.name;
+  $("projRegion").textContent = s.project.region;
+  $("seismicChip").textContent = "⚠ " + t("seismic", { n: s.project.seismic_zone });
+  $("clock").textContent = s.server_time;
+
+  // KPI
+  const short = task.present_workers < task.required_workers;
+  setKpi("kWorkers", `${task.present_workers}/${task.required_workers}`, t("kpi_workers_sub", { n: task.required_workers }), short ? "bad" : "good");
+  setKpi("kProd", num(m.productivity_pct) + "%", t("kpi_prod_sub", { f: m.weather_factor }), m.productivity_pct < 100 ? (m.productivity_pct < 70 ? "bad" : "warn") : "good");
+  setKpi("kDelay", num(m.delay_hours) + " " + t("hours"), t("kpi_delay_sub", { d: num(s.schedule_delay_days) }), m.delay_hours > 0 ? "bad" : "good");
+  setKpi("kLoss", usd(m.loss_usd), t("kpi_loss_sub", { v: usd(s.total_loss_usd) }), m.loss_usd > 0 ? "bad" : "good");
+
+  // Formula
+  const rMach = s.machinery.reduce((a, x) => a + x.rate_usd_h, 0);
+  $("fLabor").textContent = t("f_labor", { h: num(m.delay_hours), r: usd(s.config.labor_rate_usd_h) });
+  $("fLaborV").textContent = usd(m.labor_loss_usd);
+  $("fMach").textContent = t("f_mach", { h: num(m.idle_hours), r: usd(rMach) });
+  $("fMachV").textContent = usd(m.machinery_loss_usd);
+  $("fPenV").textContent = usd(m.penalty_usd);
+  $("fTotal").textContent = usd(m.loss_usd);
+
+  // Task box
+  if (af) {
+    $("taskZone").textContent = af.zone_tag;
+    $("taskTitle").textContent = t("task_" + task.name);
+    $("taskSub").textContent = t("task_sub", { f: af.n, p: Math.floor(af.progress) });
+    const bar = $("taskBar");
+    bar.className = "bar " + (af.status === "danger" ? "danger" : af.progress >= 100 ? "done" : "");
+    bar.firstElementChild.style.width = af.progress + "%";
+  }
+
+  // Project
+  $("pDeadline").textContent = fc.deadline;
+  $("pFinish").textContent = fc.finish_date;
+  $("pStatus").innerHTML = fc.on_time
+    ? `<span class="badge ok">${t("on_time")}</span>`
+    : `<span class="badge bad">${t("overdue", { d: fc.overdue_days })}</span>`;
+  $("pBuilt").textContent = t("floors_of", { a: num(fc.built_floors), b: s.project.floors_total });
+  $("pSpeed").textContent = t("per_month", { v: num(fc.floors_per_month, 2) });
+  $("pBudget").textContent = usd(s.project.budget_usd);
+  $("pWeather").textContent = s.weather.temp_c + "°C" + (m.weather_factor < 1 ? " ⚠" : "");
+  $("machList").innerHTML = s.machinery.map(x => {
+    const ok = x.status === "working";
+    return `<div class="r"><span><span class="dot" style="background:${ok ? "var(--done)" : "var(--danger)"}"></span>${t("machine_" + x.name)} · ${usd(x.rate_usd_h)}/${t("hours")}</span>
+            <span style="color:${ok ? "var(--done)" : "var(--danger)"};font-weight:600">${t(ok ? "m_working" : "m_paused")}</span></div>`;
+  }).join("");
+
+  // Buttons
+  const reasons = s.danger_reasons;
+  $("bAbsence").disabled = short || !af;
+  $("bReserve").disabled = !short;
+  $("bViolation").disabled = s.violations > 0 || !af;
+  $("bViolationFix").disabled = s.violations === 0;
+  $("bHeat").disabled = s.weather.temp_c >= 40;
+  $("bNormal").disabled = s.weather.temp_c < 40;
+  $("bBoost").disabled = !af || af.progress >= 100 || reasons.length > 0;
+  $("bAccept").disabled = !af || af.progress < 100;
+  $("bSos").disabled = !!s.sos;
+
+  // Alerts
+  $("alerts").innerHTML = s.alerts.length
+    ? s.alerts.map(a => `<div class="alert ${a.level}"><time>${a.ts}</time>${alertText(a)}</div>`).join("")
+    : `<div class="empty">${t("no_alerts")}</div>`;
+  const newest = s.alerts[0];
+  if (newest) {
+    if (!EMBED && lastAlertId !== null && newest.id > lastAlertId && newest.level !== "info") toast(newest);
+    lastAlertId = newest.id;
+  } else lastAlertId = 0;
+
+  // SOS
+  const sosEl = $("sos");
+  if (s.sos && !EMBED) {
+    sosEl.classList.add("show");
+    $("sosLoc").textContent = "📍 " + t("sos_loc", { f: s.sos.floor });
+    $("sosRows").innerHTML = [
+      [t("sos_worker"), s.sos.worker], [t("sos_tag"), s.sos.tag], [t("sos_time"), s.sos.time],
+      ...s.machinery.map(x => [t("machine_" + x.name), `<b style="color:var(--danger)">${t("m_paused")}</b>`]),
+    ].map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join("");
+    siren(true);
+  } else {
+    sosEl.classList.remove("show");
+    siren(false);
+  }
+
+  renderTimelineLabel();
+  updateScene(s);
+}
+
+/* ===================== Sirena (WebAudio) ===================== */
+let audioCtx, osc, gain, sirenTimer;
+function siren(on) {
+  if (on && !osc) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      osc = audioCtx.createOscillator(); gain = audioCtx.createGain();
+      osc.type = "sawtooth"; gain.gain.value = 0.05;
+      osc.connect(gain).connect(audioCtx.destination); osc.start();
+      let hi = false;
+      sirenTimer = setInterval(() => { hi = !hi; osc.frequency.setTargetAtTime(hi ? 960 : 640, audioCtx.currentTime, 0.1); }, 450);
+    } catch (e) { osc = null; }
+  } else if (!on && osc) {
+    clearInterval(sirenTimer); try { osc.stop(); } catch (e) {} osc = null;
+  }
+}
+
+/* ===================== Timeline ===================== */
+const tl = $("tl");
+tl.oninput = () => { renderTimelineLabel(); if (S) updateScene(S); };
+function predictedBuilt(s, months) { return Math.min(s.project.floors_total, s.forecast.built_floors + s.forecast.floors_per_month * months); }
+function renderTimelineLabel() {
+  if (!S) return;
+  const mths = +tl.value;
+  if (mths === 0) $("tlLabel").textContent = t("tl_now");
+  else {
+    const d = new Date(); d.setMonth(d.getMonth() + mths);
+    const pb = predictedBuilt(S, mths);
+    $("tlLabel").textContent = pb >= S.project.floors_total
+      ? `+${mths} → ${t("tl_finished")}`
+      : t("tl_future", { m: mths, date: d.toISOString().slice(0, 7), f: Math.ceil(pb) });
+  }
+  const fc = S.forecast;
+  $("tlFinish").innerHTML = t("tl_finish", {
+    date: fc.finish_date,
+    status: fc.on_time ? `<span class="badge ok">${t("on_time")}</span>` : `<span class="badge bad">${t("overdue", { d: fc.overdue_days })}</span>`,
+  });
+}
+
+/* ===================== Tugmalar ===================== */
+$("bAbsence").onclick = () => api("/api/scenario/absence", { missing: 2 });
+$("bReserve").onclick = () => api("/api/scenario/reserve");
+$("bViolation").onclick = () => api("/api/scenario/violation");
+$("bViolationFix").onclick = () => api("/api/scenario/violation/resolve");
+$("bHeat").onclick = () => api("/api/scenario/weather", { temp_c: 42 });
+$("bNormal").onclick = () => api("/api/scenario/weather", { temp_c: 27 });
+$("bBoost").onclick = () => api("/api/scenario/boost");
+$("bAccept").onclick = () => {
+  const af = S && S.floors.find(f => f.status === "active" || f.status === "danger");
+  if (af) api(`/api/floors/${af.n}/accept`);
+};
+$("bSos").onclick = () => { try { (audioCtx = audioCtx || new AudioContext()).resume(); } catch (e) {} api("/api/scenario/sos"); };
+$("bSosResolve").onclick = () => api("/api/scenario/sos/resolve");
+$("bReset").onclick = () => { tl.value = 0; api("/api/scenario/reset"); };
+
+/* =====================================================================
+   3D SAHNA (Three.js) — 4D BIM vizualizatsiyasi
+   ===================================================================== */
+const COLORS = { plan: 0xB5C0B9, active: 0xF6C445, done: 0x7CCF9C, danger: 0xEF6B6B, forecast: 0x7FB2F0 };
+const H = 3.2, W = 18, D = 11;
+const vp = $("viewport");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+vp.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xFFFFFF);
+scene.fog = new THREE.Fog(0xFFFFFF, 200, 420);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+camera.position.set(40, 27, 46);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 12, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2.05;
+controls.minDistance = 15; controls.maxDistance = 140;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9FB0A5, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+sun.position.set(-30, 60, 40); scene.add(sun);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006;
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 180 });
+
+// Yer
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: 0xF7F8F7, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(200, 80, 0xEEF1EF, 0xF3F5F3); grid.position.y = 0.01; scene.add(grid);
+// Poydevor
+const base = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.6, D + 2), new THREE.MeshStandardMaterial({ color: 0xD9D6CE }));
+base.position.y = 0.3; base.castShadow = base.receiveShadow = true; scene.add(base);
+(() => {
+  const site = new THREE.Group(), pave = new THREE.MeshStandardMaterial({ color: 0xE9E6DF }), dark = new THREE.MeshStandardMaterial({ color: 0x3A3F44 }),
+        green = new THREE.MeshStandardMaterial({ color: 0x9DB59A }), edge = new THREE.LineBasicMaterial({ color: 0x1C2226, transparent: true, opacity: .35 });
+  const add = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true;
+    b.add(new THREE.LineSegments(new THREE.EdgesGeometry(b.geometry), edge)); site.add(b); };
+  add(W + 16, .06, D + 16, 0, .03, 1, pave);                                    // yo'lak
+  for (let k = 0; k < 3; k++) add(7, .2 * (3 - k), .5, 0, .1 * (3 - k), D / 2 + 1.25 + k * .5, pave);   // kirish zinapoyasi
+  [-6, 6].forEach(x => { add(4, .7, 1.4, x, .35, D / 2 + 2.2, dark); add(3.7, .1, 1.1, x, .72, D / 2 + 2.2, green); });  // gulzorlar
+  scene.add(site);
+})();
+
+// Qavatlar
+const floorObjs = [];
+const pickables = [];
+// Namuna model (fayl yuklanmagan bo'lsa) — har qavatda shuncha element
+const DEFAULT_DETAIL = { columns: 12, slabs: 1, walls: 12, beams: 14, name: "" };
+const spread = (n, a, b) => n <= 1 ? [(a + b) / 2] : Array.from({ length: n }, (_, k) => a + (b - a) * k / (n - 1));
+const mergeG = list => list.length ? THREE.BufferGeometryUtils.mergeBufferGeometries(list, false) : null;
+const GLASS_MAT = new THREE.MeshStandardMaterial({ color: 0x34414B, roughness: .15, metalness: .3, transparent: true, opacity: .6, depthWrite: false });
+const WALL_MAT = new THREE.MeshStandardMaterial({ color: 0xF1EFEA, roughness: .92 });
+const TRIM_MAT = new THREE.MeshStandardMaterial({ color: 0x3A3F44, roughness: .6 });
+const CORE_MAT = new THREE.MeshStandardMaterial({ color: 0xDAD7D0, roughness: .9 });
+const DARK_MAT = new THREE.MeshStandardMaterial({ color: 0x6B7177, roughness: .7 });
+let showFacade = false;   // false = kesim ko'rinishi (old va o'ng tashqi devorlar olib tashlangan, ichi ko'rinadi)
+
+// Qavat turi: IFC fayldagi qavat nomidan, bo'lmasa devorlar sonidan
+function floorType(d, i) {
+  const n = (d.name || "").toLowerCase();
+  if (/turargoh|parking|parkovka|avto|garage/.test(n)) return "parking";
+  if (/tijorat|savdo|ofis|office|commercial|lobby|retail/.test(n)) return "commercial";
+  if (n) return "apartments";
+  if (d === DEFAULT_DETAIL) return i === 0 ? "commercial" : "apartments";
+  return d.walls <= 4 ? "parking" : d.walls <= 6 ? "commercial" : "apartments";
+}
+
+/* Qavatni arxitektura rejasi kabi chizadi: tashqi devor + derazalar, koridor, xonadonlar,
+   eshik o'rinlari, zinapoya va lift. Geometriyalar material bo'yicha birlashtiriladi (tez ishlashi uchun). */
+function makeFloor(i, d, isTop, showBalc = true) {
+  const g = new THREE.Group(); g.position.y = 0.6 + i * H;
+  const mat = new THREE.MeshStandardMaterial({ color: COLORS.plan, roughness: .65, metalness: .05, transparent: true });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x1C2226, transparent: true, opacity: .45 });
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0xE2DFD8, roughness: .85, transparent: true });
+  const ch = H - 0.35, t = .15;
+  const L = { struct: [], wall: [], glass: [], core: [], dark: [], trim: [], fWall: [], fGlass: [], fTrim: [] };
+  const box = (list, w, h, dd, x, y, z, rotX = 0) => {
+    const geo = new THREE.BoxGeometry(w, h, dd); if (rotX) geo.rotateX(rotX); geo.translate(x, y, z); L[list].push(geo);
+  };
+  // Devor (x1,z1)->(x2,z2), eshik o'rinlari bilan (gaps: boshidan masofa [a,b])
+  const wall = (x1, z1, x2, z2, gaps = [], list = "wall", h = ch) => {
+    const len = Math.hypot(x2 - x1, z2 - z1), alongX = Math.abs(z2 - z1) < 1e-6;
+    let cur = 0; const segs = [];
+    [...gaps].sort((a, b) => a[0] - b[0]).forEach(([a, b]) => { if (a > cur) segs.push([cur, a]); cur = b; });
+    if (cur < len) segs.push([cur, len]);
+    const put = (a, b, hh, yy) => {
+      const m = (a + b) / 2, l = b - a, px = x1 + (x2 - x1) * m / len, pz = z1 + (z2 - z1) * m / len;
+      alongX ? box(list, l, hh, t, px, yy, pz) : box(list, t, hh, l, px, yy, pz);
+    };
+    segs.forEach(([a, b]) => put(a, b, h, h / 2));
+    if (h >= ch) gaps.forEach(([a, b]) => put(a, b, .45, ch - .225));   // eshik tepasidagi to'sin
+  };
+  // Tashqi devor derazalar bilan: tokcha + oyna + lintel + ustunchalar. cut=true — kesim tomoni (yoqib-o'chiriladi)
+  const facade = (x1, z1, x2, z2, cut, sill = .9) => {
+    const len = Math.hypot(x2 - x1, z2 - z1), alongX = Math.abs(z2 - z1) < 1e-6;
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, gh = ch - sill - .45;
+    const B = (list, l, h, y, off, th = t) => {
+      const px = alongX ? x1 + off : mx, pz = alongX ? mz : z1 + off;
+      alongX ? box(list, l, h, th, px, y, pz) : box(list, th, h, l, px, y, pz);
+    };
+    B("wall", len, sill, sill / 2, len / 2);
+    B(cut ? "fTrim" : "trim", len, .45, ch - .225, len / 2);
+    B(cut ? "fGlass" : "glass", len, gh, sill + gh / 2, len / 2, .04);
+    const n = Math.max(2, Math.round(len / 3));
+    for (let k = 0; k <= n; k++) B(cut ? "fWall" : "wall", .5, gh, sill + gh / 2, Math.min(len - .25, Math.max(.25, len * k / n)));
+  };
+  const X0 = -W / 2, X1 = W / 2, Z0 = -D / 2, Z1 = D / 2;
+  const type = floorType(d, i);
+
+  // Plita
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(W, 0.35, D), slabMat);
+  slab.position.y = 0.175; slab.userData.floor = i + 1; slab.castShadow = slab.receiveShadow = true;
+  slab.add(new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), lineMat));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(W + .16, .16, D + .16), mat);   // holat chizig'i
+  band.position.y = .2; band.userData.floor = i + 1;
+
+  // Ustunlar (soni IFC fayldan)
+  const nCol = Math.min(60, Math.max(0, d.columns | 0));
+  if (nCol) {
+    const nx = Math.max(2, Math.round(Math.sqrt(nCol * W / D))), nz = Math.ceil(nCol / nx);
+    const xs = spread(nx, X0 + .4, X1 - .4), zs = spread(nz, Z0 + .4, Z1 - .4);
+    let k = 0;
+    for (const z of zs) for (const x of xs) { if (k++ >= nCol) break; box("struct", .45, ch, .45, x, ch / 2, z); }
+  }
+
+  // Yadro: zinapoya + lift (orqa tomonda, markazda) — barcha qavatlarda
+  wall(-1.7, Z0, -1.7, -1.0); wall(1.7, Z0, 1.7, -1.0); wall(-1.7, -1.0, 1.7, -1.0, [[.5, 1.5]]);
+  wall(.4, Z0, .4, -1.0, [], "core");
+  box("dark", 1.0, ch - .2, 1.0, 1.05, (ch - .2) / 2, -3.6);              // lift kabinasi
+  for (let k = 0; k < 8; k++) {                                           // zinapoya: 2 marsh, 8 tadan pog'ona
+    box("core", .75, ch / 16 * (k + 1), .38, -1.25, ch / 32 * (k + 1), Z0 + .6 + k * .4);
+    box("core", .75, ch / 16 * (k + 9), .38, -.25, ch / 32 * (k + 9), Z0 + .6 + (7 - k) * .4);
+  }
+
+  if (type === "parking") {
+    // Avtoturargoh: ochiq, past parapet, pandus
+    [[X0, Z0, X1, Z0], [X0, Z1, X1, Z1], [X0, Z0, X0, Z1], [X1, Z0, X1, Z1]].forEach(([a, b, c, e]) => wall(a, b, c, e, [], "wall", 1.0));
+    box("core", 3, .2, 7.2, X1 - 2.2, ch / 2, 1.0, Math.atan2(ch, 7));
+  } else if (type === "commercial") {
+    // Tijorat: vitrina oynalari, ichida bo'limlar
+    facade(X0, Z0, X1, Z0, false); facade(X0, Z0, X0, Z1, false);
+    facade(X0, Z1, X1, Z1, true, .1); facade(X1, Z0, X1, Z1, true, .1);
+    wall(-1.7, -1.0, -1.7, Z1, [[1.5, 2.6]]); wall(3.5, -1.0, 3.5, Z1, [[2.5, 3.6]]);
+  } else {
+    // Xonadonlar: koridor, 4 ta kvartira, xonalar, hammomlar
+    facade(X0, Z0, X1, Z0, false); facade(X0, Z0, X0, Z1, false);
+    facade(X0, Z1, X1, Z1, true); facade(X1, Z0, X1, Z1, true);
+    wall(X0, -1.0, -1.7, -1.0, [[2.5, 3.4]]); wall(1.7, -1.0, X1, -1.0, [[4.0, 4.9]]);   // koridor (orqa)
+    wall(X0, 1.0, X1, 1.0, [[3.0, 3.9], [14.0, 14.9]]);                                  // koridor (old)
+    wall(0, 1.0, 0, Z1);                                                                 // old kvartiralar orasi
+    wall(-4.6, 1.0, -4.6, Z1, [[1.0, 1.9]]); wall(4.6, 1.0, 4.6, Z1, [[1.0, 1.9]]);      // xonalar
+    wall(-5.4, Z0, -5.4, -1.0, [[.8, 1.7]]); wall(5.4, Z0, 5.4, -1.0, [[.8, 1.7]]);
+    wall(-2.4, 1.0, -2.4, 2.8, [[.4, 1.2]]); wall(-2.4, 2.8, 0, 2.8);                    // hammomlar
+    wall(2.4, 1.0, 2.4, 2.8, [[.4, 1.2]]); wall(0, 2.8, 2.4, 2.8);
+    if (showBalc) [-6.8, -2.3, 2.3, 6.8].forEach(x => {                                                // balkonlar
+      box("trim", 3.2, .14, 1.1, x, .07, Z1 + .55);
+      box("glass", 3.2, .9, .04, x, .6, Z1 + 1.08);
+    });
+  }
+  if (isTop) {
+    // Tom: beton plita, to'q parapet, yorug'lik fonari
+    box("struct", W, .3, D, 0, ch + .15, 0);
+    box("trim", W + .1, .6, .25, 0, ch + .6, Z0 + .12); box("trim", W + .1, .6, .25, 0, ch + .6, Z1 - .12);
+    box("trim", .25, .6, D, X0 + .12, ch + .6, 0); box("trim", .25, .6, D, X1 - .12, ch + .6, 0);
+    box("glass", 4, .35, 3, -4.5, ch + .48, 1.5);
+    box("trim", 3.4, 1.2, 3.4, 0, ch + .9, -3.2);                                          // lift mashina xonasi
+  }
+
+  // Birlashtirish: material bo'yicha bitta mesh + barcha konturlar bitta chiziq obyekti
+  const body = new THREE.Group(); body.position.y = 0.35;
+  const fills = [], facadeFills = [];
+  const addMesh = (geos, m, arr) => {
+    const geo = mergeG(geos); if (!geo) return null;
+    const mesh = new THREE.Mesh(geo, m); mesh.userData.floor = i + 1;
+    mesh.castShadow = m !== GLASS_MAT; mesh.receiveShadow = true;
+    body.add(mesh); arr.push(mesh); return mesh;
+  };
+  const structMesh = addMesh(L.struct, slabMat, fills); if (structMesh) pickables.push(structMesh);
+  const wallMesh = addMesh(L.wall, WALL_MAT, fills); if (wallMesh) pickables.push(wallMesh);
+  addMesh(L.core, CORE_MAT, fills); addMesh(L.dark, DARK_MAT, fills); addMesh(L.trim, TRIM_MAT, fills); addMesh(L.glass, GLASS_MAT, fills);
+  addMesh(L.fWall, WALL_MAT, facadeFills); addMesh(L.fTrim, TRIM_MAT, facadeFills); addMesh(L.fGlass, GLASS_MAT, facadeFills);
+  const edgeOf = list => list.map(geo => new THREE.EdgesGeometry(geo, 30));
+  body.add(new THREE.LineSegments(mergeG(edgeOf([...L.struct, ...L.wall, ...L.core, ...L.dark, ...L.trim])), lineMat));
+  const fLineGeo = mergeG(edgeOf([...L.fWall, ...L.fTrim]));
+  const facadeLines = fLineGeo ? new THREE.LineSegments(fLineGeo, lineMat) : null;
+  if (facadeLines) body.add(facadeLines);
+
+  g.add(slab, band, body); scene.add(g); pickables.push(slab);
+  floorObjs.push({ g, mat, slabMat, lineMat, cols: body, fills, facadeFills, facadeLines, status: "plan", type });
+}
+let floorsKey = "";
+function ensureFloors(s) {
+  const count = s.floors.length;
+  const details = (s.project.bim && s.project.bim.floors_detail && s.project.bim.floors_detail.length) ? s.project.bim.floors_detail : null;
+  const key = count + "|" + JSON.stringify(details);
+  if (key === floorsKey) return;
+  floorsKey = key;
+  floorObjs.forEach(o => scene.remove(o.g));
+  floorObjs.length = 0; pickables.length = 0;
+  // Balkonlar: faylda belgilangan bo'lsa — faqat o'sha qavatlarda; aks holda barcha xonadon qavatlarida
+  const fileHasBalc = !!(details && details.some(d => d.balconies > 0));
+  for (let i = 0; i < count; i++) {
+    const d = (details && details[i]) || DEFAULT_DETAIL;
+    makeFloor(i, d, i === count - 1, fileHasBalc ? d.balconies > 0 : true);
+  }
+  const site = (s.project.bim && s.project.bim.site_objects) || [];
+  buildSite(site);
+  // uchastkada ob'ektlar bo'lsa — kamera butun majmuani ko'rsatadi
+  const span = site.reduce((m, o) => Math.max(m, Math.abs(o.x) + o.w / 2, Math.abs(o.y) + o.d / 2), 0);
+  const R = Math.max(40, span + 15);
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, far: 260 }); sun.shadow.camera.updateProjectionMatrix();
+  if (span) { camera.position.set(R * 1.15, R * .95, R * 1.35); controls.target.set(0, 6, 0); controls.maxDistance = 260; }
+  // kran balandligi bino balandligiga moslashadi
+  const h = count * H + 8;
+  mast.scale.y = h / craneH; mast.position.y = h / 2; jib.position.y = h;
+  if (!span) controls.target.set(0, Math.min(12, count * H / 2), 0);
+}
+/* ===================== Uchastka: IFC fayldagi atrofdagi ob'ektlar ===================== */
+// IFC koordinatalari: x — o'ngga, y — shimolga. Three.js: x — o'ngga, z = -y.
+let siteGroup = null;
+function makeLabel(text) {
+  const c = document.createElement("canvas"), ctx = c.getContext("2d"), fs = 44;
+  ctx.font = `600 ${fs}px Segoe UI, system-ui, sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + 48; c.width = w; c.height = 76;
+  ctx.font = `600 ${fs}px Segoe UI, system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.strokeStyle = "rgba(28,34,38,.25)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(2, 2, w - 4, 72, 18) : ctx.rect(2, 2, w - 4, 72); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#1C2B22"; ctx.textBaseline = "middle"; ctx.fillText(text, 24, 40);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(w / 76 * 2.2, 2.2, 1); sp.renderOrder = 10;
+  return sp;
+}
+function buildSite(objs) {
+  if (siteGroup) scene.remove(siteGroup);
+  siteGroup = new THREE.Group(); scene.add(siteGroup);
+  const lm = new THREE.LineBasicMaterial({ color: 0x1C2226, transparent: true, opacity: .35 });
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+  const add = (parent, w, h, d, x, y, z, m, edges = true, rotY = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = rotY;
+    b.castShadow = b.receiveShadow = true;
+    if (edges) b.add(new THREE.LineSegments(new THREE.EdgesGeometry(b.geometry), lm));
+    parent.add(b); return b;
+  };
+  const ACCENT = { school: 0x4F7CAC, kindergarten: 0xE8A04F, shops: 0x3A3F44, other: 0x8F9A93 };
+  for (const o of objs) {
+    const g = new THREE.Group(); g.position.set(o.x, 0, -o.y); siteGroup.add(g);
+    const W2 = Math.max(4, o.w), D2 = Math.max(4, o.d);
+    let top = 1;
+    if (["school", "kindergarten", "shops", "other"].includes(o.kind)) {
+      // Kam qavatli bino: har qavatda deraza tasmasi, tomda rangli parapet
+      const n = Math.max(1, o.storeys || 1), hh = 3.4;
+      add(g, W2, n * hh, D2, 0, n * hh / 2, 0, WALL_MAT);
+      for (let k = 0; k < n; k++) {
+        const y = k * hh + (o.kind === "shops" ? 1.4 : 1.9);
+        const gh = o.kind === "shops" ? 2.4 : 1.3;
+        add(g, W2 + .06, gh, D2 * .82, 0, y, 0, GLASS_MAT, false);
+        add(g, W2 * .9, gh, D2 + .06, 0, y, 0, GLASS_MAT, false);
+      }
+      add(g, W2 + .3, .5, D2 + .3, 0, n * hh + .25, 0, mat(ACCENT[o.kind]));
+      if (o.kind === "school") add(g, 14, .05, 9, 0, .03, D2 / 2 + 7, mat(0xB9CDB0), false);          // sport maydoni
+      if (o.kind === "kindergarten") add(g, 10, .05, 7, 0, .03, D2 / 2 + 5, mat(0xD9E7C8), false);    // sayr maydoni
+      top = n * hh + 1;
+    } else if (o.kind === "parking") {
+      // Avtoturargoh: asfalt, oq chiziqlar, mashinalar
+      add(g, W2, .06, D2, 0, .03, 0, mat(0x5A5F64), false);
+      const slots = Math.min(80, o.slots || Math.floor(W2 / 2.6) * 2), perRow = Math.ceil(slots / 2), sw = W2 / perRow;
+      const white = mat(0xF4F4F4), cars = [0xE4E7EA, 0x2F3A45, 0xA9372E, 0x8A9097, 0x26507A, 0xD8CDB8];
+      for (let r = 0; r < 2; r++) {
+        const z = r === 0 ? -D2 / 2 + 2.6 : D2 / 2 - 2.6;
+        for (let k = 0; k <= perRow; k++) add(g, .1, .02, 4.6, -W2 / 2 + k * sw, .07, z, white, false);
+        for (let k = 0; k < perRow; k++) if ((k * 7 + r * 3) % 5 < 3) {
+          const car = new THREE.Group(); car.position.set(-W2 / 2 + (k + .5) * sw, 0, z); g.add(car);
+          const cm = mat(cars[(k + r) % cars.length]);
+          add(car, Math.min(1.8, sw * .75), .6, 4, 0, .45, 0, cm, false);
+          add(car, Math.min(1.6, sw * .65), .5, 2.1, 0, 1.0, -.2, cm, false);
+        }
+      }
+      top = 2;
+    } else if (o.kind === "playground") {
+      // Bolalar maydonchasi: yumshoq qoplama, tepalik, arg'imchoq, qumloq
+      add(g, W2, .08, D2, 0, .04, 0, mat(0xE9B872), false);
+      const red = mat(0xD9534F), blue = mat(0x4F86C6), yel = mat(0xF2C94C), wood = mat(0xB08A62);
+      add(g, 2, 2.2, 2, -W2 / 4, 1.1, -D2 / 6, blue);                                   // minora
+      const slide = add(g, 1, .15, 4, -W2 / 4, 1.1, -D2 / 6 + 2.6, red); slide.rotation.x = .5;
+      [-1.2, 1.2].forEach(dx => add(g, .15, 2.4, .15, W2 / 4 + dx, 1.2, -D2 / 6, wood));   // arg'imchoq ustunlari
+      add(g, 2.7, .15, .15, W2 / 4, 2.4, -D2 / 6, wood);
+      [-.5, .5].forEach(dx => add(g, .5, .08, .3, W2 / 4 + dx, .7, -D2 / 6, yel));
+      add(g, 3, .3, 3, 0, .15, D2 / 4, mat(0xE8D8A8));                                   // qumloq
+      top = 3.2;
+    }
+    // Daraxtlar (uchastka bezagi) — binolar atrofida
+    if (o.kind !== "parking") {
+      const leaf = mat(0x8DB580), trunk = mat(0x8B6B4A);
+      [[-1, 1], [1, 1]].forEach(([sx, sz]) => {
+        const t = new THREE.Group(); t.position.set(sx * (W2 / 2 + 2), 0, sz * (D2 / 2 + 2)); g.add(t);
+        add(t, .3, 2, .3, 0, 1, 0, trunk, false);
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(1.4, 12, 10), leaf); crown.position.y = 2.8; crown.castShadow = true; t.add(crown);
+      });
+    }
+    const label = makeLabel(o.name + (o.slots ? ` · ${o.slots} joy` : o.storeys ? ` · ${o.storeys} qavat` : ""));
+    label.position.set(0, top + 2.2, 0); g.add(label);
+  }
+}
+
+
+// Minorali kran
+const craneMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: .5 });
+const craneH = 12 * H + 8;
+const crane = new THREE.Group(); crane.position.set(-W / 2 - 5, 0, -D / 2 - 2); scene.add(crane);
+const mast = new THREE.Mesh(new THREE.BoxGeometry(1.2, craneH, 1.2), craneMat); mast.position.y = craneH / 2; crane.add(mast);
+const mastEdges = new THREE.LineSegments(new THREE.EdgesGeometry(mast.geometry), new THREE.LineBasicMaterial({ color: 0x7c4a03 })); mast.add(mastEdges);
+const jib = new THREE.Group(); jib.position.y = craneH; crane.add(jib);
+const arm = new THREE.Mesh(new THREE.BoxGeometry(30, .8, .8), craneMat); arm.position.x = 12; jib.add(arm);
+const counter = new THREE.Mesh(new THREE.BoxGeometry(8, .8, .8), craneMat); counter.position.x = -5; jib.add(counter);
+const weight = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 1.6), new THREE.MeshStandardMaterial({ color: 0x555b66 })); weight.position.set(-8, -1, 0); jib.add(weight);
+const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.6, 1.8), new THREE.MeshStandardMaterial({ color: 0xe5e7eb })); cab.position.set(1.3, -1, 0); jib.add(cab);
+const cable = new THREE.Mesh(new THREE.BoxGeometry(.06, 10, .06), new THREE.MeshBasicMaterial({ color: 0x222222 })); cable.position.set(20, -5, 0); jib.add(cable);
+const load = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1, 1.6), new THREE.MeshStandardMaterial({ color: 0x9ca3af })); load.position.set(20, -10.5, 0); jib.add(load);
+const craneLight = new THREE.Mesh(new THREE.SphereGeometry(.45), new THREE.MeshBasicMaterial({ color: 0x22b573 })); craneLight.position.set(0, 1, 0); jib.add(craneLight);
+
+// Ishchilar
+const workers = [];
+for (let i = 0; i < 6; i++) {
+  const w = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(.28, .28, 1.1, 10), new THREE.MeshStandardMaterial({ color: 0xff7a00 }));
+  body.position.y = .55;
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(.26, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+  helmet.position.y = 1.2;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd6a77a }));
+  head.position.y = 1.25;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.6, .8, 24), new THREE.MeshBasicMaterial({ color: 0xe5484d, side: THREE.DoubleSide, transparent: true }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .05; ring.visible = false;
+  w.add(body, head, helmet, ring);
+  w.userData = { body, helmet, ring, target: new THREE.Vector3(), speed: .03 + Math.random() * .03 };
+  w.position.set((Math.random() - .5) * (W - 3), 0, (Math.random() - .5) * 1.4);
+  w.userData.target.copy(w.position);
+  scene.add(w); workers.push(w);
+}
+
+let sceneState = null;
+function updateScene(s) {
+  sceneState = s;
+  ensureFloors(s);
+  const months = +tl.value;
+  const pb = months > 0 ? predictedBuilt(s, months) : null;
+  s.floors.forEach((f, i) => {
+    const o = floorObjs[i];
+    let status = f.status, scale = 1, opacity = 1;
+    if (status === "plan") { opacity = .13; }
+    if (status === "active" || status === "danger") scale = Math.max(.04, f.progress / 100);
+    if (pb !== null && status !== "done") {
+      const frac = Math.max(0, Math.min(1, pb - i));
+      if (frac > 0) { status = "forecast"; scale = Math.max(.04, frac); opacity = .8; }
+    }
+    // "plan" qavatlar qog'ozdagi chizma kabi: faqat konturlar
+    const drawing = status === "plan";
+    o.status = status;
+    o.mat.color.setHex(COLORS[status]);
+    o.mat.opacity = drawing ? .05 : (status === "forecast" ? .85 : 1);
+    o.mat.depthWrite = !drawing;
+    o.slabMat.opacity = drawing ? .05 : 1;
+    o.slabMat.depthWrite = !drawing;
+    o.cols.scale.y = scale;
+    o.fills.forEach(m => m.visible = !drawing);
+    o.facadeFills.forEach(m => m.visible = !drawing && showFacade);
+    if (o.facadeLines) o.facadeLines.visible = drawing || showFacade;
+    o.lineMat.opacity = drawing ? .14 : .45;
+  });
+  // ishchilar zonasi
+  const af = s.floors.find(f => f.status === "active" || f.status === "danger");
+  const y = af ? 0.6 + (af.n - 1) * H + 0.35 : -100;
+  workers.forEach((w, i) => {
+    w.visible = !!af && i < s.task.present_workers && months === 0;
+    w.position.y = y;
+    const noHelmet = s.violations > 0 && i === 0;
+    w.userData.helmet.visible = !noHelmet;
+    const fallen = s.sos && i === 1;
+    w.rotation.z = fallen ? Math.PI / 2 : 0;
+    w.userData.fallen = fallen;
+    w.userData.ring.visible = noHelmet || fallen;
+  });
+  const working = s.machinery.every(m => m.status === "working");
+  craneLight.material.color.setHex(working ? 0x22b573 : 0xe5484d);
+  crane.userData.working = working;
+}
+
+// Tooltip (sichqoncha bilan qavat ustiga borilganda)
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $("tooltip");
+renderer.domElement.addEventListener("pointermove", e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  if (hit && sceneState) {
+    const f = sceneState.floors[hit.object.userData.floor - 1];
+    const st = floorObjs[f.n - 1].status;
+    tip.style.display = "block";
+    tip.style.left = (e.clientX - r.left + 14) + "px";
+    tip.style.top = (e.clientY - r.top + 14) + "px";
+    tip.innerHTML = `<b>${t("floor", { n: f.n })}</b> · <span style="color:#${COLORS[st].toString(16).padStart(6, "0")}">${t("status." + st)}</span><br>
+      <span style="font-family:monospace;color:var(--accent)">${f.zone_tag}</span> · ${Math.floor(f.progress)}%<br>
+      ${f.camera_tag ? `<span style="color:var(--muted)">📷 ${f.camera_tag}</span><br>` : ""}
+      ${(() => {
+        const bim = sceneState.project.bim, d = bim && bim.floors_detail && bim.floors_detail[f.n - 1];
+        if (!d) return "";
+        const esc = v => String(v).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+        return `<span style="color:var(--muted)">BIM: ${esc(d.name || "")} · ${d.columns} ustun, ${d.walls} devor, ${d.beams} to'sin</span>`;
+      })()}`;
+  } else tip.style.display = "none";
+});
+renderer.domElement.addEventListener("pointerleave", () => tip.style.display = "none");
+
+function resize() {
+  const w = vp.clientWidth, h = vp.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const time = clock.getElapsedTime();
+  floorObjs.forEach(o => {
+    if (o.status === "danger") o.mat.emissive.setHex(0xe5484d).multiplyScalar(.25 + .25 * Math.sin(time * 6));
+    else if (o.status === "active") o.mat.emissive.setHex(0xf5b301).multiplyScalar(.08 + .06 * Math.sin(time * 2));
+    else o.mat.emissive.setHex(0x000000);
+  });
+  if (crane.userData.working) { jib.rotation.y += 0.004; load.position.y = -10.5 + Math.sin(time * .7) * 2; cable.scale.y = 1; }
+  workers.forEach(w => {
+    if (!w.visible) return;
+    const u = w.userData;
+    if (u.ring.visible) u.ring.material.opacity = .5 + .5 * Math.sin(time * 8);
+    if (u.fallen) return;
+    const d = u.target.clone().sub(w.position); d.y = 0;
+    if (d.length() < .2) u.target.set((Math.random() - .5) * (W - 3), 0, (Math.random() - .5) * 1.4);
+    else w.position.add(d.normalize().multiplyScalar(u.speed));
+  });
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ===================== Start ===================== */
+const facadeBtn = $("facadeBtn");
+function facadeLabel() { facadeBtn.textContent = showFacade ? "Ichki ko'rinish" : "Fasadni ko'rsatish"; }
+facadeBtn.onclick = () => { showFacade = !showFacade; facadeLabel(); if (S) updateScene(S); };
+facadeLabel();
+applyStatic();
+resize();
+animate();
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

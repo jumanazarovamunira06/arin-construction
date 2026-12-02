@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ARIN · Maydon kamerasi</title>
+<style>
+  :root { --bg: #F4F7F5; --card: #fff; --line: #E3E9E5; --text: #1C2B22; --muted: #66756C; --accent: #16A34A; --danger: #DC2626; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, #22C55E, #15803D); color: #fff; font-weight: 800; }
+  .brand b span { color: var(--accent); }
+  .brand small { display: block; color: var(--muted); font-size: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #D2DBD5; background: #fff; font: inherit; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .btn { width: 100%; padding: 14px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 16px; }
+  .btn.stop { background: var(--danger); }
+  .stage { position: relative; border-radius: 14px; overflow: hidden; background: #111; aspect-ratio: 3/4; }
+  video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .badge { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.6); color: #fff; padding: 5px 10px; border-radius: 99px; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+  .dot.on { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+  .count { position: absolute; right: 10px; top: 10px; background: rgba(22,163,74,.9); color: #fff; padding: 5px 12px; border-radius: 99px; font-weight: 700; }
+  .msg { font-size: 13.5px; color: var(--muted); }
+  .err { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; margin-bottom: 12px; }
+  .switch { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="brand"><div class="logo">A</div><div><b>ARIN <span>Construction</span></b><small>Maydon kamerasi (AI)</small></div></div>
+
+  <div class="err" id="err" hidden></div>
+
+  <div class="card">
+    <label for="cam">Bu telefon qaysi kamera vazifasini bajaradi?</label>
+    <select id="cam"></select>
+    <div class="row">
+      <label class="switch"><input type="checkbox" id="ai" checked> AI: odamlarni sanash</label>
+      <span class="msg" id="aiState"></span>
+    </div>
+  </div>
+
+  <div class="stage card" style="padding:0">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="badge"><span class="dot" id="dot"></span><span id="live">Efirda emas</span></div>
+    <div class="count" id="count" hidden></div>
+  </div>
+
+  <button class="btn" id="start">Kamerani yoqish</button>
+  <p class="msg" id="info" style="text-align:center"></p>
+
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let stream = null, model = null, running = false, sent = 0, lastPersons = null;
+
+function showErr(m) { $("err").textContent = m; $("err").hidden = !m; }
+
+// Kameralar ro'yxati
+fetch("/api/state").then(r => r.json()).then(s => {
+  s.cameras.forEach(c => $("cam").add(new Option(`${c.tag} · ${c.floor ? c.floor + "-qavat" : "kran"}`, c.id)));
+  if (params.get("cam")) $("cam").value = params.get("cam");
+}).catch(() => showErr("Serverga ulanib bo'lmadi. Telefon va kompyuter bitta Wi-Fi tarmog'ida ekanini tekshiring."));
+
+if (!window.isSecureContext || !navigator.mediaDevices) {
+  showErr("Brauzer kamerani faqat xavfsiz (https://) manzilda ochadi. Sahifani https:// bilan oching.");
+}
+
+// AI modeli (COCO-SSD) — internet kerak; bo'lmasa video baribir uzatiladi
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); }); }
+async function loadModel() {
+  if (model) return model;
+  $("aiState").textContent = "AI yuklanmoqda...";
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js");
+    model = await cocoSsd.load({ base: "mobilenet_v2" });   // "lite"dan aniqroq (o'tirgan/qisman ko'ringan odamlar)
+    $("aiState").textContent = "AI tayyor";
+  } catch (e) {
+    $("aiState").textContent = "AI yuklanmadi (internet?)";
+  }
+  return model;
+}
+
+async function start() {
+  showErr("");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+  } catch (e) {
+    showErr("Kamerani ochib bo'lmadi: " + e.message + ". Brauzerga kamera ruxsatini bering.");
+    return;
+  }
+  $("video").srcObject = stream;
+  await $("video").play();
+  running = true;
+  $("start").textContent = "To'xtatish"; $("start").classList.add("stop");
+  $("dot").classList.add("on"); $("live").textContent = "Efirda";
+  try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+  if ($("ai").checked) loadModel();
+  loop();
+}
+function stop() {
+  running = false;
+  stream?.getTracks().forEach(t => t.stop());
+  $("start").textContent = "Kamerani yoqish"; $("start").classList.remove("stop");
+  $("dot").classList.remove("on"); $("live").textContent = "Efirda emas"; $("count").hidden = true;
+  const ctx = $("overlay").getContext("2d"); ctx.clearRect(0, 0, 9999, 9999);
+}
+$("start").onclick = () => running ? stop() : start();
+$("ai").onchange = () => { if ($("ai").checked && running) loadModel(); };
+
+const snap = document.createElement("canvas");
+async function loop() {
+  if (!running) return;
+  const v = $("video"), cid = $("cam").value;
+  if (v.videoWidth) {
+    // 1) Bitta kadrni olish (640px) — AI ham, yuboriladigan rasm ham AYNAN SHU kadr
+    const w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth);
+    snap.width = w; snap.height = h;
+    const ctx = snap.getContext("2d");
+    ctx.drawImage(v, 0, 0, w, h);
+
+    // 2) AI: shu kadrdagi odamlarni aniqlash va ramkalarni kadrning o'ziga chizish
+    let persons = null, boxes = [];
+    if ($("ai").checked && model) {
+      const preds = (await model.detect(snap, 50, 0.3)).filter(p => p.class === "person" && p.score >= 0.35);
+      persons = preds.length;
+      boxes = preds.map(p => [p.bbox[0] / w, p.bbox[1] / h, p.bbox[2] / w, p.bbox[3] / h]);
+      ctx.lineWidth = 3; ctx.font = "bold 14px system-ui, sans-serif";
+      preds.forEach(p => {
+        const [x, y, bw, bh] = p.bbox;
+        ctx.strokeStyle = "#22C55E"; ctx.strokeRect(x, y, bw, bh);
+        const label = `odam ${Math.round(p.score * 100)}%`, tw = ctx.measureText(label).width + 8;
+        ctx.fillStyle = "#22C55E"; ctx.fillRect(x, Math.max(0, y - 20), tw, 20);
+        ctx.fillStyle = "#fff"; ctx.fillText(label, x + 4, Math.max(14, y - 5));
+      });
+      drawBoxes(boxes);
+      $("count").hidden = false; $("count").textContent = `${persons} kishi`;
+    }
+
+    // 3) Ramkalari chizilgan kadrni va sonni serverga yuborish (rasm va ramka doim mos)
+    const blob = await new Promise(r => snap.toBlob(r, "image/jpeg", 0.7));
+    fetch(`/api/cameras/${cid}/frame`, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob })
+      .then(r => { if (r.ok) { sent++; $("info").textContent = `Yuborilgan kadrlar: ${sent}`; } else showErr("Server kadrni qabul qilmadi"); })
+      .catch(() => showErr("Server bilan aloqa uzildi"));
+    if (persons !== null)
+      fetch(`/api/cameras/${cid}/detect`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ persons, boxes }) });
+  }
+  setTimeout(loop, 700);
+}
+function drawBoxes(boxes) {
+  const c = $("overlay"), v = $("video");
+  c.width = c.clientWidth; c.height = c.clientHeight;
+  const ctx = c.getContext("2d"); ctx.clearRect(0, 0, c.width, c.height);
+  // object-fit: cover — video kadrining ekranga moslashuvi
+  const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
+  const ox = (c.width - v.videoWidth * s) / 2, oy = (c.height - v.videoHeight * s) / 2;
+  ctx.strokeStyle = "#22C55E"; ctx.lineWidth = 3;
+  boxes.forEach(([x, y, w, h]) => ctx.strokeRect(ox + x * v.videoWidth * s, oy + y * v.videoHeight * s, w * v.videoWidth * s, h * v.videoHeight * s));
+}
+</script>
+</body>
+</html>
