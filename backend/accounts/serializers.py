@@ -4,6 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
@@ -22,6 +23,9 @@ COMPANY_FIELDS = {
     "company_phone": "phone",
     "company_email": "email",
     "company_registration_certificate": "registration_certificate",
+    "company_license_number": "license_number",              # licence (8.5): optional
+    "company_license_document": "license_document",
+    "company_license_valid_until": "license_valid_until",
 }
 SITE_FIELDS = {
     "site_name": "name",
@@ -41,6 +45,7 @@ SITE_FIELDS = {
     "site_start_date": "start_date",
     "site_deadline": "deadline",
     "site_budget_usd": "budget_usd",
+    "site_project_document": "project_document",             # drawings (8.5): optional
 }
 
 
@@ -72,6 +77,9 @@ class RegistrationSerializer(serializers.Serializer):
     company_phone = serializers.CharField(write_only=True)
     company_email = serializers.CharField(write_only=True)
     company_registration_certificate = serializers.FileField(write_only=True)
+    company_license_number = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    company_license_document = serializers.FileField(write_only=True, required=False)
+    company_license_valid_until = serializers.DateField(write_only=True, required=False, allow_null=True)
 
     # Step 2 — construction site
     site_name = serializers.CharField(write_only=True)
@@ -91,6 +99,7 @@ class RegistrationSerializer(serializers.Serializer):
     site_start_date = serializers.DateField(write_only=True)
     site_deadline = serializers.DateField(write_only=True)
     site_budget_usd = serializers.DecimalField(max_digits=14, decimal_places=2, write_only=True)
+    site_project_document = serializers.FileField(write_only=True, required=False)
 
     # Step 3 — login
     username = serializers.CharField(write_only=True)
@@ -114,13 +123,17 @@ class RegistrationSerializer(serializers.Serializer):
             except DjangoValidationError as e:
                 errors["password"] = list(e.messages)
 
-        company = Company(**{model: attrs[request] for request, model in COMPANY_FIELDS.items()})
+        company = Company(**{model: attrs[request] for request, model in COMPANY_FIELDS.items() if request in attrs})
         try:
             company.full_clean(exclude=["user"])
         except DjangoValidationError as e:
             errors.update(prefixed_errors(e, COMPANY_FIELDS, "company"))
+        # Checked here, not in the model: a licence that expires later must not make the company unsavable.
+        valid_until = attrs.get("company_license_valid_until")
+        if valid_until and valid_until < timezone.localdate():
+            errors.setdefault("company_license_valid_until", []).append("Litsenziya muddati o'tgan.")
 
-        site = ConstructionSite(**{model: attrs[request] for request, model in SITE_FIELDS.items()})
+        site = ConstructionSite(**{model: attrs[request] for request, model in SITE_FIELDS.items() if request in attrs})
         try:
             site.full_clean(exclude=["company", "status", "rejection_reason"])
         except DjangoValidationError as e:
@@ -145,7 +158,8 @@ class RegistrationSerializer(serializers.Serializer):
                 site.save()
         except Exception as exc:
             # The database rolls back, the disk does not: remove files this request already wrote.
-            delete_stored_files(company.registration_certificate, site.cadastral_document, site.permit_document)
+            delete_stored_files(company.registration_certificate, company.license_document,
+                                site.cadastral_document, site.permit_document, site.project_document)
             if isinstance(exc, IntegrityError):
                 # Another request took the same username/TIN/permit between validate() and save().
                 raise serializers.ValidationError(

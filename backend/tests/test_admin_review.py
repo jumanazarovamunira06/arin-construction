@@ -1,16 +1,20 @@
 """Admin review API: list, detail, protected documents, approve/reject, concurrency, approved-only access."""
 import threading
 import time
+from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.storage import FileSystemStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
 from accounts.serializers import RegistrationSerializer
-from registration_payload import PDF, registration_data
+from registration_payload import PDF, TODAY, registration_data
 from sites.models import ConstructionSite, SiteAlreadyReviewed
 from sites.permissions import HasApprovedSite
 
@@ -145,7 +149,7 @@ def test_detail_has_company_and_document_links_but_no_storage_paths(client, site
     assert body["company"]["phone"] == "+998901234567"
     assert body["latitude"] == "41.364500"
     assert body["reviewed_by"] is None
-    assert set(body["documents"]) == {"permit", "cadastre", "certificate"}
+    assert set(body["documents"]) == {"permit", "cadastre", "certificate", "license", "project"}
     assert body["documents"]["permit"].endswith(f"{BASE}{site.id}/documents/permit/")
     assert "documents/permits/" not in response.content.decode()  # raw file path never leaks
 
@@ -190,6 +194,73 @@ def test_unknown_document_kind_is_404(client, site, as_admin, kind):
 def test_missing_file_on_disk_is_404(client, site, as_admin):
     site.permit_document.storage.delete(site.permit_document.name)
     assert client.get(f"{BASE}{site.id}/documents/permit/", **as_admin).status_code == 404
+
+
+# --- 8.6 optional documents: licence and project drawings ------------------------------
+
+def with_extras():
+    return register(
+        company_license_number="LIC-2026-0001",
+        company_license_document=SimpleUploadedFile("litsenziya.pdf", PDF + b"l"),
+        company_license_valid_until=(TODAY + timedelta(days=365)).isoformat(),
+        site_project_document=SimpleUploadedFile("chizma.pdf", PDF + b"p"),
+    )
+
+
+def test_detail_shows_licence_and_drawing_links(client, as_admin):
+    site = with_extras()
+    body = client.get(f"{BASE}{site.id}/", **as_admin).json()
+    assert body["company"]["license_number"] == "LIC-2026-0001"
+    assert body["company"]["license_valid_until"] == (TODAY + timedelta(days=365)).isoformat()
+    assert body["documents"]["license"].endswith(f"{BASE}{site.id}/documents/license/")
+    assert body["documents"]["project"].endswith(f"{BASE}{site.id}/documents/project/")
+    text = client.get(f"{BASE}{site.id}/", **as_admin).content.decode()
+    assert "documents/licenses/" not in text and "documents/projects/" not in text
+    assert "license_document" not in text and "project_document" not in text
+
+
+def test_application_without_optional_documents_marks_them_not_submitted(client, site, as_admin):
+    body = client.get(f"{BASE}{site.id}/", **as_admin).json()
+    assert body["documents"]["license"] is None
+    assert body["documents"]["project"] is None
+    assert body["company"]["license_number"] == ""
+    assert body["company"]["license_valid_until"] is None
+    assert body["documents"]["permit"] is not None   # required ones are still links
+
+
+@pytest.mark.parametrize("kind, content", [("license", PDF + b"l"), ("project", PDF + b"p")])
+def test_admin_downloads_optional_document(client, as_admin, kind, content):
+    site = with_extras()
+    response = client.get(f"{BASE}{site.id}/documents/{kind}/", **as_admin)
+    assert response.status_code == 200
+    assert b"".join(response.streaming_content) == content
+    assert response["Content-Type"] == "application/pdf"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert f"{kind}-{site.id}.pdf" in response["Content-Disposition"]
+
+
+@pytest.mark.parametrize("kind", ["license", "project"])
+def test_not_submitted_document_is_404(client, site, as_admin, kind):
+    assert client.get(f"{BASE}{site.id}/documents/{kind}/", **as_admin).status_code == 404
+
+
+@pytest.mark.parametrize("approve", [True, False])
+def test_decision_does_not_open_stored_files(admin_user, approve):
+    """Regression: review() re-validated the drawings, opening the stored file and never closing it."""
+    site = with_extras()
+    with patch.object(FileSystemStorage, "open", side_effect=AssertionError("stored file was opened")):
+        ConstructionSite.review(site.pk, admin_user, approve=approve, reason="Ruxsatnoma reyestrda topilmadi.")
+    site.refresh_from_db()
+    assert site.status == ("approved" if approve else "rejected")
+
+
+@pytest.mark.parametrize("kind", ["license", "project"])
+def test_optional_documents_are_admin_only(client, kind):
+    site = with_extras()
+    url = f"{BASE}{site.id}/documents/{kind}/"
+    assert client.get(url).status_code == 401
+    owner = bearer(client, "goldenhouse", COMPANY_PASSWORD)
+    assert client.get(url, **owner).status_code == 403
 
 
 # --- 5.5 approve / 5.6 reject ----------------------------------------------------------

@@ -1,4 +1,6 @@
-"""RegistrationSerializer: validation of all three steps, error naming, atomic creation."""
+"""RegistrationSerializer: validation of all three steps, error naming, atomic creation; licence and drawings (8.5)."""
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -118,3 +120,57 @@ def test_failure_while_saving_site_rolls_back_user_and_company(monkeypatch):
     assert User.objects.count() == 0
     assert Company.objects.count() == 0
     assert ConstructionSite.objects.count() == 0
+
+
+# --- licence and project drawings (8.5) ----------------------------------------------------------------
+
+def licence(**overrides) -> dict:
+    data = {"company_license_number": "AL-2024-0001",
+            "company_license_document": SimpleUploadedFile("litsenziya.pdf", b"%PDF-1.7\nlic"),
+            "company_license_valid_until": (TODAY + timedelta(days=365)).isoformat()}
+    data.update(overrides)
+    return data
+
+
+def drawings() -> dict:
+    return {"site_project_document": SimpleUploadedFile("chizmalar.pdf", b"%PDF-1.7\ndrawings")}
+
+
+def test_registration_without_licence_and_drawings_still_works():
+    site = register()
+    assert (site.company.license_number, site.company.license_document.name, site.project_document.name) == ("", "", "")
+
+
+def test_registration_with_licence_and_drawings_saves_them():
+    site = register(**licence(), **drawings())
+    company = site.company
+    assert company.license_number == "AL-2024-0001"
+    assert company.license_document.name.startswith("documents/licenses/")
+    assert company.license_valid_until == TODAY + timedelta(days=365)
+    assert site.project_document.name.startswith("documents/projects/")
+
+
+@pytest.mark.parametrize("overrides, field", [
+    ({"company_license_document": None}, "company_license_document"),
+    ({"company_license_number": "", "company_license_valid_until": None}, "company_license_number"),
+])
+def test_half_a_licence_is_reported_on_the_request_field(overrides, field):
+    data = {k: v for k, v in licence(**overrides).items() if v is not None}
+    assert set(errors_for(**data)) == {field}
+
+
+def test_licence_expired_yesterday_is_rejected_today_is_fine():
+    assert errors_for(**licence(company_license_valid_until=(TODAY - timedelta(days=1)).isoformat())) == {
+        "company_license_valid_until": ["Litsenziya muddati o'tgan."]}
+    register(**licence(company_license_valid_until=TODAY.isoformat()))
+
+
+def test_licence_number_taken_by_another_company_is_rejected():
+    register(**licence())
+    errors = errors_for(**licence(), company_tin="111222333", site_permit_number="RX-OTHER-1", username="other")
+    assert errors == {"company_license_number": ["Bu litsenziya raqami boshqa kompaniyada ro'yxatdan o'tgan."]}
+
+
+def test_drawings_must_be_pdf():
+    errors = errors_for(site_project_document=SimpleUploadedFile("chizma.png", b"\x89PNG\r\n\x1a\nbody"))
+    assert errors == {"site_project_document": ["Faqat PDF fayl yuklash mumkin."]}

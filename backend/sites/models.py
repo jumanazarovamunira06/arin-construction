@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from companies.models import Company
 from core.storage import DocumentUploadPath
-from core.validators import validate_document
+from core.validators import validate_document, validate_project_document
 
 from .signals import site_approved
 
@@ -75,6 +75,10 @@ class ConstructionSite(models.Model):
     permit_number = models.CharField("ruxsatnoma raqami", max_length=50, unique=True)
     permit_date = models.DateField()
     permit_document = models.FileField(upload_to=DocumentUploadPath("permits"), validators=[validate_document])
+    # Project drawings (8.4): optional, one PDF up to 50 MB, for the admin reviewer.
+    project_document = models.FileField(
+        "loyiha chizmalari", upload_to=DocumentUploadPath("projects"), validators=[validate_project_document],
+        blank=True)
 
     floors = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(FLOORS_MIN), MaxValueValidator(FLOORS_MAX)])
@@ -147,7 +151,8 @@ class ConstructionSite(models.Model):
             site.rejection_reason = "" if approve else reason.strip()
             site.reviewed_by = admin
             site.reviewed_at = timezone.now()
-            site.full_clean(exclude=["cadastral_document", "permit_document"])
+            # Stored files were checked on upload; validating them again would open them and leave the handles open.
+            site.full_clean(exclude=["cadastral_document", "permit_document", "project_document"])
             site.save(update_fields=["status", "rejection_reason", "reviewed_by", "reviewed_at"])
             if approve:
                 site_approved.send(sender=cls, site=site)   # e.g. management creates the floors

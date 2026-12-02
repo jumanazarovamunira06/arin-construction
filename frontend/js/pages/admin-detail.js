@@ -11,7 +11,10 @@ const DOCUMENTS = [
   ["permit", "Qurilish ruxsatnomasi"],
   ["cadastre", "Kadastr hujjati"],
   ["certificate", "Davlat ro'yxatidan o'tganlik guvohnomasi"],
+  ["license", "Litsenziya"],
+  ["project", "Loyiha chizmalari"],
 ];
+const NOT_SUBMITTED = "yuborilmagan";   // optional documents, and applications made before they existed
 
 function facts(rows) {
   return h("dl", { class: "facts" }, ...rows.flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]));
@@ -36,6 +39,14 @@ function siteSection(site) {
   );
 }
 
+function licenceText(company) {
+  if (!company.license_number) return h("span", { class: "muted" }, NOT_SUBMITTED);
+  if (!company.license_valid_until) return `${company.license_number} (muddati ko'rsatilmagan)`;
+  const expired = company.license_valid_until < new Date().toLocaleDateString("sv");   // local YYYY-MM-DD
+  return h("span", {}, `${company.license_number} (${day(company.license_valid_until)} gacha)`,
+    expired ? h("span", { class: "licence-expired" }, " — muddati o'tgan") : null);
+}
+
 function companySection(company) {
   return h("section", { class: "card" },
     h("h2", {}, "Kompaniya"),
@@ -47,6 +58,7 @@ function companySection(company) {
       ["Direktor", company.director_full_name],
       ["Telefon", company.phone],
       ["Email", company.email],
+      ["Litsenziya", licenceText(company)],
     ]),
   );
 }
@@ -78,6 +90,9 @@ function documentsSection(site) {
     h("h2", {}, "Hujjatlar"),
     errorBox,
     h("ul", { class: "doc-list" }, ...DOCUMENTS.map(([kind, label]) => {
+      if (!site.documents[kind]) {
+        return h("li", { "data-kind": kind }, h("span", {}, label), h("span", { class: "doc-missing" }, NOT_SUBMITTED));
+      }
       const button = h("button", { class: "btn btn-ghost btn-small", type: "button", "data-kind": kind }, "Yuklab olish");
       button.addEventListener("click", () => download(site.documents[kind], button, errorBox));
       return h("li", {}, h("span", {}, label), button);

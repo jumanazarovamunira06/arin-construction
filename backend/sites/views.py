@@ -45,7 +45,7 @@ class AdminSiteDetailView(generics.RetrieveAPIView):
 
 
 class AdminSiteDocumentView(APIView):
-    """GET /api/admin/sites/{id}/documents/{permit|cadastre|certificate}/ — the only way to read a document."""
+    """GET /api/admin/sites/{id}/documents/{permit|cadastre|certificate|license|project}/ — the only way to read a document."""
 
     permission_classes = [IsPlatformAdmin]
 

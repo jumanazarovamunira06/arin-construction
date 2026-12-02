@@ -8,9 +8,10 @@ class ConstructionSiteAdmin(admin.ModelAdmin):
     list_display = ("name", "company", "region", "status", "created_at")
     list_filter = ("status", "region", "site_type")
     search_fields = ("name", "permit_number", "cadastral_number", "company__name", "company__tin")
-    exclude = ("cadastral_document", "permit_document")
+    exclude = ("cadastral_document", "permit_document", "project_document")
     # Approve/reject goes through the review API (phase 5) so every decision is validated and tested.
-    readonly_fields = ("company", "status", "rejection_reason", "cadastral_file", "permit_file", "created_at")
+    readonly_fields = ("company", "status", "rejection_reason", "cadastral_file", "permit_file", "project_file",
+                       "created_at")
 
     # Names only, no links: files are served through permission-checked views (phase 5).
     @admin.display(description="Kadastr hujjati")
@@ -20,3 +21,7 @@ class ConstructionSiteAdmin(admin.ModelAdmin):
     @admin.display(description="Ruxsatnoma hujjati")
     def permit_file(self, site):
         return site.permit_document.name
+
+    @admin.display(description="Loyiha chizmalari")
+    def project_file(self, site):
+        return site.project_document.name or "—"

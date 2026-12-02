@@ -107,3 +107,73 @@ def test_json_body_is_rejected_with_415(client, media):
 @pytest.mark.parametrize("method", ["get", "put", "patch", "delete"])
 def test_only_post_is_allowed(client, method):
     assert getattr(client, method)(URL).status_code == 405
+
+
+# --- licence and drawings over HTTP; request size limit (8.5) ---------------------------------------------
+
+def extras() -> dict:
+    return {"company_license_number": "AL-2024-0001",
+            "company_license_document": SimpleUploadedFile("litsenziya.png", b"\x89PNG\r\n\x1a\nlic"),
+            "company_license_valid_until": "",
+            "site_project_document": SimpleUploadedFile("chizmalar.pdf", b"%PDF-1.7\ndrawings")}
+
+
+def test_registration_with_licence_and_drawings_stores_five_files(client, media):
+    response = client.post(URL, registration_data(**extras()))
+    assert response.status_code == 201
+    folders = sorted(p.parent.name for p in stored_files(media))
+    assert folders == ["cadastre", "certificates", "licenses", "permits", "projects"]
+
+
+def test_error_in_a_new_field_returns_400_and_saves_nothing(client, media):
+    response = client.post(URL, registration_data(**{**extras(), "company_license_valid_until": "2000-01-01"}))
+    assert response.status_code == 400
+    assert response.json() == {"company_license_valid_until": ["Litsenziya muddati o'tgan."]}
+    assert_nothing_saved(media)
+
+
+def test_failure_after_files_are_written_removes_new_files_too(client, media, monkeypatch):
+    """The site's files (drawings included) are written by its save(); if the transaction then fails, none stay."""
+    real_save = ConstructionSite.save
+
+    def save_then_fail(self, *args, **kwargs):
+        real_save(self, *args, **kwargs)
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(ConstructionSite, "save", save_then_fail)
+    client.raise_request_exception = False
+    assert client.post(URL, registration_data(**extras())).status_code == 500
+    assert_nothing_saved(media)
+
+
+def test_oversized_request_is_refused_before_reading_the_body(client, media, settings):
+    response = client.post(URL, registration_data(), CONTENT_LENGTH=str(settings.MAX_REQUEST_BYTES + 1))
+    assert response.status_code == 413
+    assert response.json() == {"detail": "So'rov hajmi 100 MB dan oshmasligi kerak."}
+    assert_nothing_saved(media)
+
+
+def test_request_exactly_at_the_limit_goes_through(client, media, settings):
+    body = client.post(URL, registration_data())     # measure a real request, then make it the limit
+    assert body.status_code == 201
+    User.objects.all().delete()
+    for f in stored_files(media):
+        f.unlink()
+    settings.MAX_REQUEST_BYTES = int(body.wsgi_request.META["CONTENT_LENGTH"])
+    assert client.post(URL, registration_data()).status_code == 201
+    settings.MAX_REQUEST_BYTES -= 1
+    User.objects.all().delete()
+    assert client.post(URL, registration_data()).status_code == 413
+
+
+def test_size_limit_is_the_first_middleware(settings):
+    assert settings.MIDDLEWARE[0] == "config.middleware.RequestSizeLimitMiddleware"
+    assert settings.MAX_REQUEST_BYTES == 100 * 1024 * 1024
+
+
+def test_empty_optional_fields_of_a_form_mean_no_licence(client, media):
+    """A browser form sends empty inputs as "" — that must mean "not given", not an invalid date."""
+    response = client.post(URL, registration_data(company_license_number="", company_license_valid_until=""))
+    assert response.status_code == 201
+    company = Company.objects.get()
+    assert (company.license_number, company.license_document.name, company.license_valid_until) == ("", "", None)

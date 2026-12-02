@@ -12,6 +12,8 @@ DOCUMENT_KINDS = {
     "permit": lambda site: site.permit_document,
     "cadastre": lambda site: site.cadastral_document,
     "certificate": lambda site: site.company.registration_certificate,
+    "license": lambda site: site.company.license_document,     # optional
+    "project": lambda site: site.project_document,             # optional
 }
 
 
@@ -27,7 +29,8 @@ class AdminSiteListSerializer(serializers.ModelSerializer):
 class AdminCompanySerializer(serializers.ModelSerializer):
     class Meta:
         model = Company
-        fields = ["name", "legal_form", "tin", "legal_address", "director_full_name", "phone", "email"]
+        fields = ["name", "legal_form", "tin", "legal_address", "director_full_name", "phone", "email",
+                  "license_number", "license_valid_until"]
 
 
 class AdminSiteDetailSerializer(serializers.ModelSerializer):
@@ -38,13 +41,19 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ConstructionSite
-        exclude = ["cadastral_document", "permit_document"]  # raw storage paths are never exposed
+        exclude = ["cadastral_document", "permit_document", "project_document"]  # raw storage paths are never exposed
 
     def get_documents(self, site) -> dict:
-        """Links to the permission-checked download endpoint, not to the files themselves."""
+        """Links to the permission-checked download endpoint, not to the files themselves.
+
+        None means the document was not submitted (optional documents, and applications made before they existed).
+        """
         request = self.context.get("request")
         links = {}
-        for kind in DOCUMENT_KINDS:
+        for kind, get_file in DOCUMENT_KINDS.items():
+            if not get_file(site):
+                links[kind] = None
+                continue
             url = reverse("admin-site-document", kwargs={"pk": site.pk, "kind": kind})
             links[kind] = request.build_absolute_uri(url) if request else url
         return links

@@ -1,4 +1,4 @@
-"""ConstructionSite model: boundary values, status rules, PostgreSQL constraints, documents."""
+"""ConstructionSite model: boundary values, status rules, PostgreSQL constraints, documents, project drawings (8.4)."""
 import re
 from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -243,3 +243,45 @@ def test_deleting_company_deletes_its_sites(company):
 def test_exe_as_permit_document_is_rejected(company):
     fake = SimpleUploadedFile("ruxsatnoma.pdf", b"MZ\x90\x00payload")
     assert "permit_document" in invalid_fields(company, permit_document=fake)
+
+
+# --- project drawings (8.4) --------------------------------------------------------------------------
+
+MB = 1024 * 1024
+
+
+def drawings(size=0, name="chizmalar.pdf", head=PDF):
+    return SimpleUploadedFile(name, head + b"0" * max(0, size - len(head)) if size else head + b"body")
+
+
+def test_site_without_drawings_is_valid(company):
+    site = ConstructionSite.objects.create(**site_data(company))
+    site.refresh_from_db()
+    assert site.project_document.name == ""
+    site.full_clean()
+
+
+def test_drawings_are_saved_under_projects(company):
+    data = site_data(company, project_document=drawings())
+    ConstructionSite(**data).full_clean()
+    site = ConstructionSite.objects.create(**site_data(company, project_document=drawings()))
+    site.refresh_from_db()
+    assert re.match(r"^documents/projects/[0-9a-f]{32}\.pdf$", site.project_document.name)
+    assert site.project_document.read() == PDF + b"body"
+
+
+def test_drawings_over_10_mb_are_fine_unlike_a_permit(company):
+    assert_valid(company, project_document=drawings(11 * MB))
+    assert invalid_fields(company, permit_document=drawings(11 * MB, "ruxsatnoma.pdf")) == {"permit_document"}
+
+
+def test_drawings_over_50_mb_are_rejected(company):
+    with pytest.raises(ValidationError) as exc:
+        ConstructionSite(**site_data(company, project_document=drawings(50 * MB + 1))).full_clean()
+    assert exc.value.message_dict == {"project_document": ["Fayl hajmi 50 MB dan oshmasligi kerak."]}
+
+
+@pytest.mark.parametrize("name, head", [("chizma.jpg", b"\xff\xd8\xff\xe0"), ("chizma.png", PNG),
+                                        ("chizmalar.pdf", b"MZ\x90\x00")])
+def test_drawings_must_be_a_real_pdf(company, name, head):
+    assert invalid_fields(company, project_document=drawings(name=name, head=head)) == {"project_document"}

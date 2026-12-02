@@ -59,6 +59,8 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
+    # First: an oversized request is refused before anything reads its body (8.5).
+    'config.middleware.RequestSizeLimitMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -147,6 +149,10 @@ STATIC_URL = 'static/'
 # runserver serves them in development; production needs collectstatic + a web server.
 FRONTEND_DIR = BASE_DIR.parent / 'frontend'
 STATICFILES_DIRS = [FRONTEND_DIR]
+
+# Largest accepted request: a full registration is at most ~90 MB (4 documents x 10 MB + 50 MB drawings).
+# In production the web server (e.g. nginx client_max_body_size) should enforce the same limit.
+MAX_REQUEST_BYTES = 100 * 1024 * 1024
 
 # Uploaded documents (permits, cadastre, certificates).
 # Deliberately no MEDIA_URL route: files are served only through permission-checked views.
