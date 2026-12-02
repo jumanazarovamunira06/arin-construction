@@ -6,6 +6,9 @@ from django.utils.deconstruct import deconstructible
 
 from .validators import EXTENSION_TYPES
 
+# Extensions kept on disk: every type a validator accepts (documents, and .ifc BIM models).
+STORED_EXTENSIONS = {*EXTENSION_TYPES, ".ifc"}
+
 
 @deconstructible  # lets Django write this into migrations
 class DocumentUploadPath:
@@ -20,7 +23,7 @@ class DocumentUploadPath:
 
     def __call__(self, instance, filename: str) -> str:
         ext = PurePath(filename).suffix.lower()
-        if ext not in EXTENSION_TYPES:
+        if ext not in STORED_EXTENSIONS:
             ext = ""
         return f"documents/{self.category}/{uuid4().hex}{ext}"
 

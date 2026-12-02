@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Attendance, Floor, Material, MaterialMovement, SiteCostRates, Worker
+from .models import Attendance, BimModel, Floor, Material, MaterialMovement, SiteCostRates, Worker
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -57,3 +57,15 @@ class MaterialMovementAdmin(ReadOnlyAdmin):
 class SiteCostRatesAdmin(ReadOnlyAdmin):
     list_display = ["site", "labor_usd_hour", "machinery_usd_day", "penalty_usd_day", "updated_at"]
     search_fields = ["site__name", "site__company__name"]
+
+
+@admin.register(BimModel)
+class BimModelAdmin(ReadOnlyAdmin):
+    list_display = ["site", "building_name", "schema", "uploaded_at"]
+    search_fields = ["site__name", "site__company__name", "building_name"]
+    exclude = ["file"]   # documents are never linked from here: /media/ is not served
+    readonly_fields = ["ifc_file"]
+
+    @admin.display(description="IFC fayl")
+    def ifc_file(self, bim):
+        return bim.file.name

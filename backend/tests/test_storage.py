@@ -37,6 +37,10 @@ def test_path_traversal_names_stay_inside_category_folder(evil_name):
     assert ".." not in path
 
 
+def test_ifc_model_keeps_its_extension():
+    assert re.match(r"^documents/bim/[0-9a-f]{32}\.ifc$", DocumentUploadPath("bim")(None, "Model.IFC"))
+
+
 def test_unknown_extension_is_dropped():
     path = DocumentUploadPath("permits")(None, "virus.exe")
     assert re.match(r"^documents/permits/[0-9a-f]{32}$", path)

@@ -128,8 +128,9 @@ def test_list_shape_for_a_fresh_site(client, site, owner):
                                   "stop_reason": "", "started_at": None, "accepted_at": None, "actions": ["start"],
                                   "plan_start": TODAY.isoformat(),
                                   "plan_end": (TODAY + timedelta(days=41)).isoformat(),   # 500 days // 12 floors
-                                  "deviation_days": None}
+                                  "deviation_days": None, "bim": None}   # bim: no IFC model yet (9.6)
     assert floor(response, 2)["actions"] == []
+    assert body["bim"] is None
 
 
 # --- 7B.3: schedule in the same response ---------------------------------------------

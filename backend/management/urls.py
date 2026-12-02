@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .views import (
-    AttendanceView, AttendanceWeekView, CostRatesView, FloorActionView, FloorListView, FloorProgressView,
+    AttendanceView, AttendanceWeekView, BimFileView, BimView, CostRatesView, FloorActionView, FloorListView, FloorProgressView,
     MaterialDetailView, MaterialListView, MaterialMovementsView, MovementDetailView, OverviewView, WorkerActiveView,
     WorkerDetailView, WorkerListView,
 )
@@ -20,6 +20,8 @@ urlpatterns = [
     path("sites/<int:pk>/movements/<int:movement_id>/", MovementDetailView.as_view(), name="site-movement"),
     path("sites/<int:pk>/overview/", OverviewView.as_view(), name="site-overview"),
     path("sites/<int:pk>/cost-rates/", CostRatesView.as_view(), name="site-cost-rates"),
+    path("sites/<int:pk>/bim/", BimView.as_view(), name="site-bim"),
+    path("sites/<int:pk>/bim/file/", BimFileView.as_view(), name="site-bim-file"),
     path("workers/", WorkerListView.as_view(), name="workers"),
     path("workers/<int:worker_id>/", WorkerDetailView.as_view(), name="worker-detail"),
     path("workers/<int:worker_id>/<str:action>/", WorkerActiveView.as_view(), name="worker-active"),

@@ -1,4 +1,5 @@
-"""What the company sees: floors (each floor, its actions, a summary, the schedule), workers, attendance, materials."""
+"""What the company sees: floors (each floor, its actions, a summary, the schedule), workers, attendance, materials,
+the BIM model."""
 from dataclasses import asdict
 
 from django.db.models import Q
@@ -6,7 +7,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
-    DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, Floor, Material, Worker,
+    DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, BimModel, Floor, Material, Worker,
     materials_overview, week_bounds, week_summary,
 )
 from .schedule import FloorFacts, build_schedule
@@ -65,8 +66,17 @@ def floors_payload(site) -> dict:
     if summary:
         del summary["floors"]   # per-floor plan dates go into each floor below
         summary = {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in summary.items()}
+    bim = BimModel.objects.filter(site=site).first()
+    floor_data = FloorSerializer(floors, many=True, context={
+        "done_numbers": done,
+        "plans": {p.number: p for p in schedule.floors} if schedule else {},
+    }).data
+    for floor in floor_data:   # storey n of the model is floor n (save_bim keeps the counts equal)
+        storey = bim.storeys[floor["number"] - 1] if bim and floor["number"] <= len(bim.storeys) else None
+        floor["bim"] = {"name": storey["name"], "elements": storey["elements"]} if storey else None
     return {
         "site": {"id": site.id, "name": site.name, "floors": site.floors},
+        "bim": {"building_name": bim.building_name, "uploaded_at": bim.uploaded_at.isoformat()} if bim else None,
         "summary": {
             **counts,
             "total": len(floors),
@@ -74,10 +84,7 @@ def floors_payload(site) -> dict:
             "progress": round(sum(f.progress for f in floors) / len(floors), 1) if floors else 0,
         },
         "schedule": summary,
-        "floors": FloorSerializer(floors, many=True, context={
-            "done_numbers": done,
-            "plans": {p.number: p for p in schedule.floors} if schedule else {},
-        }).data,
+        "floors": floor_data,
     }
 
 
@@ -170,4 +177,25 @@ def material_history(site, material_id) -> dict:
             "id": m.pk, "kind": m.kind, "kind_label": m.get_kind_display(), "quantity": _number(m.quantity, 3),
             "date": m.date.isoformat(), "note": m.note,
         } for m in material.movements.all()],
+    }
+
+
+# --- BIM model (9.6) --------------------------------------------------------------------------
+
+def bim_payload(bim) -> dict:
+    """{"model": null} before the first upload; the stored file path is never sent (download: .../bim/file/)."""
+    if bim is None:
+        return {"model": None}
+    return {"model": {
+        "schema": bim.schema,
+        "building_name": bim.building_name,
+        "uploaded_at": bim.uploaded_at.isoformat(),
+        "storeys": [{"number": n, **storey} for n, storey in enumerate(bim.storeys, start=1)],
+    }}
+
+
+def building_choice_payload(buildings) -> dict:
+    return {
+        "building": [f"Faylda {len(buildings)} ta bino bor: shu ob'ekt qaysi biri ekanini tanlang."],
+        "buildings": [{"key": b.key, "name": b.name, "storeys": len(b.storeys)} for b in buildings],
     }

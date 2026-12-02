@@ -1,4 +1,4 @@
-"""Company API: floors, attendance, materials, delay cost and tips of its approved site (/api/sites/{id}/...)
+"""Company API: floors, attendance, materials, delay cost and tips, BIM model of its approved site (/api/sites/{id}/...)
 and its workers (/api/workers/).
 
 Everything is looked up only among the caller's own records, so another company's data is never listed,
@@ -7,7 +7,7 @@ and asking for it by id is a plain 404 — its existence is not revealed.
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -18,14 +18,14 @@ from sites.models import ConstructionSite
 from sites.permissions import HasApprovedSite
 
 from .models import (
-    Floor, FloorStateError, Material, MaterialMovement, SiteCostRates, Worker, add_material, add_worker,
-    delete_material, delete_movement, edit_material, edit_worker, record_movement, save_cost_rates, save_day,
-    set_worker_active,
+    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, SiteCostRates, Worker,
+    add_material, add_worker, delete_material, delete_movement, edit_material, edit_worker, record_movement,
+    save_bim, save_cost_rates, save_day, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    WorkerSerializer, attendance_sheet, floors_payload, material_history, materials_payload, single_material,
-    week_payload,
+    WorkerSerializer, attendance_sheet, bim_payload, building_choice_payload, floors_payload, material_history,
+    materials_payload, single_material, week_payload,
 )
 
 ACTIONS = {
@@ -304,3 +304,36 @@ class CostRatesView(_OwnSiteView):
         except ValidationError as exc:
             return invalid(exc)
         return Response(overview_payload(site))
+
+
+class BimView(_OwnSiteView):
+    """GET /api/sites/{id}/bim/  -> {"model": {...} | null}
+    PUT /api/sites/{id}/bim/  multipart: file (.ifc), building (key, only when the file has several buildings)
+    -> {"model": {...}}; 400 with "buildings" when a building must be chosen (send the file again with it)"""
+
+    def get(self, request, pk):
+        return Response(bim_payload(BimModel.objects.filter(site=self.get_site(pk)).first()))
+
+    def put(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            bim = save_bim(site, request.FILES.get("file"), request.data.get("building"))
+        except BimBuildingChoice as choice:
+            return Response(building_choice_payload(choice.buildings), status=status.HTTP_400_BAD_REQUEST)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(bim_payload(bim))
+
+
+class BimFileView(_OwnSiteView):
+    """GET /api/sites/{id}/bim/file/  -- the uploaded IFC file itself"""
+
+    def get(self, request, pk):
+        bim = BimModel.objects.filter(site=self.get_site(pk)).first()
+        if bim is None or not bim.file.storage.exists(bim.file.name):
+            raise Http404
+        response = FileResponse(bim.file.open("rb"), as_attachment=True, filename=f"bim-{pk}.ifc",
+                                content_type="application/octet-stream")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response

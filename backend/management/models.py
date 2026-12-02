@@ -1,5 +1,5 @@
 """Managing an approved site: floors (4D colours: grey / yellow / green / red), workers, daily attendance, materials,
-the cost rates for the delay estimate."""
+the cost rates for the delay estimate, the site's BIM (IFC) model."""
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -11,7 +11,11 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from companies.models import PHONE_PATTERN, Company
+from core.storage import DocumentUploadPath
+from core.validators import IFC_SCHEMAS, validate_ifc
 from sites.models import FLOORS_MAX, FLOORS_MIN, ConstructionSite
+
+from .ifc import IfcError, read_ifc
 
 MIN_STOP_REASON = 5
 MAX_STOP_REASON = 1000
@@ -862,3 +866,97 @@ def save_cost_rates(site, data) -> SiteCostRates:
     # update_or_create retries on the unique site_id, so two first saves at once still leave one row
     rates, _ = SiteCostRates.objects.update_or_create(site=site, defaults=values)
     return rates
+
+
+# --- BIM model (Faza 9) --------------------------------------------------------------------------
+
+class BimModel(models.Model):
+    """The site's IFC model: the file itself, and what was read from it (management/ifc.py).
+
+    `storeys` lists the chosen building's storeys from the lowest up, so storeys[n - 1] is floor n:
+    [{"name": "1-qavat", "elevation": 0.0, "elements": {"wall": 12, "column": 8}}, ...]
+    """
+
+    site = models.OneToOneField(ConstructionSite, on_delete=models.CASCADE, related_name="bim")
+    file = models.FileField("IFC fayl", upload_to=DocumentUploadPath("bim"), validators=[validate_ifc])
+    schema = models.CharField("IFC sxemasi", max_length=10)
+    building_key = models.CharField(max_length=64, blank=True)   # IFC GlobalId; empty when the file names none
+    building_name = models.CharField("bino", max_length=255)
+    storeys = models.JSONField(default=list)
+    uploaded_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "BIM model"
+        verbose_name_plural = "BIM modellar"
+        constraints = [
+            models.CheckConstraint(condition=Q(schema__in=IFC_SCHEMAS), name="bim_schema_supported"),
+            models.CheckConstraint(condition=~Q(building_name=""), name="bim_building_named"),
+        ]
+
+    def __str__(self):
+        return f"{self.site.name} — {self.building_name}"
+
+
+class BimBuildingChoice(Exception):
+    """The file holds several buildings and none was chosen: the caller shows these and asks again."""
+
+    def __init__(self, buildings):
+        super().__init__("building choice needed")
+        self.buildings = buildings
+
+
+def save_bim(site, upload, building_key=None) -> BimModel:
+    """Upload or replace the site's IFC model.
+
+    The model's storeys must match the site's floors one to one (storey n = floor n), so a model with another
+    number of storeys is refused rather than half-matched. The old file is removed only after the new model
+    is committed; if anything fails, the file this request wrote is removed and the old model stays.
+    """
+    if site.status != ConstructionSite.Status.APPROVED:
+        raise ValidationError({"site": ["BIM model faqat tasdiqlangan ob'ekt uchun yuklanadi."]})
+    if not upload:
+        raise ValidationError({"file": ["IFC faylni tanlang."]})
+    try:
+        validate_ifc(upload)
+        upload.seek(0)
+        model = read_ifc(upload.read())
+        upload.seek(0)
+    except (ValidationError, IfcError) as exc:
+        raise ValidationError({"file": exc.messages if isinstance(exc, ValidationError) else [str(exc)]}) from None
+
+    building = _chosen_building(model.buildings, building_key)
+    if len(building.storeys) != site.floors:
+        raise ValidationError({"file": [
+            f"\"{building.name}\" modelida {len(building.storeys)} ta qavat, ob'ektda esa {site.floors} ta. "
+            "Qavatlar soni bir xil bo'lishi kerak."]})
+
+    with transaction.atomic():
+        ConstructionSite.objects.select_for_update().get(pk=site.pk)   # two uploads at once: one after the other
+        bim = BimModel.objects.filter(site=site).first() or BimModel(site=site)
+        old_name = bim.file.name if bim.pk else ""
+        bim.file = upload
+        bim.schema = model.schema.split("_")[0]
+        bim.building_key = building.key[:64]
+        bim.building_name = building.name[:255]
+        bim.storeys = [{"name": s.name, "elevation": s.elevation, "elements": s.elements} for s in building.storeys]
+        try:
+            bim.save()
+        except Exception:
+            if bim.file._committed and bim.file.name != old_name:   # _committed: this request wrote it to disk
+                bim.file.storage.delete(bim.file.name)   # the database rolls back, the disk does not
+            raise
+        if old_name:
+            storage = bim.file.storage
+            transaction.on_commit(lambda: storage.delete(old_name))   # only once the new model is really saved
+    return bim
+
+
+def _chosen_building(buildings, building_key):
+    if building_key:
+        for building in buildings:
+            if building.key == building_key:
+                return building
+        raise ValidationError({"building": ["Faylda bunday bino yo'q. Ro'yxatdan qayta tanlang."]})
+    if len(buildings) == 1:
+        return buildings[0]
+    raise BimBuildingChoice(buildings)
