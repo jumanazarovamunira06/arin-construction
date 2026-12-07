@@ -8,6 +8,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali 
 qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi), **Fixed** (tuzatildi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
+## 2026-12-08
+
+### Added
+- **Budjet nazorati (Faza 11).** 2026-12-07 da boshlangan.
+  - Oy kursi (1 $ = N so'm) — kompaniya kiritadi; ish haqi yopilgan oyda o'zgarmaydi (409).
+  - Material kirimida o'sha paytdagi narx saqlanadi (berilmasa — materialning joriy narxi); material narxi keyin o'zgarsa, o'tgan xarajat o'zgarmaydi.
+  - Boshqa xarajatlar daftari: texnika, subpudrat, transport, boshqa (so'm); xato yozuvni o'chirish mumkin.
+  - Ish haqining ob'ektlar ulushi: yopilgan oy — aniq (asosiy kunlar, ortiqcha soatlar bo'yicha), ochiq oy — taxmin, jamiga kirmaydi.
+  - Budjet hisobi: sarflangan / qoldiq / foiz, turlar va oylar bo'yicha; kursi yo'q oy va narxsiz kirimlar alohida ko'rsatiladi (0 deb sanalmaydi).
+  - Ogohlantirishlar: budjetning 80% va 100% i, xarajat qurilishdan 10 punktdan ko'p oldinda — "Budjet" sahifasida va "Bugun nima qilish kerak"da.
+  - "Budjet" sahifasi (ob'ekt menyusida) va API: `/api/sites/{id}/budget/`, `/api/sites/{id}/expenses/`, `/api/rates/{YYYY-MM}/` (D24).
+
+### Changed
+- Material tarixida kirim narxi ko'rinadi; kirim formasida narx maydoni ("Ishlatildi"da yashirin).
+
+### Fixed
+- Yashirin (`hidden`) forma maydoni CSS'dagi `display: flex` tufayli ko'rinib qolardi.
+
 ## 2026-12-04
 
 ### Added

@@ -58,22 +58,23 @@ arin-project/
 │   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
 │   │   └── admin.py
 │   │
-│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9, ish haqi — Faza 10)
-│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates, BimModel, WorkerSalary, PayrollMonth, PayrollLine, PayrollPayment va biznes qoidalari (save_bim, set_salary, close_month, add_payment)
+│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9, ish haqi — Faza 10, budjet — Faza 11)
+│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates, BimModel, WorkerSalary, PayrollMonth, PayrollLine, PayrollPayment, ExchangeRate, SiteExpense va biznes qoidalari (save_bim, set_salary, close_month, add_payment, set_rate, add_expense, site_payroll, budget_of)
 │   │   ├── payroll.py            Ish haqi hisobi — sof funksiya (bazasiz): asosiy, ortiqcha ish, ob'ektlar ulushi
 │   │   ├── ifc.py                IFC (STEP) o'quvchi, kutubxonasiz: binolar → qavatlar → elementlar soni
 │   │   ├── schedule.py           Reja va prognoz — sof funksiyalar (bazasiz, soatsiz)
 │   │   ├── costs.py              Kechikish narxi — sof funksiya
-│   │   ├── recommendations.py    Tavsiyalar qoidalari va /overview/ javobi
+│   │   ├── budget.py             Budjet hisobi — sof funksiya: oy × tur xarajatlari USD da, kurssiz oylar, narxsiz kirimlar, ogohlantirishlar
+│   │   ├── recommendations.py    Tavsiyalar qoidalari (budjet tavsiyalari ham) va /overview/ javobi
 │   │   ├── serializers.py        Kompaniya ko'radigan JSON shakllari
-│   │   ├── views.py              /api/sites/{id}/..., /api/workers/..., /api/payroll/... (yupqa: qoidalar models.py da)
+│   │   ├── views.py              /api/sites/{id}/..., /api/workers/..., /api/payroll/..., /api/rates/... (yupqa: qoidalar models.py da)
 │   │   ├── urls.py
 │   │   ├── signals.py            Ariza tasdiqlanganda qavatlarni yaratadi
 │   │   └── admin.py              Admin panelida faqat ko'rish
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1046 ta)
+│   └── tests/                    pytest testlari (1235 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -85,8 +86,10 @@ arin-project/
 │       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
 │       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
 │       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
-│       └── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
+│       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
+│       └── test_exchange_rate.py, test_movement_price.py, test_site_expense.py, test_site_payroll.py,
+│           test_budget.py, test_budget_api.py, test_budget_tips.py                  Faza 11 (budjet)
 │
 ├── frontend/                     Oddiy HTML/CSS/JS (build yo'q), Django / da beradi
 │   ├── index.html                Yagona sahifa qobig'i
@@ -109,7 +112,8 @@ arin-project/
 │           ├── site-overview.js      "Qavatlar" tepasi: tavsiyalar, kechikish narxi, narxlar formasi
 │           ├── workers.js            "Ishchilar"
 │           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
-│           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari
+│           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari (kirim narxi bilan)
+│           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
 │           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
 │           └── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti
 │

@@ -48,7 +48,7 @@ backend/
 ├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
 ├── companies/           Company modeli
 ├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, site_approved signali
-├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi); kompaniya API
+├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi), ish haqi (payroll.py), budjet (budget.py); kompaniya API
 └── tests/               pytest-django testlari (PostgreSQL test-bazasida)
 ```
 
@@ -77,7 +77,7 @@ backend/
 | `/api/workers/{id}/{archive\|restore}/` | POST | kompaniya | Arxivlash / qaytarish (o'chirish yo'q) |
 | `/api/sites/{id}/materials/` | GET, POST | ob'ekt egasi, faqat `approved` | Materiallar: qoldiq, kunlik o'rtacha sarf (so'nggi 7 kun), necha kunga yetadi, `low` (< 3 kun); qo'shish → 201 |
 | `/api/sites/{id}/materials/{mid}/` | PATCH, DELETE | ob'ekt egasi | Nomi, birligi (yozuvi bo'lmasa), narxi; o'chirish faqat yozuvsiz material → 204 |
-| `/api/sites/{id}/materials/{mid}/movements/` | GET, POST | ob'ekt egasi | Material va uning daftari (yangisi birinchi); `{"kind": "receipt"\|"usage", "quantity", "date", "note"}` → 201, yangilangan daftar |
+| `/api/sites/{id}/materials/{mid}/movements/` | GET, POST | ob'ekt egasi | Material va uning daftari (yangisi birinchi); `{"kind": "receipt"\|"usage", "quantity", "date", "note", "price_usd"}` (narx faqat kirimda; berilmasa — materialning joriy narxi, `null` — noma'lum) → 201, yangilangan daftar (har kirimda `price_usd`) |
 | `/api/sites/{id}/movements/{id}/` | DELETE | ob'ekt egasi | Xato yozuvni o'chirish (qoldiq hech bir kunda manfiy bo'lmasa) → yangilangan daftar |
 | `/api/sites/{id}/overview/` | GET | ob'ekt egasi, faqat `approved` | Kechikish narxi (holat, kunlar, qismlar 1 kunga va jami, `missing`), kunlik o'rtacha ish soati, narxlar, bugungi tavsiyalar (muhimi birinchi) |
 | `/api/sites/{id}/cost-rates/` | GET, PUT | ob'ekt egasi | Narxlar: ishchi soati, texnika / kun, jarima / kun (USD, `null` = kiritilmagan); PUT — to'liq almashtirish → yangilangan overview |
@@ -88,6 +88,10 @@ backend/
 | `/api/payroll/{YYYY-MM}/` | GET, PUT | kompaniya | Oy jadvali: ochiq oyda davomatdan jonli hisob, yopiqda saqlangan qatorlar + to'langan / qoldiq; jami; PUT `{"work_days", "overtime_coefficient"}` → 409 yopilgan oyda |
 | `/api/payroll/{YYYY-MM}/close/` | POST | kompaniya | Oyni yopish: oy tugagan, sozlamalar saqlangan, kelgan har kimning oyligi bor bo'lsa; qatorlar saqlanadi; ikkinchi marta → 409 |
 | `/api/payroll/lines/{id}/payments/` | GET, POST | kompaniya | Qator, qoldiq va to'lovlar; `{"amount_uzs", "paid_on"}` → 201; qoldiqdan ko'p → 400 |
+| `/api/sites/{id}/budget/` | GET | ob'ekt egasi, faqat `approved` | Budjet (USD): sarflangan, qoldiq, foiz, qurilish foizi; 6 tur bo'yicha; oylar (kurs, `rate_locked`, katakchalar — kurssiz `null`, ochiq oy taxmini); kurssiz oylar, narxsiz kirimlar, ogohlantirishlar |
+| `/api/sites/{id}/expenses/` | GET, POST | ob'ekt egasi | Boshqa xarajatlar daftari (yangisi birinchi, turlar ro'yxati, jami so'm); `{"kind", "amount_uzs", "date", "note"}` → 201 |
+| `/api/sites/{id}/expenses/{eid}/` | DELETE | ob'ekt egasi | Xato yozuvni o'chirish → yangilangan daftar; boshqa ob'ekt / kompaniya yozuvi → 404 |
+| `/api/rates/{YYYY-MM}/` | GET, PUT | kompaniya | Oy kursi `{"month", "uzs_per_usd" (null — kiritilmagan), "locked"}`; PUT `{"uzs_per_usd"}` (1 — 1 000 000) → ish haqi yopilgan oyda 409 |
 
 Kompaniya API'sida begona ob'ekt **404** (borligi ham bilinmaydi), o'z tasdiqlanmagan ob'ekti **403**, admin **403**.
 Ish haqida begona ishchi yoki qator ham **404**; yopilgan oyni o'zgartirish **409** (`detail` — sababi).
@@ -107,13 +111,15 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | `management` | `Worker` | Kompaniya ishchisi: F.I.Sh., kasb, ixtiyoriy telefon, faol/arxiv (o'chirilmaydi) |
 | `management` | `Attendance` | Ishchi + ob'ekt + kun: holat (keldi/kelmadi/kasal/ta'tilda) va soat; bir ishchi bir kunda bitta yozuv |
 | `management` | `Material` | Ob'ekt materiali: nomi (ob'ektda takrorlanmaydi, harfga qaramay), birligi, ixtiyoriy narx USD; qoldiq maydoni yo'q |
-| `management` | `MaterialMovement` | Material daftari: "keldi" / "ishlatildi", miqdor > 0, sana, izoh |
+| `management` | `MaterialMovement` | Material daftari: "keldi" / "ishlatildi", miqdor > 0, sana, izoh; kirimda o'sha paytdagi narx (`price_usd`, ixtiyoriy, bazada ham faqat kirimda) |
 | `management` | `BimModel` | Ob'ektning IFC modeli (bitta, almashtiriladi): fayl (`documents/bim/`), sxema (IFC2X3 / IFC4), tanlangan bino (GlobalId + nom), qavatlar xulosasi (JSON: nomi, balandligi, elementlar soni) |
 | `management` | `SiteCostRates` | Ob'ekt narxlari (bitta yozuv): ishchi soati, texnika / kun, jarima / kun — har biri ixtiyoriy, ≥ 0 |
 | `management` | `WorkerSalary` | Ishchining oyligi (so'm) va qaysi oydan kuchga kirishi; ishchi + oy takrorlanmas — tarix saqlanadi |
 | `management` | `PayrollMonth` | Kompaniyaning oyi: ish kunlari (1–31), ortiqcha ish koeffitsienti (1–5), yopilgan vaqt |
 | `management` | `PayrollLine` | Yopilgan oydagi ishchi summasi: oylik, kelgan kunlar, ortiqcha soat, asosiy, ortiqcha, jami (= asosiy + ortiqcha, bazada) |
 | `management` | `PayrollPayment` | Qatorga to'lov: summa > 0, sana; qoldiq saqlanmaydi, hisoblanadi |
+| `management` | `ExchangeRate` | Kompaniyaning oy kursi: 1 $ = N so'm (1 — 1 000 000); kompaniya + oy takrorlanmas; ish haqi yopilgan oyda o'zgarmaydi |
+| `management` | `SiteExpense` | Ob'ektning boshqa xarajati: sana (kelajakda emas), turi (texnika / subpudrat / transport / boshqa), summa so'm (> 0, ≤ 100 mlrd), izoh |
 
 ### Bog'liqliklar
 
@@ -213,6 +219,27 @@ Bir vaqtdagi so'rovlar: davomat saqlash, oylik, sozlama, yopish — hammasi o'sh
 `select_for_update` bilan qulflaydi; to'lov esa `PayrollLine` qatorini. Shuning uchun yopish paytida saqlanayotgan
 davomat yo yopishdan oldin kiradi, yo 409 oladi; ikki to'lov birga qoldiqdan oshib ketolmaydi (D22).
 
+### Budjet nazorati (`management/budget.py`, `budget_of`, `site_payroll`)
+
+Budjet USD da; xarajatlar uch manbadan yig'iladi va oy × tur jadvaliga tushadi (D24):
+
+```
+Material kirimlari ── miqdor × kirim narxi (USD) ───────────────────────┐
+Ish haqi ── site_payroll(): yopilgan oy — PayrollLine ob'ektlarga         │
+            bo'linadi (asosiy — kunlar, ortiqcha — soatlar, split);       ├─► budget.site_budget() ─► Budget
+            ochiq oy — jonli taxmin (jamiga kirmaydi)          so'm ─┐    │     (sof funksiya)
+Boshqa xarajatlar (SiteExpense) ─────────────────────────────── so'm ─┼─► ÷ o'sha oy kursi (ExchangeRate)
+                                                                      └─ kurs yo'q → katakcha null, oy ro'yxatda
+```
+
+- Har katakcha (oy × tur) bir marta tiyinga yaxlitlanadi; oy, tur va umumiy jamilar — katakchalar yig'indisi, shuning
+  uchun jadval doim mos keladi.
+- Narxsiz kirim va kurssiz oyning so'm summasi **0 deb sanalmaydi**: jamidan tashqarida qoladi va alohida ko'rsatiladi.
+- Ogohlantirishlar ko'rsatiladigan (1 xonali) foiz bo'yicha: ≥ 80 `budget_80`, ≥ 100 `over_budget`,
+  sarf − qurilish > 10 punkt `ahead_of_progress`. Ular "Bugun nima qilish kerak" (`recommendations._budget_tips`) va
+  "Budjet" sahifasida chiqadi.
+- Qurilish foizi — qavatlar foizlarining o'rtachasi (qavatlar sahifasi bilan bir xil formula, `built_percent`).
+
 ### Ro'yxatdan o'tish oqimi
 
 ```
@@ -275,4 +302,5 @@ Kompaniya bu manzillarga murojaat qilsa — **403**.
 | D21 | BIM: IFC fayl serverda **kutubxonasiz** o'qiladi (faqat bino → qavat → elementlar soni); ob'ektga bitta model, almashtiriladi; fayl `documents/bim/` da, xulosa JSON maydonda; model qavatlari soni ob'ektnikiga teng bo'lishi shart; faylda bir nechta bino bo'lsa foydalanuvchi tanlaydi (server ro'yxat beradi); 3D — kutubxonasiz izometrik SVG, qavat rangi 4D holatdan | `ifcopenshell` kabi kutubxona katta va geometriya uchun — bizga faqat sanash kerak; yangi bog'liqlik yo'q. Teng qavatlar soni 4D (qavat holati) va modelni bir-biriga bog'lash uchun; noto'g'ri bino tanlansa xato emas, aniq rad. Three.js o'rniga SVG: CSP (inline style yo'q) saqlanadi, telefonda yengil. **Cheklov:** 3D — sxematik qutilar, haqiqiy geometriya emas; "kim yukladi" saqlanmaydi (kompaniyada bitta foydalanuvchi) |
 | D22 | Ish haqi: ishchiga **oylik** (tarix bilan, oy boshidan kuchga kiradi); hisob davomatdan, kunlarga mutanosib; ortiqcha ish — faqat kuniga 8 soatdan oshgani, koeffitsient kompaniyada (1–5); hisob — sof funksiya (`payroll.py`); oy **yopilganda** summalar `PayrollLine` ga yoziladi va oy qulflanadi (davomat, oylik, sozlama → 409); to'lov faqat yopilgan oyga, jami ≤ hisoblangan; qoldiq saqlanmaydi | Foydalanuvchi tanlovi (P1–P6, `PROGRESS.md`). Yopilgan summalar saqlanmasa, keyingi tahrir to'langan pulni o'zgartirib yuborar edi. Qoldiqni hisoblash — eskirib qolmaydi. Qulf `PayrollMonth` qatorida, chunki tekshiruv ("oy yopilganmi") va yozuv bitta tranzaksiyada bo'lishi kerak. **Cheklov:** soliq va ushlanmalar yo'q; xato to'lovni o'chirish yo'q; ob'ektlar bo'yicha taqsimot saqlanmaydi (yopilgan oy o'zgarmagani uchun qayta hisoblanadi — Faza 11) |
 | D23 | Kompaniya bo'limlari **chap menyuda** (telefonda tepada, bitta qator); "Ariza holati" va "Ish haqi" (butun kompaniya) — ob'ekt bo'limlaridan oldin; menyu `/api/auth/me/` dagi tasdiqlangan ob'ektlardan chiziladi | Foydalanuvchi so'rovi: barcha bo'limlar doim ko'rinsin. Ish haqi bitta ob'ektga tegishli emas, shuning uchun ob'ekt tablari ichiga sig'maydi |
+| D24 | Budjet nazorati: budjet **USD** da qoladi, so'mdagi xarajatlar **kompaniya kiritgan oy kursi** bilan o'tadi (tashqi servis yo'q); material xarajati — **kirim paytidagi narx** (mavjud kirimlarga migratsiyada joriy narx yozildi); boshqa xarajatlar — oddiy daftar (so'm); ish haqi — faqat **yopilgan** oylar jamiga kiradi, ochiq oy — taxmin; ish haqi yopilgan oyning kursi qulflanadi (409); ob'ektlar ulushi saqlanmaydi, yopilgan qatordan qayta bo'linadi | Foydalanuvchi tanlovi (B1–B5, `PROGRESS.md`). Kirim narxi saqlanmasa, material narxi o'zgarganda o'tgan xarajat ham o'zgarardi. Yopilgan oyning davomati va summasi o'zgarmagani uchun bo'linish har safar bir xil — alohida jadval keraksiz. **Cheklov:** ob'ekt butunlay o'chirilsa, uning davomati ham o'chadi va yopilgan ulushi qolgan ob'ektlarga o'tadi; boshqa xarajatlar yopilgan oy bilan qulflanmaydi; foiz chegaralari (80 / 100 / 10) o'zgarmas |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

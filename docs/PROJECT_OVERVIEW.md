@@ -52,10 +52,10 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 8. **Kechikish narxi va tavsiyalar** — kunlik narxlar bo'yicha kechikish qiymati, qoidalarga asoslangan maslahatlar.
 9. **BIM** — IFC modelni yuklash, qavatlar bilan bog'lash, izometrik 3D ko'rinish.
 10. **Ish haqi** — oylik, davomatdan oy hisobi (ortiqcha ish bilan), oyni yopish, to'lovlar va qoldiq.
+11. **Budjet nazorati** — materiallar (kirim narxi bilan), yopilgan ish haqi va boshqa xarajatlar (texnika, subpudrat, transport) ob'ekt budjeti bilan USD da solishtiriladi; oy kursini kompaniya kiritadi; 80% / 100% va "qurilishdan oldinda" ogohlantirishlari.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 
-- budjet nazorati — ish haqi, materiallar va kechikish xarajatlarini ob'ekt budjeti bilan solishtirish (Faza 11);
 - ob'ektlarni boshqarish — yangi ob'ekt qo'shish va rad etilgan arizani qayta yuborish (Faza 12);
 - MVP'dagi qolgan g'oyalar (kamera orqali odamlarni sanash va boshqalar) — hali rejaga kiritilmagan.
 

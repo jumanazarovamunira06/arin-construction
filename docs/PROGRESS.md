@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 10 yakunlandi; keyingi — Faza 11 (budjet nazorati) rejasi, tasdiq kutilmoqda
+**Hozirgi vazifa:** Faza 11 tugadi; keyingisi — Faza 12 rejasi (tasdiq kutilmoqda)
 
 
 
@@ -25,7 +25,7 @@ Faza 7 — Loyihani boshqarish                TESTED AND PASSED (7A–7E)
 Faza 8 — Qo'shimcha hujjatlar (litsenziya, loyiha chizmalari)   TESTED AND PASSED
 Faza 9 — BIM (IFC) va 3D ko'rinish          TESTED AND PASSED
 Faza 10 — Ish haqi                          TESTED AND PASSED
-Faza 11 — Budjet nazorati                   PLANNED (taklif)
+Faza 11 — Budjet nazorati                   TESTED AND PASSED
 Faza 12 — Ob'ektlarni boshqarish            PLANNED (taklif)
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
@@ -333,6 +333,45 @@ Kelishilgan qarorlar (2026-12-03):
 | 10.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat UI: oylik → davomat → hisob → yopish → to'lov; to'liq to'plam o'tadi | TESTED AND PASSED — uchidan-uchigacha (faqat UI) 12/12: "Davomat" sahifasida o'tgan oyga 2 kun (biri 10 soat) → "Ish haqi"da "Oylik kiritilmagan" → oylik 5 200 000 va sozlamalar (26 kun, koeffitsient 2) → 400 000 + 100 000 = 500 000 → oy yopildi → 300 000 va 200 000 to'lov, qoldiq 0, tarixda 2 ta → yopilgan oy davomatini o'zgartirish 409 → summa o'zgarmadi; konsol toza; sinov ma'lumotlari o'chirildi. To'liq to'plam: **1046 passed** (20 daq 38 s; 851 + 195 yangi). Hujjatlar: ARCHITECTURE (API, 4 model, ish haqi oqimi, D22–D23), PROJECT_TREE, CHANGELOG, DEVELOPMENT_HISTORY (F156–F166, C025–C029), PROJECT_OVERVIEW |
 
 Bog'liqlik: 10.2 → 10.3 → 10.4 → 10.5 → 10.6 → 10.7 → 10.8 → 10.9 (`Worker`, `Attendance` ga tayanadi).
+
+---
+
+## Faza 11 — Budjet nazorati
+
+Nima uchun (asosiy ustuvorliklardan "xarajat nazorati"): ob'ektning `budget_usd` maydoni hech qayerda ishlatilmaydi,
+xarajatlar esa uch joyda va ikki valyutada: ish haqi (so'm, kompaniya bo'yicha), materiallar (USD, faqat joriy narx),
+texnika / subpudrat umuman yozilmaydi. Kechikish narxi — prognoz, haqiqiy xarajat emas (alohida ko'rsatiladi).
+
+Kelishilgan qarorlar (2026-12-07):
+- **B1 Valyuta:** budjet USD da qoladi. Har oy uchun kursni (1 $ = N so'm) kompaniya kiritadi; so'mdagi xarajatlar o'sha
+  oy kursi bilan USD ga o'tadi. Kurs kiritilmagan oy hisobotda ogohlantirish bilan, jamiga kirmaydi. Tashqi servis yo'q.
+  Oyning ish haqi yopilgach, o'sha oy kursi ham o'zgarmaydi (yopilgan summa USD da ham qotadi).
+- **B2 Materiallar — kirim paytidagi narx:** "keldi" yozuvi o'sha paytdagi narxni saqlaydi (sukut — materialning narxi);
+  xarajat = kirim miqdori × o'sha narx. Mavjud kirimlarga migratsiyada materialning hozirgi narxi yoziladi.
+  Narxsiz kirim "narxi noma'lum" deb sanaladi va ogohlantiriladi.
+- **B3 Boshqa xarajatlar daftari:** ob'ektga yozuv — sana, turi (texnika / subpudrat / transport / boshqa), summa (so'm), izoh.
+  Xato yozuvni o'chirish mumkin.
+- **B4 Ish haqi:** yopilgan oylar — aniq xarajat; ochiq oy davomatdan taxminiy, "hisoblanmoqda" deb alohida, jamiga kirmaydi.
+  Ishchi bir necha ob'ektda ishlasa, summa ob'ektlarga bo'linadi: asosiy — kunlar, ortiqcha — soatlar bo'yicha (10.4 `split`).
+- **B5 Ogohlantirishlar:** budjetning 80% va 100% i; xarajat foizi qurilish foizidan 10 punktdan ko'p oldinda bo'lsa.
+
+| № | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 11.1 | Talablarni aniqlash | Qarorlar (B1–B5) yuqorida yozilgan | TESTED AND PASSED |
+| 11.2 | `ExchangeRate` (kompaniya, oy, 1 $ = N so'm) + migratsiya, `set_rate` qoidasi | `ExchangeRate` + migratsiya `management/0010_exchange_rate` (faqat jadval qo'shadi); `set_rate`. Kompaniya + oy takrorlanmas; kurs 1 — 1 000 000 so'm, tiyingacha (bazada ham); oy — 1-kun (o'zbekcha xabar); son bo'lmasa aniq xabar; qayta yuborilsa almashtiriladi; ish haqi yopilgan oyga (kursi bo'lsa ham, bo'lmasa ham) → 409, boshqa oylar va boshqa kompaniyalar ochiq; `PayrollMonth` qatori qulflanadi — yopilayotgan oyga kurs kutadi va 409 oladi (parallel test); kompaniya akkaunti bilan o'chadi; admin faqat ko'radi (`tests/test_exchange_rate.py`, 32 ta; 13 ta mutatsiya, migratsiyada ham, ushlandi); regressiya 133 passed; ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 11.3 | Kirim narxi: `MaterialMovement.price_usd` + migratsiya (mavjud kirimlarga materialning hozirgi narxi) | `MaterialMovement.price_usd` + migratsiya `management/0011_movement_price` (maydon + mavjud kirimlarga materialning hozirgi narxi + cheklov). `record_movement`: narx berilmasa — materialning o'sha paytdagi narxi, bo'sh (`null` / `""`) — noma'lum; ishlatildida narx → xato (bazada ham: narx faqat kirimda, ≥ 0); material narxi keyin o'zgarsa eski kirim o'zgarmaydi; narx tekshiruvi `_price_or_error` ga ajratildi — material narxi ham shu bilan (xabarlar o'zgarmadi). Migratsiya testi: 0010 holatida eski kirimlar → 0011 (narxli material kirimi to'ldirildi, narxsizi va ishlatildi — `NULL`) → orqaga (ustun olib tashlandi, yozuvlar qoldi). Ishlab chiqish bazasida harakat yo'q edi — mavjud ma'lumot o'zgarmadi (`tests/test_movement_price.py`, 24 ta; 11 ta mutatsiya, migratsiyada ham, ushlandi); regressiya 186 passed (materiallar testlari o'zgarmay o'tdi); ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 11.4 | `SiteExpense` (ob'ekt, sana, turi, summa so'm, izoh) + migratsiya, qo'shish / o'chirish qoidalari | Summa > 0, tur — ro'yxatdan, sana kelajakda emas; faqat o'z ob'ekti (begona 404); 38 test, mutatsiya 16/16; ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 11.5 | Ish haqining ob'ektlar bo'yicha ulushi (yopilgan oylar + ochiq oy taxmini) | Har yopilgan qator uchun ob'ektlar ulushi yig'indisi qator jamiga **teng**; bir ob'ektda ishlagan — to'liq o'sha ob'ektga; ochiq oy alohida. `site_payroll(site)` (oyma-oy: `closed`, `total_uzs`, `salary_missing`); yopilgan oy — saqlangan `PayrollLine` asosiy kunlar, ortiqcha soatlar bo'yicha bo'linadi (qayta hisoblanmaydi); ochiq oy — jonli taxmin, oyligi yo'qlar soni alohida; bo'lish `payroll.site_shares` ga ajratildi (`worker_pay` ham shuni ishlatadi), `_month_days` umumiy. Migratsiya yo'q. Cheklov: ob'ekt o'chirilsa davomati ham o'chadi va yopilgan ulushi qolgan ob'ektlarga o'tadi (`tests/test_site_payroll.py`, 16 ta; 13 ta mutatsiya ushlandi); ish haqi regressiyasi 164 passed | TESTED AND PASSED |
+| 11.6 | Budjet hisobi `management/budget.py` (sof funksiya) | Oy × tur bo'yicha xarajat, USD ga kurs bilan; jami, foiz, qoldiq; kurssiz oylar va narxsiz kirimlar ro'yxati; B5 ogohlantirishlari; Decimal, bir marta yaxlitlash. `site_budget` (sof): oy × 6 tur (materiallar, ish haqi, texnika, subpudrat, transport, boshqa) katakchalari, har biri bir marta tiyinga yaxlitlanadi, jamilar — katakchalar yig'indisi; materiallar USD da (kurs kerak emas); kurssiz oyning so'm summalari `None` (0 emas) va `missing_rate_months` da; ochiq oy ish haqi — `estimate_usd`, jamiga kirmaydi; narxsiz kirimlar soni va material nomlari; qoldiq manfiy bo'lishi mumkin; ogohlantirishlar ko'rsatiladigan (1 xonali) foiz bo'yicha: ≥ 80 `budget_80`, ≥ 100 `over_budget`, sarf − qurilish > 10 punkt `ahead_of_progress`. `budget_of(site)` (bazadan yig'adi) va `built_percent(site)` (qavatlar sahifasi bilan bir xil formula). Migratsiya yo'q (`tests/test_budget.py`, 30 ta; 20 ta mutatsiya ushlandi); regressiya 313 passed | TESTED AND PASSED |
+| 11.7 | API: `/api/sites/{id}/budget/`, `/api/rates/{YYYY-MM}/`, `/api/sites/{id}/expenses/`, kirimga narx | Faqat o'z kompaniyasi (begona 404, admin 403); xatolar maydon ostida; yopilgan oy kursi 409. `GET /api/sites/{id}/budget/` (jami, turlar, oylar: kurs, `rate_locked`, kurssiz katakcha `null`, ochiq oy taxmini; ogohlantirishlar), `GET/PUT /api/rates/{YYYY-MM}/` (`{month, uzs_per_usd, locked}`, kompaniya akkaunti), `GET/POST /api/sites/{id}/expenses/` (201), `DELETE .../expenses/{eid}/` (yangilangan ro'yxat; boshqa ob'ekt / kompaniya → 404); material tarixida kirim narxi `price_usd`. Tasdiqlanmagan o'z ob'ekti 403; tokensiz 401. Payload: `budget_payload`, `rate_payload`, `expenses_payload` (`tests/test_budget_api.py`, 38 ta; 16 ta mutatsiya ushlandi); regressiya 232 passed | TESTED AND PASSED |
+| 11.8 | Frontend: ob'ekt menyusida "Budjet" — umumiy holat, turlar, oylar jadvali (kurs kiritish bilan), xarajat daftari; material kirimida narx | Budjet / sarflangan / qoldiq / foiz va qurilish foizi; kurssiz oy belgilangan; 360 px. `frontend/js/pages/budget.js` (`#/sites/{id}/budget`, menyuda "Materiallar"dan keyin): ogohlantirishlar (budjet, qurilishdan oldinda, kurssiz oylar, narxsiz kirimlar, oyligi yo'qlar), budjet / sarflangan / qoldi (ortiqcha — qizil), sarf va qurilish chiziqlari (kenglik `style.width` orqali — `style=""` atributini CSP bloklaydi), turlar, oylar (har oyda kurs formasi; ish haqi yopilgan oyda qulflangan; kurssiz katakcha "kurs kerak"; ochiq oy taxmini), xarajat daftari (qo'shish, o'chirish tasdiq bilan, jami). Material sahifasida kirim narxi maydoni (faqat "Keldi"da; bo'sh — joriy narx) va tarixda narx. `.field[hidden]` tuzatildi (`display: flex` `hidden`ni bosib ketardi). Brauzer tekshiruvi 28/28 (menyu, kurs xatosi / saqlash / qulf, taxmin, xarajat xatosi / qo'shish / o'chirish, kirim narxi, ish haqi yopilgach jami 821,25 $ = 690 + 31,25 + 100, chiziqlar, 360 px, begona ob'ekt, konsol); materiallar tekshiruvlari 7D.4 va 7D.5 (selektorlari yon menyuga moslandi) to'liq o'tdi; `tests/test_frontend.py` 7 passed | TESTED AND PASSED |
+| 11.9 | "Bugun nima qilish kerak"ga budjet tavsiyalari | B5 holatlari, kurs kiritilmagan oy, narxsiz kirimlar — har biri testda. `recommendations._budget_tips` (`budget_of` dan): `budget_over` (qizil, "Budjet tugadi: N% sarflandi ($…), ortiqcha $…"), `budget_80` (sariq, qoldiq bilan), `spend_ahead` (sariq, sarf va qurilish foizi), `budget_rate_missing` (info, oylar nomi bilan), `receipt_price_missing` (info, materiallar nomi, havola "Materiallar"ga); qolganlari havola "Budjet"ga. `test_most_urgent_first` kutgan ro'yxatiga yangi `receipt_price_missing` qo'shildi (testdagi kirim narxsiz — yangi qoida to'g'ri ishladi) (`tests/test_budget_tips.py`, 10 ta; 10 ta mutatsiyadan 9 tasi ushlandi, 1 tasi natijaga ta'sir qilmaydi — `budget.py` "over_budget" va "budget_80" ni hech qachon birga bermaydi); tavsiyalar va overview API testlari 52 passed | TESTED AND PASSED |
+| 11.10 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat UI: kurs → kirim narxi bilan → xarajat → ish haqi yopildi → budjet sahifasida to'g'ri jami; to'liq to'plam o'tadi | TESTED AND PASSED — uchidan-uchigacha (faqat UI) 17/17: narxsiz material qo'shildi → o'tgan oy kursi 12 800 → kirimlar (Sement 10 t × 50 $, Armatura narxsiz — tarixda "narxsiz") → transport 1 280 000 so'm → ochiq oyda ish haqi faqat taxmin (jami 600 $) → "Ish haqi"da oy yopildi → budjet 631,25 $ = 500 + 31,25 + 100, qoldi 4 368,75 $, 12,6%, kurs qulflangan, ogohlantirishlar (qurilishdan oldinda, narxsiz kirim) → "Qavatlar"da `spend_ahead` va `receipt_price_missing` tavsiyalari, "Ochish" budjet va materiallarga olib boradi → qayta yuklangach ham 631,25 $ → chiqish; konsol toza; sinov ma'lumotlari o'chirildi. To'liq to'plam: **1235 passed** (16 daq 18 s; 1046 + 189 yangi). Hujjatlar: ARCHITECTURE (API, 2 model, budjet oqimi, D24), PROJECT_TREE, CHANGELOG, DEVELOPMENT_HISTORY (F167–F178, C030–C034), PROJECT_OVERVIEW |
+
+Bog'liqlik: 11.2, 11.3, 11.4, 11.5 bir-biridan mustaqil → 11.6 (hammasiga tayanadi) → 11.7 → 11.8 → 11.9 → 11.10.
+
+Doiradan tashqarida: budjetni o'zgartirish (ariza ma'lumoti, admin tekshirgan), soliqlar, kursni avtomatik olish, kechikish
+narxini haqiqiy xarajatga qo'shish (u prognoz — budjet sahifasida alohida "xavf" bo'lib turadi).
 
 ---
 

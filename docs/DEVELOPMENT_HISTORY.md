@@ -45,6 +45,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-02 (8.1–8.2 vaqti noma'lum); 21:03 — 22:15 | Faza 8 | Ixtiyoriy litsenziya va loyiha chizmalari: validator, modellar va migratsiyalar, ro'yxatdan o'tish, so'rov hajmi chegarasi, admin API, frontend |
 | 2026-12-02 23:28 — 12-03 00:33 | Faza 9 | BIM: IFC o'quvchi, `BimModel`, API, "BIM" bo'limi va izometrik 3D ko'rinish; keyin "Mening arizalarim" poyga xatosi tuzatildi |
 | 2026-12-03 01:35 — 12-04 | Faza 10 | Ish haqi: oylik, oy sozlamalari va qatorlar, hisob funksiyasi, qoidalar va qulf, to'lovlar, API, "Ish haqi" sahifasi; kompaniya bo'limlari chap menyuga ko'chdi |
+| 2026-12-07 22:19 — 12-08 | Faza 11 | Budjet nazorati: oy kursi, kirim narxi, boshqa xarajatlar daftari, ish haqining ob'ektlar ulushi, budjet hisobi, API, "Budjet" sahifasi, budjet tavsiyalari |
 
 ## Fayllar tarixi
 
@@ -218,6 +219,18 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F164 | `backend/tests/test_payroll_payment.py` | 2026-12-03 13:09 | Faza 10 (10.6) | Write | MODIFIED |
 | F165 | `backend/tests/test_payroll_api.py` | 2026-12-03 13:35 | Faza 10 (10.7) | Write | MODIFIED |
 | F166 | `frontend/js/pages/payroll.js` | 2026-12-04 10:30 | Faza 10 (10.8) | Write | MODIFIED |
+| F167 | `backend/management/migrations/0010_exchange_rate.py` | 2026-12-07 22:19 | Faza 11 (11.2) | buyruq (`makemigrations`); mutatsiya tekshiruvida vaqtincha o'zgartirilib, asliga qaytarilgan | ACTIVE |
+| F168 | `backend/tests/test_exchange_rate.py` | 2026-12-07 22:19 | Faza 11 (11.2) | Write | MODIFIED |
+| F169 | `backend/management/migrations/0011_movement_price.py` | 2026-12-07 22:37 | Faza 11 (11.3) | buyruq (`makemigrations`), keyin qo'lda `RunPython` (mavjud kirimlarga narx) qo'shildi | MODIFIED |
+| F170 | `backend/tests/test_movement_price.py` | 2026-12-07 22:40 | Faza 11 (11.3) | Write | MODIFIED |
+| F171 | `backend/management/migrations/0012_site_expense.py` | 2026-12-07 22:53 | Faza 11 (11.4) | buyruq (`makemigrations`); mutatsiya tekshiruvida vaqtincha o'zgartirilib, asliga qaytarilgan | ACTIVE |
+| F172 | `backend/tests/test_site_expense.py` | 2026-12-07 22:54 | Faza 11 (11.4) | Write | MODIFIED |
+| F173 | `backend/tests/test_site_payroll.py` | 2026-12-07 23:14 | Faza 11 (11.5) | Write | MODIFIED |
+| F174 | `backend/management/budget.py` | 2026-12-07 23:26 | Faza 11 (11.6) | Write | MODIFIED |
+| F175 | `backend/tests/test_budget.py` | 2026-12-07 23:27 | Faza 11 (11.6) | Write | MODIFIED |
+| F176 | `backend/tests/test_budget_api.py` | 2026-12-07 23:47 | Faza 11 (11.7) | Write | MODIFIED |
+| F177 | `frontend/js/pages/budget.js` | 2026-12-08 00:23 | Faza 11 (11.8) | Write | MODIFIED |
+| F178 | `backend/tests/test_budget_tips.py` | 2026-12-08 00:31 | Faza 11 (11.9) | Write | MODIFIED |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -261,3 +274,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C027 | 2026-12-03 | 10.7 | `management/views.py`, `serializers.py`, `urls.py` | Ish haqi API; `workers/{id}/salary/` yo'li `workers/{id}/{action}/` dan oldin | Aks holda "salary" arxivlash amali deb tushunilib 404 berardi |
 | C028 | 2026-12-03 | Menyu | `frontend/js/session.js`, `app.js`, `router.js`, `pages/site-nav.js`, `my-applications.js`, `css/app.css` | Ob'ekt tablari o'rniga chap menyu ("Ariza holati" bilan); `setUser()` — yangi `/me` bilan menyu yangilanadi | Foydalanuvchi so'rovi (D23) |
 | C029 | 2026-12-04 | 10.8 | `frontend/js/pages/payroll.js`, `materials.js` (`apiForm`), `router.js`, `app.js`, `session.js`, `css/app.css` | "Ish haqi" sahifasi va menyu bandi; `apiForm` maydonsiz xatoda server xabarini ko'rsatadi | 10.8 brauzer tekshiruvida bo'sh xabar topildi |
+| C030 | 2026-12-07 | 11.2–11.4 | `management/models.py`, `admin.py`, migratsiyalar `0010`–`0012` | `ExchangeRate` (yopilgan oyda 409), `MaterialMovement.price_usd` (kirimda; mavjud kirimlarga joriy narx), `SiteExpense`; `record_movement` narx qabul qiladi; narx tekshiruvi `_price_or_error` ga ajratildi; admin panelida faqat ko'rish | D24 |
+| C031 | 2026-12-07 | 11.5 | `management/payroll.py`, `models.py` | Ob'ektlarga bo'lish `site_shares` ga ajratildi (`worker_pay` ham ishlatadi); `_month_days` (`month_pay` ham ishlatadi); `site_payroll` | Yopilgan oy summasini qayta hisoblamasdan ob'ektlarga bo'lish uchun |
+| C032 | 2026-12-07 | 11.6–11.7 | `management/budget.py`, `models.py`, `serializers.py`, `views.py`, `urls.py` | Budjet sof hisobi, `budget_of`, `built_percent`; budjet, kurs, xarajatlar API; material tarixida kirim narxi | D24 |
+| C033 | 2026-12-08 | 11.8 | `frontend/js/pages/budget.js`, `material.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | "Budjet" sahifasi va menyu bandi; kirim formasida narx; `.field[hidden]` tuzatildi; chiziq kengligi `style.width` orqali | `display: flex` `hidden`ni bosib ketardi; `style=""` atributini CSP bloklaydi — brauzer tekshiruvida topildi |
+| C034 | 2026-12-08 | 11.9 | `management/recommendations.py`, `tests/test_recommendations.py` | Budjet tavsiyalari (`budget_over`, `budget_80`, `spend_ahead`, `budget_rate_missing`, `receipt_price_missing`); tartib testi yangi info tavsiyasini kutadi | Testdagi narxsiz kirim yangi qoidani to'g'ri ishga tushirdi |
