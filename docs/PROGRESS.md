@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** yo'q — keyingi faza bo'yicha qaror kutilmoqda
+**Hozirgi vazifa:** Faza 10 yakunlandi; keyingi — Faza 11 (budjet nazorati) rejasi, tasdiq kutilmoqda
 
 
 
@@ -24,7 +24,10 @@ Faza F — Frontend (HTML/CSS/JS)             TESTED AND PASSED
 Faza 7 — Loyihani boshqarish                TESTED AND PASSED (7A–7E)
 Faza 8 — Qo'shimcha hujjatlar (litsenziya, loyiha chizmalari)   TESTED AND PASSED
 Faza 9 — BIM (IFC) va 3D ko'rinish          TESTED AND PASSED
-Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE
+Faza 10 — Ish haqi                          TESTED AND PASSED
+Faza 11 — Budjet nazorati                   PLANNED (taklif)
+Faza 12 — Ob'ektlarni boshqarish            PLANNED (taklif)
+Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
 ---
@@ -295,6 +298,41 @@ Bog'liqlik: 9.2 → 9.3 → 9.4 → 9.5 → 9.6 → 9.7 → 9.8 → 9.9 (9.2 va 
 Ma'lum cheklovlar (9): 3D — sxematik ko'rinish (qavatlar qutisi), haqiqiy geometriya emas; juda ko'p qavatda (≈120 dan ortiq) qavat qalinligi 3 birlikka tushadi — sichqoncha bilan aniq bosish qiyin, Tab/Enter va jadval ishlaydi; IFC2X3 / IFC4 dan boshqa sxemalar qabul qilinmaydi; modelning bino tanlovi qavatlar soniga bog'liq.
 
 Topilgan eski xato (Faza 9 ga tegishli emas, 9.8 brauzer tekshiruvida takrorlandi): "Mening arizalarim" (`js/pages/my-applications.js`) yuklanayotganda boshqa sahifaga o'tilsa, kechikkan `/api/auth/me/` javobi yangi sahifa ustidan chiziladi (`stillOn` tekshiruvi yo'q). Tuzatildi (2026-12-03): sahifa boshida hash eslab qolinadi, kech kelgan javob (muvaffaqiyatli yoki xato) foydalanuvchi boshqa sahifada bo'lsa chizilmaydi — TESTED AND PASSED: brauzer 8/8 (sekin javob va sekin 500 xato — BIM sahifasi joyida; sekin javob haqiqatan berilgani ham tekshiriladi; oddiy ochilish), har ikki tekshiruv olib tashlansa test FAIL beradi (2/2 mutatsiya), regressiya 9.9 11/11. Boshqa sahifalar tekshirildi: `admin-list.js` alohida konteynerga chizadi va `requestId` bilan himoyalangan, qolganlarida `stillOn` bor.
+
+---
+
+## Faza 10 — Ish haqi
+
+Nima uchun bu faza (2026-12-03 tahlili): asosiy ustuvorliklar — kompaniya va ob'ektlarni boshqarish, materiallar, davomat,
+ish haqi, xarajat nazorati. Kodda ish haqi umuman yo'q (ishchida stavka yo'q, kechikish narxida hamma kasbga bitta soat
+narxi), `budget_usd` esa hech qayerda ishlatilmaydi. Ish haqi — xarajat nazoratining (Faza 11) asosi. Faza 12 — yangi
+ob'ekt qo'shish va rad etilgan arizani qayta yuborish.
+
+Kelishilgan qarorlar (2026-12-03):
+- **P1 Valyuta — so'm (UZS)**, Decimal, tiyingacha. Budjet USD da — Faza 11 da kurs masalasi hal qilinadi.
+- **P2 Oylik maosh** har ishchiga, tarix bilan; o'zgarish oy boshidan kuchga kiradi (bir oyda bitta oylik).
+- **P3 Hisob — kunlarga mutanosib:** asosiy summa = oylik × "keldi" kunlari ÷ oyning ish kunlari (barcha ob'ektlar bo'yicha).
+  "Kasal" va "ta'tilda" to'lanmaydi (qonunga bog'liq hisob — keyinga, sahifada aniq yoziladi).
+- **P4 Ish kunlari sonini kompaniya kiritadi** (tizim Du–Sh sonini taklif qiladi); oy yopilganda qulflanadi.
+- **P5 Ortiqcha ish — kuniga 8 soatdan ortig'i**: soat narxi = oylik ÷ (ish kunlari × 8), × kompaniya koeffitsienti
+  (kiritilmasa 1.0). Haftalik 40 soat to'lovga ta'sir qilmaydi (6 kunlik haftada oddiy ish ham 48 soat) — ogohlantirish bo'lib qoladi.
+- **P6 Oyni yopish** — summalar saqlanadi (keyin o'zgarmaydi); yopilgan oyning davomati, oyligi va ish kunlari o'zgarmaydi (409).
+  To'lovlar faqat yopilgan oyga, jami hisoblangandan oshmaydi.
+- Soliq va ushlanmalar doiradan tashqarida: "hisoblangan summa, soliqlarsiz".
+
+| № | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 10.1 | Talablarni aniqlash | Qarorlar (P1–P6) yuqorida yozilgan | TESTED AND PASSED |
+| 10.2 | `WorkerSalary` modeli (ishchi, oy, oylik) + migratsiya `management/0007_worker_salary` (faqat jadval qo'shadi) | Oylik 0,01 — 1 mlrd so'm (tiyingacha); ishchi + oy takrorlanmas; oy — 1-kun (o'zbekcha xabar); tarix (yangisi birinchi); kompaniya akkaunti bilan o'chadi; admin faqat ko'radi; hammasi PostgreSQL'da ham (`tests/test_worker_salary.py`, 17 ta; 10 ta mutatsiya, migratsiyada ham, ushlandi); regressiya 68 passed; ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 10.3 | `PayrollMonth` (kompaniya, oy, ish kunlari, koeffitsient, yopilgan vaqt) va `PayrollLine` (yopilgandagi summalar) + migratsiya `management/0008_payroll_month` (faqat jadvallar qo'shadi) | Kompaniya + oy takrorlanmas; oy — 1-kun; ish kunlari 1–31 (bazada) va o'sha oy kunlaridan oshmaydi (kabisa yili hisobga olinadi, o'zbekcha xabar); koeffitsient 1–5, sukut 1; qator: ishchiga bitta, oylik > 0, kunlar ≤ 31, soat va summalar ≥ 0, jami = asosiy + ortiqcha (bazada); qatori bor ishchini o'chirib bo'lmaydi, kompaniya akkaunti bilan hammasi o'chadi; admin faqat ko'radi. Ob'ektlar bo'yicha taqsimot saqlanmaydi — yopilgan oy qulflangani uchun qayta hisoblanadi (Faza 11) (`tests/test_payroll_month.py`, 31 ta; 24 ta mutatsiya ushlandi — birinchi urinishda bittasi o'tib ketdi, takroriy qator testi boshqa summalar bilan kuchaytirildi); regressiya 127 passed; ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 10.4 | Hisoblash `management/payroll.py` (sof funksiya, Django'siz) | `worker_pay()`: asosiy = oylik × "keldi" kunlari ÷ ish kunlari; ortiqcha soat — har kunning 8 dan oshgani (qisqa kun ayirmaydi); ortiqcha ish = soat × (oylik ÷ (ish kunlari × 8)) × koeffitsient, soat narxi yaxlitlanmaydi; natija tiyingacha (ROUND_HALF_UP) bir marta; kasal / ta'til / kelmadi to'lanmaydi; normadan ortiq kun kunlik narxda; oyligi yo'q → `None` + `salary_missing` (kunlar saqlanadi); ob'ektlar ulushi: asosiy — kunlar, ortiqcha — soatlar bo'yicha, tiyingacha kesilib qolgan tiyinlar eng katta ulushga (tenglikda birinchisiga) — yig'indi doim jamiga teng; noto'g'ri argument → `ValueError` (`tests/test_payroll.py`, 22 ta; 16 ta mutatsiya ushlandi; test `split()` da tiyin noto'g'ri tomonga ketishini topdi — tuzatildi) | TESTED AND PASSED |
+| 10.5 | Qoidalar: oylik belgilash, oyni ochish / yopish, yopilgan oyning davomatini qulflash | `management/models.py`: `set_salary`, `payroll_sheet` (yangi oy uchun Du–Sh soni va oldingi oyning koeffitsienti taklif qilinadi), `save_month_settings`, `month_pay`, `close_month`; `save_day` da oy qulfi; `AttendanceView` → 409. Yopish: faqat oy tugagach, ish kunlari saqlangan bo'lsa, bitta tranzaksiyada, ikki marta emas; kelgan kuni bor-u oyligi yo'q ishchi bo'lsa — rad (ismlari bilan). Ro'yxat: oyda davomati borlar + oyligi bor faol ishchilar. Yopilgan oyga (va undan oldingi oylarga) oylik, ish kunlari, davomat → 409. Varaq qatori `select_for_update` bilan qulflanadi — parallel davomat va yopish bir-birini kutadi (ikki tomonlama parallel test) (`tests/test_payroll_rules.py`, 59 ta; 23 ta mutatsiya ushlandi — birinchi urinishda 2 tasi o'tib ketdi, xabar testi va teskari parallel test qo'shildi); regressiya 255 passed | TESTED AND PASSED |
+| 10.6 | To'lovlar (`PayrollPayment`) | `PayrollPayment` (qator, summa, sana) + migratsiya `management/0009_payroll_payment` (faqat jadval qo'shadi); `add_payment`, `lines_with_balance`. Faqat yopilgan oyning qatoriga; summa > 0, tiyingacha (bazada ham > 0); jami to'langan ≤ hisoblangan — oshsa qoldiq ko'rsatiladi, to'liq to'langanda "To'liq to'langan."; sana YYYY-MM-DD, bo'sh → bugun, kelajak va oydan oldingi sana rad; begona kompaniya qatori → 404; qator `select_for_update` bilan qulflanadi (parallel test: ikki to'lov birga ortiqcha to'lay olmaydi); qoldiq saqlanmaydi, hisoblanadi; kompaniya akkaunti bilan o'chadi; admin faqat ko'radi (`tests/test_payroll_payment.py`, 28 ta; 16 ta mutatsiya, migratsiyada ham, ushlandi); regressiya 206 passed; ishlab chiqish bazasiga qo'llandi | TESTED AND PASSED |
+| 10.7 | API: `/api/payroll/?month=`, oylik, yopish, to'lovlar | `GET/PUT /api/payroll/{YYYY-MM}/` (oy jadvali: ochiq oyda jonli hisob, yopiqda saqlangan qatorlar + to'langan / qoldiq; sozlamalar), `POST /api/payroll/{YYYY-MM}/close/`, `GET/POST /api/payroll/lines/{id}/payments/` (201), `GET/PUT /api/workers/{id}/salary/`. Faqat kompaniya akkaunti (tokensiz 401, admin 403); begona ishchi / qator → 404, ma'lumoti chiqmaydi; xatolar maydon ostida (400), yopilgan oy → 409 `detail`; summalar JSON son. Payload: `management/serializers.py` (`payroll_payload`, `line_payments_payload`, `salary_history_payload`) (`tests/test_payroll_api.py`, 38 ta; 15 ta mutatsiyadan 14 tasi ushlandi, 1 tasi natijaga ta'sir qilmaydi — `None`ni 0 deb qo'shish jamini o'zgartirmaydi; birinchi urinishda 2 tasi o'tib ketdi — oyning oxirgi kuni va boshqa qator to'lovlari testlari qo'shildi); regressiya 191 passed | TESTED AND PASSED |
+| 10.8 | Frontend: "Ish haqi" sahifasi, ishchida oylik | `frontend/js/pages/payroll.js` (`#/payroll/YYYY-MM`, `#/payroll` → joriy oy); yon menyuda "Ish haqi" (tasdiqlangan ob'ekti bor kompaniyaga, butun kompaniya uchun). Oy tanlash (‹ › va oy maydoni); sozlamalar (ish kunlari, koeffitsient; saqlanmagan bo'lsa taklif bilan ogohlantirish); ishchilar: kunlar, ortiqcha soat, asosiy + ortiqcha = jami, oyligi yo'qlar qizil; jami / to'langan / qoldiq; "Oyni yopish" (tasdiqlash so'raladi; oy tugamagan yoki sozlama saqlanmagan bo'lsa sababi bilan o'chiq); yopilgan oyda qator bo'yicha to'lov (summa qoldiq bilan to'ldiriladi, tarix); oylik belgilash (ishchi, oy, summa, tarix). Server xatolari maydon ostida, 409 xabari formada. Tuzatildi: `apiForm` maydonsiz xatoda (409) bo'sh xabar ko'rsatardi. Brauzer tekshiruvi 25 holat (menyu, sozlama xatosi, oyligi yo'q bilan yopish rad, oylik → yopish → to'lov → ortiqcha to'lov rad, yopilgan oyga oylik 409, 360 px, noto'g'ri oy, kutilayotgan kompaniyada menyu yo'q, konsol toza) — hammasi o'tdi; `tests/test_frontend.py` 7 passed | TESTED AND PASSED |
+| 10.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat UI: oylik → davomat → hisob → yopish → to'lov; to'liq to'plam o'tadi | TESTED AND PASSED — uchidan-uchigacha (faqat UI) 12/12: "Davomat" sahifasida o'tgan oyga 2 kun (biri 10 soat) → "Ish haqi"da "Oylik kiritilmagan" → oylik 5 200 000 va sozlamalar (26 kun, koeffitsient 2) → 400 000 + 100 000 = 500 000 → oy yopildi → 300 000 va 200 000 to'lov, qoldiq 0, tarixda 2 ta → yopilgan oy davomatini o'zgartirish 409 → summa o'zgarmadi; konsol toza; sinov ma'lumotlari o'chirildi. To'liq to'plam: **1046 passed** (20 daq 38 s; 851 + 195 yangi). Hujjatlar: ARCHITECTURE (API, 4 model, ish haqi oqimi, D22–D23), PROJECT_TREE, CHANGELOG, DEVELOPMENT_HISTORY (F156–F166, C025–C029), PROJECT_OVERVIEW |
+
+Bog'liqlik: 10.2 → 10.3 → 10.4 → 10.5 → 10.6 → 10.7 → 10.8 → 10.9 (`Worker`, `Attendance` ga tayanadi).
 
 ---
 

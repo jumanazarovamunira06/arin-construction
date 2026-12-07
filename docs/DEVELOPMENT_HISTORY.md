@@ -43,6 +43,8 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-02 19:41 | Faza 0 (0.5–0.7) | `docs/PROJECT_TREE.md`, shu fayl, `docs/CHANGELOG.md` |
 | 2026-12-02 20:42 | Faza 0 (0.8) | `LOYIHA_XARITASI.md` o'chirildi |
 | 2026-12-02 (8.1–8.2 vaqti noma'lum); 21:03 — 22:15 | Faza 8 | Ixtiyoriy litsenziya va loyiha chizmalari: validator, modellar va migratsiyalar, ro'yxatdan o'tish, so'rov hajmi chegarasi, admin API, frontend |
+| 2026-12-02 23:28 — 12-03 00:33 | Faza 9 | BIM: IFC o'quvchi, `BimModel`, API, "BIM" bo'limi va izometrik 3D ko'rinish; keyin "Mening arizalarim" poyga xatosi tuzatildi |
+| 2026-12-03 01:35 — 12-04 | Faza 10 | Ish haqi: oylik, oy sozlamalari va qatorlar, hisob funksiyasi, qoidalar va qulf, to'lovlar, API, "Ish haqi" sahifasi; kompaniya bo'limlari chap menyuga ko'chdi |
 
 ## Fayllar tarixi
 
@@ -205,6 +207,17 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F153 | `backend/tests/test_bim_api.py` | 2026-12-03 00:02 | Faza 9 (9.6) | Write | MODIFIED |
 | F154 | `frontend/js/pages/site-bim.js` | 2026-12-03 00:29 | Faza 9 (9.7) | Write | MODIFIED |
 | F155 | `frontend/js/pages/site-bim-3d.js` | 2026-12-03 00:33 | Faza 9 (9.8) | Write | MODIFIED |
+| F156 | `backend/management/migrations/0007_worker_salary.py` | 2026-12-03 01:35 | Faza 10 (10.2) | buyruq (`makemigrations`); vaqt — fayl tizimining yaratilgan vaqti (qayta yozishda o'zgarmaydi) | ACTIVE |
+| F157 | `backend/tests/test_worker_salary.py` | 2026-12-03 01:35 | Faza 10 (10.2) | Write | ACTIVE |
+| F158 | `backend/tests/test_payroll_month.py` | 2026-12-03 01:49 | Faza 10 (10.3) | Write | MODIFIED |
+| F159 | `backend/management/migrations/0008_payroll_month.py` | 2026-12-03 09:56 | Faza 10 (10.3) | buyruq (`makemigrations`); yaratilgan vaqti testdan keyin — sessiya uzilgandan so'ng qayta yaratilgan, aniq sabab yozilmagan | ACTIVE |
+| F160 | `backend/management/payroll.py` | 2026-12-03 10:24 | Faza 10 (10.4) | Write | MODIFIED |
+| F161 | `backend/tests/test_payroll.py` | 2026-12-03 10:24 | Faza 10 (10.4) | Write | MODIFIED |
+| F162 | `backend/tests/test_payroll_rules.py` | 2026-12-03 10:29 | Faza 10 (10.5) | Write | MODIFIED |
+| F163 | `backend/management/migrations/0009_payroll_payment.py` | 2026-12-03 12:53 | Faza 10 (10.6) | buyruq (`makemigrations`) | ACTIVE |
+| F164 | `backend/tests/test_payroll_payment.py` | 2026-12-03 13:09 | Faza 10 (10.6) | Write | MODIFIED |
+| F165 | `backend/tests/test_payroll_api.py` | 2026-12-03 13:35 | Faza 10 (10.7) | Write | MODIFIED |
+| F166 | `frontend/js/pages/payroll.js` | 2026-12-04 10:30 | Faza 10 (10.8) | Write | MODIFIED |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -243,3 +256,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C022 | 2026-12-03 | 9.7 | `frontend/js/api.js`, `router.js`, `app.js`, `site-nav.js`, `admin-detail.js`, `site.js`, `css/app.css` | "BIM" bo'limi; `ApiError.body` (binolar ro'yxati uchun); `download()` eksport qilindi; "Qavatlar" panelida "Modelda" | Yangi sahifa mavjud qismlarni qayta ishlatadi |
 | C023 | 2026-12-03 | 9.8 | `frontend/js/dom.js`, `choices.js`, `pages/site.js`, `css/app.css` | `svg()` yordamchisi (`h()` bilan umumiy `build()`); `FLOOR_STATUSES` va `elementsText` `choices.js` ga ko'chdi | SVG uchun namespace kerak; ikki sahifa bir ro'yxatni ishlatadi, sahifalar orasida aylanma import bo'lmasin |
 | C024 | 2026-12-03 | Xato tuzatish | `frontend/js/pages/my-applications.js` | Kech kelgan `/api/auth/me/` javobi foydalanuvchi boshqa sahifaga o'tgan bo'lsa chizilmaydi | 9.8 brauzer tekshiruvida topilgan poyga (race) xatosi |
+| C025 | 2026-12-03 | 10.2–10.6 | `management/models.py`, `admin.py`, migratsiyalar `0007`–`0009` | `WorkerSalary`, `PayrollMonth`, `PayrollLine`, `PayrollPayment` (PostgreSQL cheklovlari bilan); ish haqi qoidalari; admin panelida faqat ko'rish | D22 |
+| C026 | 2026-12-03 | 10.5 | `management/models.py` (`save_day`), `views.py` | Davomat saqlash oy varag'ini qulflaydi; yopilgan oy davomati → 409 | Yopilgan summa o'zgarmasligi uchun |
+| C027 | 2026-12-03 | 10.7 | `management/views.py`, `serializers.py`, `urls.py` | Ish haqi API; `workers/{id}/salary/` yo'li `workers/{id}/{action}/` dan oldin | Aks holda "salary" arxivlash amali deb tushunilib 404 berardi |
+| C028 | 2026-12-03 | Menyu | `frontend/js/session.js`, `app.js`, `router.js`, `pages/site-nav.js`, `my-applications.js`, `css/app.css` | Ob'ekt tablari o'rniga chap menyu ("Ariza holati" bilan); `setUser()` — yangi `/me` bilan menyu yangilanadi | Foydalanuvchi so'rovi (D23) |
+| C029 | 2026-12-04 | 10.8 | `frontend/js/pages/payroll.js`, `materials.js` (`apiForm`), `router.js`, `app.js`, `session.js`, `css/app.css` | "Ish haqi" sahifasi va menyu bandi; `apiForm` maydonsiz xatoda server xabarini ko'rsatadi | 10.8 brauzer tekshiruvida bo'sh xabar topildi |

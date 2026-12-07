@@ -58,21 +58,22 @@ arin-project/
 │   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
 │   │   └── admin.py
 │   │
-│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9)
-│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates, BimModel va biznes qoidalari (save_bim)
+│   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9, ish haqi — Faza 10)
+│   │   ├── models.py             Floor, Worker, Attendance, Material, MaterialMovement, SiteCostRates, BimModel, WorkerSalary, PayrollMonth, PayrollLine, PayrollPayment va biznes qoidalari (save_bim, set_salary, close_month, add_payment)
+│   │   ├── payroll.py            Ish haqi hisobi — sof funksiya (bazasiz): asosiy, ortiqcha ish, ob'ektlar ulushi
 │   │   ├── ifc.py                IFC (STEP) o'quvchi, kutubxonasiz: binolar → qavatlar → elementlar soni
 │   │   ├── schedule.py           Reja va prognoz — sof funksiyalar (bazasiz, soatsiz)
 │   │   ├── costs.py              Kechikish narxi — sof funksiya
 │   │   ├── recommendations.py    Tavsiyalar qoidalari va /overview/ javobi
 │   │   ├── serializers.py        Kompaniya ko'radigan JSON shakllari
-│   │   ├── views.py              /api/sites/{id}/..., /api/workers/... (yupqa: qoidalar models.py da)
+│   │   ├── views.py              /api/sites/{id}/..., /api/workers/..., /api/payroll/... (yupqa: qoidalar models.py da)
 │   │   ├── urls.py
 │   │   ├── signals.py            Ariza tasdiqlanganda qavatlarni yaratadi
 │   │   └── admin.py              Admin panelida faqat ko'rish
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (851 ta)
+│   └── tests/                    pytest testlari (1046 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -83,7 +84,9 @@ arin-project/
 │       ├── test_workers.py, test_workforce.py, test_workforce_api.py                7C
 │       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
 │       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
-│       └── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
+│       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
+│       └── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
+│           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
 │
 ├── frontend/                     Oddiy HTML/CSS/JS (build yo'q), Django / da beradi
 │   ├── index.html                Yagona sahifa qobig'i
@@ -93,14 +96,15 @@ arin-project/
 │       ├── app.js                Kirish nuqtasi: qobiq, sessiya, router
 │       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
 │       ├── api.js                Backend bilan barcha aloqa: token, avtomatik refresh, xatolar
-│       ├── session.js            Kim kirgani va yuqori paneldagi foydalanuvchi qismi
+│       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi
 │       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
 │       ├── format.js             Sana va son formatlari
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
 │           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza
-│           ├── site-nav.js           Ob'ekt sahifalarining umumiy tepasi va bo'limlar (tabs)
+│           ├── payroll.js            "Ish haqi": oy, sozlamalar, ishchilar summasi, oyni yopish, to'lovlar, oylik belgilash
+│           ├── site-nav.js           Ob'ekt sahifalarining umumiy tepasi (bo'limlar chap menyuda — session.js)
 │           ├── site.js               "Qavatlar": bino, qavat amallari, prognoz
 │           ├── site-overview.js      "Qavatlar" tepasi: tavsiyalar, kechikish narxi, narxlar formasi
 │           ├── workers.js            "Ishchilar"

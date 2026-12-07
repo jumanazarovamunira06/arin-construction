@@ -84,8 +84,13 @@ backend/
 | `/api/sites/{id}/bim/` | GET | ob'ekt egasi, faqat `approved` | `{"model": null}` yoki model: sxema, bino nomi, yuklangan vaqt, qavatlar (raqam, nomi, balandlik, elementlar soni turlari bo'yicha); fayl yo'li berilmaydi |
 | `/api/sites/{id}/bim/` | PUT (multipart) | ob'ekt egasi | `file` (.ifc, IFC2X3/IFC4, ≤ 50 MB), ixtiyoriy `building`; yuklash yoki almashtirish → `{"model"}`; faylda bir nechta bino va tanlanmagan → 400 `building` + `buildings` [{key, name, storeys}]; qavatlar soni ob'ektdagidan farq qilsa → 400 `file` |
 | `/api/sites/{id}/bim/file/` | GET | ob'ekt egasi | Saqlangan IFC: `bim-{id}.ifc`, `nosniff`, `no-store`; model yo'q → 404 |
+| `/api/workers/{id}/salary/` | GET, PUT | kompaniya | Oylik tarixi (yangisi birinchi); `{"month": "YYYY-MM", "monthly_uzs"}` — o'sha oydan boshlab; yopilgan oyga yoki undan oldingisiga → 409 |
+| `/api/payroll/{YYYY-MM}/` | GET, PUT | kompaniya | Oy jadvali: ochiq oyda davomatdan jonli hisob, yopiqda saqlangan qatorlar + to'langan / qoldiq; jami; PUT `{"work_days", "overtime_coefficient"}` → 409 yopilgan oyda |
+| `/api/payroll/{YYYY-MM}/close/` | POST | kompaniya | Oyni yopish: oy tugagan, sozlamalar saqlangan, kelgan har kimning oyligi bor bo'lsa; qatorlar saqlanadi; ikkinchi marta → 409 |
+| `/api/payroll/lines/{id}/payments/` | GET, POST | kompaniya | Qator, qoldiq va to'lovlar; `{"amount_uzs", "paid_on"}` → 201; qoldiqdan ko'p → 400 |
 
 Kompaniya API'sida begona ob'ekt **404** (borligi ham bilinmaydi), o'z tasdiqlanmagan ob'ekti **403**, admin **403**.
+Ish haqida begona ishchi yoki qator ham **404**; yopilgan oyni o'zgartirish **409** (`detail` — sababi).
 `/floors/` javobida `bim` (bino nomi, vaqt yoki `null`) va har qavatda `bim` (modeldagi qavat nomi, elementlar yoki `null`) bor.
 Har o'zgarishdan keyin javob `GET` bilan bir xil — sahifa doim yangi ma'lumotdan qayta chiziladi.
 
@@ -105,6 +110,10 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | `management` | `MaterialMovement` | Material daftari: "keldi" / "ishlatildi", miqdor > 0, sana, izoh |
 | `management` | `BimModel` | Ob'ektning IFC modeli (bitta, almashtiriladi): fayl (`documents/bim/`), sxema (IFC2X3 / IFC4), tanlangan bino (GlobalId + nom), qavatlar xulosasi (JSON: nomi, balandligi, elementlar soni) |
 | `management` | `SiteCostRates` | Ob'ekt narxlari (bitta yozuv): ishchi soati, texnika / kun, jarima / kun — har biri ixtiyoriy, ≥ 0 |
+| `management` | `WorkerSalary` | Ishchining oyligi (so'm) va qaysi oydan kuchga kirishi; ishchi + oy takrorlanmas — tarix saqlanadi |
+| `management` | `PayrollMonth` | Kompaniyaning oyi: ish kunlari (1–31), ortiqcha ish koeffitsienti (1–5), yopilgan vaqt |
+| `management` | `PayrollLine` | Yopilgan oydagi ishchi summasi: oylik, kelgan kunlar, ortiqcha soat, asosiy, ortiqcha, jami (= asosiy + ortiqcha, bazada) |
+| `management` | `PayrollPayment` | Qatorga to'lov: summa > 0, sana; qoldiq saqlanmaydi, hisoblanadi |
 
 ### Bog'liqliklar
 
@@ -184,6 +193,26 @@ faqat bino, qavat (`IfcBuildingStorey`) va qavatdagi elementlar soni kerak, geom
 
 Modelning N-qavati ob'ektning N-qavatiga mos keladi (pastdan yuqoriga, balandlik tartibida).
 
+### Ish haqi (`management/payroll.py`, `set_salary`, `close_month`, `add_payment`)
+
+Oylik ishchiga bir marta yoziladi va keyingi oylarga o'tadi (yangi yozuv faqat o'zgarganda). Hisob davomatdan:
+
+- **asosiy** = oylik × "keldi" kunlari ÷ oyning ish kunlari (kasal, ta'til, kelmadi — to'lanmaydi; normadan ortiq kun ham kunlik narxda);
+- **ortiqcha ish** = har kunning 8 soatdan oshgan soatlari × soat narxi (oylik ÷ (ish kunlari × 8)) × koeffitsient;
+- natija tiyingacha bir marta yaxlitlanadi (ROUND_HALF_UP); soliq va ushlanmalar hisoblanmaydi.
+
+```
+Ochiq oy:   davomat ─┐
+            oylik  ──┼─► month_pay() → payroll.worker_pay() → jonli summa (saqlanmaydi)
+            sozlama ─┘
+Yopish:     close_month() — bitta tranzaksiya, varaq qatori qulflanadi → PayrollLine (har ishchiga)
+Yopiq oy:   davomat / oylik / sozlama → 409;  PayrollPayment → qoldiq = jami − to'langan
+```
+
+Bir vaqtdagi so'rovlar: davomat saqlash, oylik, sozlama, yopish — hammasi o'sha oyning `PayrollMonth` qatorini
+`select_for_update` bilan qulflaydi; to'lov esa `PayrollLine` qatorini. Shuning uchun yopish paytida saqlanayotgan
+davomat yo yopishdan oldin kiradi, yo 409 oladi; ikki to'lov birga qoldiqdan oshib ketolmaydi (D22).
+
 ### Ro'yxatdan o'tish oqimi
 
 ```
@@ -244,4 +273,6 @@ Kompaniya bu manzillarga murojaat qilsa — **403**.
 | D19 | Kechikish narxi faqat foydalanuvchi kiritgan narxlardan; kiritilmagan narx `null` ("noma'lum"), hech qachon 0 emas; ish soati — kalendar kuniga (davomat yozilgan kunga emas); tavsiyalar belgilangan qoidalar ("AI" deb atalmaydi) va serverda hisoblanadi | Taxminiy raqam aniq ko'rinmasligi kerak: $0 "zarar yo'q" deb o'qiladi. Kechikish kalendar kunlarida, shuning uchun soat ham kalendar kuniga (aks holda ~7/6 ortiqcha). Qoidalar bitta joyda, frontend ularni takrorlamaydi |
 | D20 | Litsenziya va loyiha chizmalari **ixtiyoriy**; eski arizalardan hech narsa so'ralmaydi, admin "yuborilmagan" ko'radi; chizma — bitta PDF ≤ 50 MB, boshqa hujjatlar ≤ 10 MB; butun so'rov ≤ 100 MB (`RequestSizeLimitMiddleware`, `Content-Length` bo'yicha); litsenziya raqami takrorlanmas (PostgreSQL shartli UNIQUE + `Company.clean()` xatoni maydon ostiga qo'yadi) | Litsenziyaning majburiyligi yuristdan aniqlanmagan — majburiy qilish keyin oson, aksincha qiyin. Fayl Django'da diskka yozilib, keyin tekshiriladi — shuning uchun hajm tana o'qilishidan oldin to'xtatiladi (productionda nginx `client_max_body_size` ham). Shartli UNIQUE xatosi Django'da formaga umumiy bo'ladi; oldindan tekshiruv foydalanuvchiga aniq maydonni ko'rsatadi, cheklov esa bir vaqtdagi ikki so'rovdan himoya qiladi |
 | D21 | BIM: IFC fayl serverda **kutubxonasiz** o'qiladi (faqat bino → qavat → elementlar soni); ob'ektga bitta model, almashtiriladi; fayl `documents/bim/` da, xulosa JSON maydonda; model qavatlari soni ob'ektnikiga teng bo'lishi shart; faylda bir nechta bino bo'lsa foydalanuvchi tanlaydi (server ro'yxat beradi); 3D — kutubxonasiz izometrik SVG, qavat rangi 4D holatdan | `ifcopenshell` kabi kutubxona katta va geometriya uchun — bizga faqat sanash kerak; yangi bog'liqlik yo'q. Teng qavatlar soni 4D (qavat holati) va modelni bir-biriga bog'lash uchun; noto'g'ri bino tanlansa xato emas, aniq rad. Three.js o'rniga SVG: CSP (inline style yo'q) saqlanadi, telefonda yengil. **Cheklov:** 3D — sxematik qutilar, haqiqiy geometriya emas; "kim yukladi" saqlanmaydi (kompaniyada bitta foydalanuvchi) |
+| D22 | Ish haqi: ishchiga **oylik** (tarix bilan, oy boshidan kuchga kiradi); hisob davomatdan, kunlarga mutanosib; ortiqcha ish — faqat kuniga 8 soatdan oshgani, koeffitsient kompaniyada (1–5); hisob — sof funksiya (`payroll.py`); oy **yopilganda** summalar `PayrollLine` ga yoziladi va oy qulflanadi (davomat, oylik, sozlama → 409); to'lov faqat yopilgan oyga, jami ≤ hisoblangan; qoldiq saqlanmaydi | Foydalanuvchi tanlovi (P1–P6, `PROGRESS.md`). Yopilgan summalar saqlanmasa, keyingi tahrir to'langan pulni o'zgartirib yuborar edi. Qoldiqni hisoblash — eskirib qolmaydi. Qulf `PayrollMonth` qatorida, chunki tekshiruv ("oy yopilganmi") va yozuv bitta tranzaksiyada bo'lishi kerak. **Cheklov:** soliq va ushlanmalar yo'q; xato to'lovni o'chirish yo'q; ob'ektlar bo'yicha taqsimot saqlanmaydi (yopilgan oy o'zgarmagani uchun qayta hisoblanadi — Faza 11) |
+| D23 | Kompaniya bo'limlari **chap menyuda** (telefonda tepada, bitta qator); "Ariza holati" va "Ish haqi" (butun kompaniya) — ob'ekt bo'limlaridan oldin; menyu `/api/auth/me/` dagi tasdiqlangan ob'ektlardan chiziladi | Foydalanuvchi so'rovi: barcha bo'limlar doim ko'rinsin. Ish haqi bitta ob'ektga tegishli emas, shuning uchun ob'ekt tablari ichiga sig'maydi |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

@@ -8,6 +8,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali 
 qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi), **Fixed** (tuzatildi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
+## 2026-12-04
+
+### Added
+- **Ish haqi (Faza 10).** 2026-12-03 da boshlangan.
+  - Ishchiga oylik (so'm) — qaysi oydan kuchga kirishi bilan, tarix saqlanadi.
+  - Oy hisobi davomatdan: asosiy (kelgan kunlarga mutanosib) + ortiqcha ish (kuniga 8 soatdan oshgani × koeffitsient). Ish kunlari va koeffitsientni kompaniya kiritadi, tizim dushanba–shanba sonini taklif qiladi.
+  - Oyni yopish: summalar saqlanadi, oy qulflanadi. Oy tugamaguncha, sozlamalar saqlanmaguncha yoki kelgan ishchining oyligi kiritilmaguncha yopilmaydi.
+  - To'lovlar: yopilgan oyda ishchi bo'yicha, qoldiqdan ko'p emas; to'langan va qoldiq ko'rinadi.
+  - "Ish haqi" sahifasi va API: `/api/payroll/{YYYY-MM}/`, `/close/`, `/api/payroll/lines/{id}/payments/`, `/api/workers/{id}/salary/` (D22).
+
+### Changed
+- Kompaniya bo'limlari tepadagi tablar o'rniga **chap menyuda**, doim ko'rinadi; "Ariza holati" va "Ish haqi" ham shu menyuda (D23). Ob'ekt sahifalaridagi "← Mening arizalarim" havolasi olib tashlandi.
+- Yopilgan oyning davomatini o'zgartirib bo'lmaydi (409).
+
+### Fixed
+- Formalar server maydonsiz xato qaytarganda (masalan, 409) bo'sh xabar ko'rsatardi — endi sababi chiqadi (materiallar formalari ham).
+
+### Security
+- Ish haqi faqat o'z kompaniyasiga ko'rinadi: begona ishchi va qator — 404, admin — 403.
+- Oyni yopish, oylik, sozlama, davomat va to'lov bir vaqtda kelsa, bazada qator qulfi bilan navbatma-navbat bajariladi — yopilgan oy summasi o'zgarmaydi, ortiqcha to'lov yozilmaydi.
+
 ## 2026-12-03
 
 ### Added

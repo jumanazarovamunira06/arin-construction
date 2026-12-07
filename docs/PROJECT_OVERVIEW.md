@@ -46,14 +46,18 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 2. **Kirish** — admin va kompaniya uchun JWT orqali.
 3. **Admin tekshiruvi** — arizani tasdiqlash yoki sabab bilan rad etish.
 4. **Sun'iy yo'ldosh tasviri** — hujjatdagi koordinatalar bo'yicha joyni ko'rish.
+5. **Qavatlar (4D)** — har qavat holati (reja / jarayonda / to'xtatilgan / qabul qilingan), foiz, tugash prognozi.
+6. **Ishchilar va davomat** — kompaniya ishchilari, kunlik davomat (soat bilan), haftalik ko'rinish.
+7. **Materiallar** — kirim / sarf daftari, qoldiq, necha kunga yetishi.
+8. **Kechikish narxi va tavsiyalar** — kunlik narxlar bo'yicha kechikish qiymati, qoidalarga asoslangan maslahatlar.
+9. **BIM** — IFC modelni yuklash, qavatlar bilan bog'lash, izometrik 3D ko'rinish.
+10. **Ish haqi** — oylik, davomatdan oy hisobi (ortiqcha ish bilan), oyni yopish, to'lovlar va qoldiq.
 
-**Keyingi bosqichlar** (MVP'da bor, Django'ga ko'chiriladi):
+**Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 
-- Delay-Cost hisoblash (Oltin uchburchak), tugash sanasi prognozi, qavatlar grafigi;
-- AI tavsiyalar ("Zaxira ishchi yuboring", "Armatura buyurtma qiling");
-- ishchilar davomati va charchoq, materiallar zaxirasi, moliya;
-- IFC (BIM) faylni o'qish va 3D model;
-- telefon kamerasi orqali AI bilan odamlarni sanash.
+- budjet nazorati — ish haqi, materiallar va kechikish xarajatlarini ob'ekt budjeti bilan solishtirish (Faza 11);
+- ob'ektlarni boshqarish — yangi ob'ekt qo'shish va rad etilgan arizani qayta yuborish (Faza 12);
+- MVP'dagi qolgan g'oyalar (kamera orqali odamlarni sanash va boshqalar) — hali rejaga kiritilmagan.
 
 **Cheklov:** ruxsatnoma va kadastrni davlat reyestri bilan avtomatik solishtirish imkoni yo'q
 (ochiq API mavjud emas). Hujjatlarni admin qo'lda tekshiradi.
@@ -71,4 +75,4 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 ## Hozirgi holat
 
 - **MVP** (hakaton uchun): FastAPI + SQLite, bitta `main.py` va `static/` — ishlaydi, namuna sifatida saqlanadi.
-- **Asosiy backend**: Django + PostgreSQL'ga o'tish boshlandi. Batafsil — `docs/PROGRESS.md`.
+- **Asosiy backend**: Django + PostgreSQL — yuqoridagi 1–10 funksiyalar ishlaydi (Faza 1–10). Batafsil — `docs/PROGRESS.md`.
