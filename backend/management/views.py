@@ -19,14 +19,15 @@ from sites.permissions import HasApprovedSite
 
 from .models import (
     BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, PayrollClosedError, PayrollLine,
-    SiteCostRates, Worker, add_material, add_payment, add_worker, close_month, delete_material, delete_movement,
-    edit_material, edit_worker, parse_month, record_movement, save_bim, save_cost_rates, save_day,
-    save_month_settings, set_salary, set_worker_active,
+    SiteCostRates, SiteExpense, Worker, add_expense, add_material, add_payment, add_worker, close_month,
+    delete_expense, delete_material, delete_movement, edit_material, edit_worker, parse_month, record_movement,
+    save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    WorkerSerializer, attendance_sheet, bim_payload, building_choice_payload, floors_payload, line_payments_payload,
-    material_history, materials_payload, payroll_payload, salary_history_payload, single_material, week_payload,
+    WorkerSerializer, attendance_sheet, bim_payload, budget_payload, building_choice_payload, expenses_payload,
+    floors_payload, line_payments_payload, material_history, materials_payload, payroll_payload, rate_payload,
+    salary_history_payload, single_material, week_payload,
 )
 
 ACTIONS = {
@@ -251,7 +252,8 @@ class MaterialDetailView(_OwnSiteView):
 
 class MaterialMovementsView(_OwnSiteView):
     """GET /api/sites/{id}/materials/{mid}/movements/  -- the material and its book
-    POST ... {"kind": "receipt"|"usage", "quantity", "date" (default today), "note"}  -> 201, the updated book"""
+    POST ... {"kind": "receipt"|"usage", "quantity", "date" (default today), "note",
+              "price_usd" (receipts only; left out: the material's price, null: unknown)}  -> 201, the updated book"""
 
     def get(self, request, pk, material_id):
         site = self.get_site(pk)
@@ -434,3 +436,65 @@ class PayrollPaymentsView(APIView):
         except ValidationError as exc:
             return invalid(exc)
         return Response(line_payments_payload(line), status=status.HTTP_201_CREATED)
+
+
+# --- budget, rates, expenses (11.7) ----------------------------------------------------------
+
+class BudgetView(_OwnSiteView):
+    """GET /api/sites/{id}/budget/  -- spent vs budget in USD, by kind and month; estimates and gaps listed apart"""
+
+    def get(self, request, pk):
+        return Response(budget_payload(self.get_site(pk)))
+
+
+class RateView(APIView):
+    """GET /api/rates/{YYYY-MM}/  -- {"month", "uzs_per_usd" (null: not entered), "locked"}
+    PUT /api/rates/{YYYY-MM}/  {"uzs_per_usd": 12800}  -- 409 once the month's payroll is closed"""
+    permission_classes = [IsCompany]
+
+    def get(self, request, month):
+        try:
+            day = parse_month(month)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(rate_payload(request.user.company, day))
+
+    def put(self, request, month):
+        try:
+            day = parse_month(month)
+            set_rate(request.user.company, day, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        except PayrollClosedError as exc:
+            return closed(exc)
+        return Response(rate_payload(request.user.company, day))
+
+
+class ExpenseListView(_OwnSiteView):
+    """GET /api/sites/{id}/expenses/  -- the book, newest first
+    POST /api/sites/{id}/expenses/  {"kind", "amount_uzs", "date" (default today), "note"}  -> 201, the updated book"""
+
+    def get(self, request, pk):
+        return Response(expenses_payload(self.get_site(pk)))
+
+    def post(self, request, pk):
+        site = self.get_site(pk)
+        try:
+            add_expense(site, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(expenses_payload(site), status=status.HTTP_201_CREATED)
+
+
+class ExpenseDetailView(_OwnSiteView):
+    """DELETE /api/sites/{id}/expenses/{eid}/  -- a wrong entry -> the updated book"""
+
+    def delete(self, request, pk, expense_id):
+        site = self.get_site(pk)
+        try:
+            delete_expense(site, expense_id)
+        except SiteExpense.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(expenses_payload(site))

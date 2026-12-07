@@ -1,7 +1,7 @@
 """What the site manager should do today — fixed rules over the site's own data (not "AI").
 
 Each rule looks at one source the earlier modules keep: the forecast (7B), stopped floors (7A),
-material stock (7D), weekly hours and today's sheet (7C), and the cost rates (7E). Every tip carries a level,
+material stock (7D), weekly hours and today's sheet (7C), the cost rates (7E), and the budget (11). Every tip carries a level,
 a stable code (for tests and the page), an Uzbek text and a link to the section where it can be acted on.
 Only this site's data is read (workers: this company's), so nothing of another company can leak into a tip.
 """
@@ -11,13 +11,15 @@ from django.utils import timezone
 
 from .costs import DelayCost, delay_cost
 from .models import (
-    LOW_STOCK_DAYS, WEEK_LIMIT, Attendance, Floor, SiteCostRates, Worker, labor_hours_per_day, materials_overview,
-    week_summary,
+    LOW_STOCK_DAYS, WEEK_LIMIT, Attendance, Floor, SiteCostRates, Worker, budget_of, labor_hours_per_day,
+    materials_overview, week_summary,
 )
 from .serializers import site_schedule
 
 LEVELS = ("danger", "warn", "info", "ok")      # shown in this order: the most urgent first
 PART_LABELS = {"labor": "ishchi soati", "machinery": "texnika", "penalty": "jarima"}
+MONTHS = ("Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr",
+          "Dekabr")
 
 
 def usd(value: Decimal) -> str:
@@ -90,6 +92,30 @@ def _attendance_tips(site, today) -> list[dict]:
     return []
 
 
+def _budget_tips(site) -> list[dict]:
+    """B5 warnings, and the gaps that make the spent figure too low (a month without a rate, a receipt without a price)."""
+    b = budget_of(site)
+    tips = []
+    if "over_budget" in b.warnings:
+        tips.append(tip("danger", "budget_over", f"Budjet tugadi: {num(b.spent_percent)}% sarflandi "
+                                                 f"({usd(b.spent_usd)}), ortiqcha {usd(-b.remaining_usd)}.", "/budget"))
+    elif "budget_80" in b.warnings:
+        tips.append(tip("warn", "budget_80", f"Budjetning {num(b.spent_percent)}% sarflandi — qoldi {usd(b.remaining_usd)}.",
+                        "/budget"))
+    if "ahead_of_progress" in b.warnings:
+        tips.append(tip("warn", "spend_ahead", f"Xarajat qurilishdan oldinda: sarflangan {num(b.spent_percent)}%, "
+                                               f"qurilgan {num(b.built_percent)}%. Xarajatlarni tekshiring.", "/budget"))
+    if b.missing_rate_months:
+        months = ", ".join(f"{MONTHS[m.month - 1]} {m.year}" for m in b.missing_rate_months)
+        tips.append(tip("info", "budget_rate_missing", f"Kurs kiritilmagan: {months} — so'mdagi xarajatlar budjetga "
+                                                       "kirmadi.", "/budget"))
+    if b.unpriced_receipts:
+        tips.append(tip("info", "receipt_price_missing", f"Narxsiz kirim: {b.unpriced_receipts} ta "
+                                                         f"({', '.join(b.unpriced_materials)}) — budjetga kirmadi.",
+                        "/materials"))
+    return tips
+
+
 def _rates_tips(rates) -> list[dict]:
     missing = [label for field, label in (("labor_usd_hour", "ishchi soati"), ("machinery_usd_day", "texnika ijarasi"),
                                           ("penalty_usd_day", "jarima"))
@@ -114,7 +140,7 @@ def site_overview(site, today=None) -> dict:
         rates.machinery_usd_day if rates else None,
         rates.penalty_usd_day if rates else None,
     )
-    tips = (_schedule_tips(schedule, cost, len(floors)) + _stopped_floor_tips(floors, cost)
+    tips = (_schedule_tips(schedule, cost, len(floors)) + _stopped_floor_tips(floors, cost) + _budget_tips(site)
             + _material_tips(site, today) + _overtime_tips(site, today)
             + _attendance_tips(site, today) + _rates_tips(rates))
     if not any(t["level"] in ("danger", "warn") for t in tips):

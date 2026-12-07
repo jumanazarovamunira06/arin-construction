@@ -1,9 +1,10 @@
 from django.urls import path
 
 from .views import (
-    AttendanceView, AttendanceWeekView, BimFileView, BimView, CostRatesView, FloorActionView, FloorListView, FloorProgressView,
-    MaterialDetailView, MaterialListView, MaterialMovementsView, MovementDetailView, OverviewView, PayrollCloseView,
-    PayrollMonthView, PayrollPaymentsView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
+    AttendanceView, AttendanceWeekView, BimFileView, BimView, BudgetView, CostRatesView, ExpenseDetailView,
+    ExpenseListView, FloorActionView, FloorListView, FloorProgressView, MaterialDetailView, MaterialListView,
+    MaterialMovementsView, MovementDetailView, OverviewView, PayrollCloseView, PayrollMonthView, PayrollPaymentsView,
+    RateView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
 )
 
 # Mounted at /api/ (config/urls.py).
@@ -22,6 +23,9 @@ urlpatterns = [
     path("sites/<int:pk>/cost-rates/", CostRatesView.as_view(), name="site-cost-rates"),
     path("sites/<int:pk>/bim/", BimView.as_view(), name="site-bim"),
     path("sites/<int:pk>/bim/file/", BimFileView.as_view(), name="site-bim-file"),
+    path("sites/<int:pk>/budget/", BudgetView.as_view(), name="site-budget"),
+    path("sites/<int:pk>/expenses/", ExpenseListView.as_view(), name="site-expenses"),
+    path("sites/<int:pk>/expenses/<int:expense_id>/", ExpenseDetailView.as_view(), name="site-expense"),
     path("workers/", WorkerListView.as_view(), name="workers"),
     path("workers/<int:worker_id>/", WorkerDetailView.as_view(), name="worker-detail"),
     path("workers/<int:worker_id>/salary/", WorkerSalaryView.as_view(), name="worker-salary"),   # before <action>
@@ -29,4 +33,5 @@ urlpatterns = [
     path("payroll/lines/<int:line_id>/payments/", PayrollPaymentsView.as_view(), name="payroll-payments"),
     path("payroll/<str:month>/", PayrollMonthView.as_view(), name="payroll-month"),
     path("payroll/<str:month>/close/", PayrollCloseView.as_view(), name="payroll-close"),
+    path("rates/<str:month>/", RateView.as_view(), name="rate-month"),
 ]

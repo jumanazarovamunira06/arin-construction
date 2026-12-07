@@ -1,8 +1,8 @@
 from django.contrib import admin
 
 from .models import (
-    Attendance, BimModel, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment, SiteCostRates,
-    Worker, WorkerSalary,
+    Attendance, BimModel, ExchangeRate, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment,
+    SiteCostRates, SiteExpense, Worker, WorkerSalary,
 )
 
 
@@ -96,3 +96,15 @@ class PayrollLineAdmin(ReadOnlyAdmin):
 class PayrollPaymentAdmin(ReadOnlyAdmin):
     list_display = ["line", "amount_uzs", "paid_on"]
     search_fields = ["line__worker__full_name", "line__payroll_month__company__name"]
+
+
+@admin.register(ExchangeRate)
+class ExchangeRateAdmin(ReadOnlyAdmin):
+    list_display = ["company", "month", "uzs_per_usd"]
+
+
+@admin.register(SiteExpense)
+class SiteExpenseAdmin(ReadOnlyAdmin):
+    list_display = ["site", "date", "kind", "amount_uzs"]
+    list_filter = ["kind"]
+    search_fields = ["site__name", "site__company__name"]

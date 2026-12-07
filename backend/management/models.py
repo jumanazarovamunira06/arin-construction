@@ -2,6 +2,7 @@
 the cost rates for the delay estimate, the site's BIM (IFC) model."""
 import calendar
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -17,8 +18,9 @@ from core.storage import DocumentUploadPath
 from core.validators import IFC_SCHEMAS, validate_ifc
 from sites.models import FLOORS_MAX, FLOORS_MIN, ConstructionSite
 
+from . import budget
 from .ifc import IfcError, read_ifc
-from .payroll import Day, WorkerPay, worker_pay
+from .payroll import Day, WorkerPay, site_shares, worker_pay
 
 MIN_STOP_REASON = 5
 MAX_STOP_REASON = 1000
@@ -529,6 +531,9 @@ class MaterialMovement(models.Model):
     quantity = models.DecimalField("miqdor", max_digits=12, decimal_places=3)
     date = models.DateField("sana")
     note = models.CharField("izoh", max_length=300, blank=True)
+    # receipts only: the unit price when it arrived (B2), so a later price change never rewrites past costs
+    price_usd = models.DecimalField("kirim narxi (USD, birlik uchun)", max_digits=12, decimal_places=2,
+                                    null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -538,6 +543,8 @@ class MaterialMovement(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(kind__in=["receipt", "usage"]), name="movement_kind_valid"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="movement_quantity_positive"),
+            models.CheckConstraint(condition=Q(price_usd__isnull=True) | Q(kind="receipt", price_usd__gte=0),
+                                   name="movement_price_receipt_only"),
         ]
 
     def __str__(self):
@@ -549,6 +556,8 @@ class MaterialMovement(models.Model):
             errors["quantity"] = "Miqdor 0 dan katta bo'lsin."
         if self.date and self.date > timezone.localdate():
             errors["date"] = "Kelajakdagi kun uchun yozib bo'lmaydi."
+        if self.price_usd is not None and self.kind != self.Kind.RECEIPT:
+            errors["price_usd"] = "Narx faqat kirim (keldi) uchun yoziladi."
         if errors:
             raise ValidationError(errors)
 
@@ -577,6 +586,18 @@ def _decimal_places(value: Decimal) -> int:
     return max(0, -value.normalize().as_tuple().exponent)
 
 
+def _price_or_error(raw) -> tuple[Decimal | None, str | None]:
+    """A price in USD per unit: empty -> (None, None) (optional), else (price, None) or (None, Uzbek message)."""
+    if raw is None or raw == "":
+        return None, None
+    price = _to_decimal(raw)
+    if price is None:
+        return None, "Narx son ko'rinishida yozilsin."
+    if not Decimal("0") <= price <= PRICE_MAX or _decimal_places(price) > 2:
+        return None, "Narx 0 yoki undan katta, ko'pi bilan 2 xonali kasr bo'lsin."
+    return price, None
+
+
 def _material_details(data) -> dict:
     """Only the editable fields, checked for type and precision here so every message is Uzbek and exact."""
     if not isinstance(data, dict):
@@ -589,17 +610,11 @@ def _material_details(data) -> dict:
             else:
                 errors[field] = "Matn ko'rinishida yozing."
     if "price_usd" in data:
-        raw = data["price_usd"]
-        if raw is None or raw == "":
-            details["price_usd"] = None                 # price is optional
+        price, error = _price_or_error(data["price_usd"])
+        if error:
+            errors["price_usd"] = error
         else:
-            price = _to_decimal(raw)
-            if price is None:
-                errors["price_usd"] = "Narx son ko'rinishida yozilsin."
-            elif not Decimal("0") <= price <= PRICE_MAX or _decimal_places(price) > 2:
-                errors["price_usd"] = "Narx 0 yoki undan katta, ko'pi bilan 2 xonali kasr bo'lsin."
-            else:
-                details["price_usd"] = price
+            details["price_usd"] = price                # None: price is optional
     if errors:
         raise ValidationError(errors)
     return details
@@ -698,7 +713,9 @@ def _parse_date(raw):
 
 
 def record_movement(site, material_id: int, data) -> MaterialMovement:
-    """data: {"kind": "receipt" | "usage", "quantity": 12.5, "date": "2026-12-02" (default today), "note": ""}.
+    """data: {"kind": "receipt" | "usage", "quantity": 12.5, "date": "2026-12-02" (default today), "note": "",
+    "price_usd": 95.5}. price_usd — receipts only, the unit price on arrival; left out -> the material's current price,
+    null / "" -> unknown.
 
     The stock must not go below zero on ANY day, not only today: a back-dated use before the delivery
     arrived ("used on the 3rd" when it came on the 5th) would leave today's total right but the history false.
@@ -712,10 +729,18 @@ def record_movement(site, material_id: int, data) -> MaterialMovement:
     if not isinstance(note, str):
         raise ValidationError({"note": ["Matn ko'rinishida yozing."]})
     quantity, day = _parse_quantity(data.get("quantity")), _parse_date(data.get("date"))
+    price, price_error = _price_or_error(data.get("price_usd"))
+    if kind == MaterialMovement.Kind.USAGE and (price is not None or price_error):
+        raise ValidationError({"price_usd": ["Narx faqat kirim (keldi) uchun yoziladi."]})
+    if price_error:
+        raise ValidationError({"price_usd": [price_error]})
     with transaction.atomic():
         # the lock makes two simultaneous "used 5 t" on a 6 t stock wait for each other
         material = Material.objects.select_for_update().get(pk=material_id, site=site)
-        movement = MaterialMovement(material=material, kind=kind, quantity=quantity, date=day, note=note.strip())
+        if kind == MaterialMovement.Kind.RECEIPT and "price_usd" not in data:
+            price = material.price_usd
+        movement = MaterialMovement(material=material, kind=kind, quantity=quantity, date=day, note=note.strip(),
+                                    price_usd=price)
         movement.full_clean()
         if kind == MaterialMovement.Kind.USAGE:
             usable = _usable_on(material, day)
@@ -1192,11 +1217,17 @@ def save_month_settings(company, month: date, data) -> PayrollMonth:
     return sheet
 
 
+def _month_days(company, month: date) -> dict[int, list[Day]]:
+    """worker id -> the worker's attendance in the month, on any of the company's sites."""
+    days: dict[int, list[Day]] = defaultdict(list)
+    for a in Attendance.objects.filter(worker__company=company, date__range=(month, month_end(month))):
+        days[a.worker_id].append(Day(a.site_id, a.status, a.hours))
+    return days
+
+
 def month_pay(company, sheet: PayrollMonth) -> list[tuple[Worker, WorkerPay]]:
     """Live pay of the month for every worker who has attendance in it, or is active and has a salary."""
-    days: dict[int, list[Day]] = defaultdict(list)
-    for a in Attendance.objects.filter(worker__company=company, date__range=(sheet.month, month_end(sheet.month))):
-        days[a.worker_id].append(Day(a.site_id, a.status, a.hours))
+    days = _month_days(company, sheet.month)
     salaries = salaries_in_effect(company, sheet.month)
     workers = Worker.objects.filter(company=company).filter(Q(pk__in=days) | Q(is_active=True, pk__in=salaries))
     return [(w, worker_pay(salaries.get(w.pk), sheet.work_days, sheet.overtime_coefficient, days[w.pk]))
@@ -1229,6 +1260,40 @@ def close_month(company, month: date, today=None) -> PayrollMonth:
         sheet.closed_at = timezone.now()
         sheet.save(update_fields=["closed_at"])
     return sheet
+
+
+@dataclass(frozen=True)
+class SitePayrollMonth:
+    month: date
+    closed: bool             # False: a live estimate ("hisoblanmoqda"), not part of the actual cost (B4)
+    total_uzs: Decimal       # this site's share; workers without a salary are not in it
+    salary_missing: int      # open month only: workers present on the site who have no salary yet
+
+
+def site_payroll(site) -> list[SitePayrollMonth]:
+    """The site's share of the company payroll, month by month (only months with someone present on the site).
+
+    Closed month: every stored PayrollLine is split over the worker's sites (base by days, overtime by hours, B4),
+    so the shares of one line add up to its total exactly; the attendance of a closed month cannot change, so the
+    split never changes either. Open month: the live pay of the month, split the same way."""
+    company = site.company
+    months = list(Attendance.objects.filter(site=site, status=Attendance.Status.PRESENT).dates("date", "month"))
+    closed = {m.month: m for m in PayrollMonth.objects.filter(company=company, month__in=months,
+                                                               closed_at__isnull=False)}
+    result = []
+    for month in months:
+        if month in closed:
+            days = _month_days(company, month)
+            shares = [site_shares(line.base_uzs, line.overtime_uzs, days[line.worker_id])
+                      for line in closed[month].lines.all()]
+        else:
+            shares = [pay.sites for _, pay in month_pay(company, payroll_sheet(company, month))]
+        mine = [s for worker_shares in shares for s in worker_shares if s.site_id == site.pk]
+        result.append(SitePayrollMonth(
+            month, month in closed,
+            sum((s.total_uzs for s in mine if s.total_uzs is not None), Decimal("0.00")),
+            sum(1 for s in mine if s.total_uzs is None)))
+    return result
 
 
 # --- payments (10.6) --------------------------------------------------------------------------
@@ -1293,3 +1358,153 @@ def add_payment(company, line_id: int, data, today=None) -> PayrollPayment:
                                    f"Qoldiq {balance} so'm: undan ko'p to'lab bo'lmaydi."})
         payment.save()
     return payment
+
+
+# --- exchange rate (11.2) ---------------------------------------------------------------------
+
+RATE_MIN_UZS, RATE_MAX_UZS = Decimal("1"), Decimal("1000000")   # so'm for 1 $: a wide band, catches only nonsense
+
+
+class ExchangeRate(models.Model):
+    """The company's rate for one month: 1 $ = uzs_per_usd so'm (B1). So'm costs of that month are converted with it
+    to compare them with the site budget (USD). Entered by the company; no outside service."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="exchange_rates")
+    month = models.DateField("oy")
+    uzs_per_usd = models.DecimalField("1 $ necha so'm", max_digits=12, decimal_places=2, validators=[
+        MinValueValidator(RATE_MIN_UZS), MaxValueValidator(RATE_MAX_UZS)])
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "valyuta kursi"
+        verbose_name_plural = "valyuta kurslari"
+        ordering = ["company", "-month"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "month"], name="rate_one_per_company_month"),
+            models.CheckConstraint(condition=Q(month__day=1), name="rate_month_first_day"),
+            models.CheckConstraint(condition=Q(uzs_per_usd__gte=RATE_MIN_UZS, uzs_per_usd__lte=RATE_MAX_UZS),
+                                   name="rate_in_range"),
+        ]
+
+    def __str__(self):
+        return f"{self.company} — {self.month:%m.%Y}: 1 $ = {self.uzs_per_usd} so'm"
+
+    def clean(self):
+        if self.month and self.month.day != 1:
+            raise ValidationError({"month": "Kurs oy uchun kiritiladi: sana oyning 1-kuni bo'lishi kerak."})
+
+
+def set_rate(company, month: date, data) -> ExchangeRate:
+    """{"uzs_per_usd": 12800} -> the month's rate (replaces an earlier one). Refused (409) once the month's payroll is
+    closed: its so'm amounts are final, so their dollar value must not move either."""
+    if not isinstance(data, dict):
+        raise ValidationError({"uzs_per_usd": "Ma'lumot obyekt ko'rinishida yuborilsin."})
+    value = _to_decimal(data.get("uzs_per_usd"))
+    if value is None:
+        raise ValidationError({"uzs_per_usd": "Kursni son ko'rinishida yozing."})
+    with transaction.atomic():
+        # the same row lock as attendance and closing: a rate cannot slip in while the month is being closed
+        sheet = PayrollMonth.objects.select_for_update().filter(company=company, month=month).first()
+        if sheet and sheet.is_closed:
+            raise PayrollClosedError(_closed_message(month, "kursni"))
+        rate = (ExchangeRate.objects.filter(company=company, month=month).first()
+                or ExchangeRate(company=company, month=month))
+        rate.uzs_per_usd = value
+        rate.full_clean(exclude=["company"], validate_unique=False)
+        rate.save()
+    return rate
+
+
+# --- other site expenses (11.4) ---------------------------------------------------------------
+
+EXPENSE_MAX_UZS = Decimal("100000000000")   # 100 mlrd so'm in one entry: more is a typing error (extra zeros)
+
+
+class SiteExpense(models.Model):
+    """Money spent on a site besides wages and materials (B3): machinery hire, subcontractors, transport, other.
+    In so'm; converted with the month's rate for the budget (B1). A wrong entry is deleted and written again."""
+
+    class Kind(models.TextChoices):
+        EQUIPMENT = "equipment", "Texnika"
+        SUBCONTRACT = "subcontract", "Subpudrat"
+        TRANSPORT = "transport", "Transport"
+        OTHER = "other", "Boshqa"
+
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="expenses")
+    date = models.DateField("sana")
+    kind = models.CharField("turi", max_length=20, choices=Kind.choices)
+    amount_uzs = models.DecimalField("summa, so'm", max_digits=14, decimal_places=2, validators=[
+        MinValueValidator(Decimal("0.01")), MaxValueValidator(EXPENSE_MAX_UZS)])
+    note = models.CharField("izoh", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ob'ekt xarajati"
+        verbose_name_plural = "ob'ekt xarajatlari"
+        ordering = ["-date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=["equipment", "subcontract", "transport", "other"]),
+                                   name="expense_kind_valid"),
+            models.CheckConstraint(condition=Q(amount_uzs__gt=0, amount_uzs__lte=EXPENSE_MAX_UZS),
+                                   name="expense_amount_in_range"),
+        ]
+
+    def __str__(self):
+        return f"{self.site} — {self.date} — {self.get_kind_display()} {self.amount_uzs} so'm"
+
+    def clean(self):
+        if self.date and self.date > timezone.localdate():
+            raise ValidationError({"date": "Kelajakdagi kun uchun xarajat yozib bo'lmaydi."})
+
+
+def _require_approved_for_expenses(site):
+    if site.status != ConstructionSite.Status.APPROVED:
+        raise ValidationError({"site": ["Xarajatlar faqat tasdiqlangan ob'ekt uchun yoziladi."]})
+
+
+def add_expense(site, data) -> SiteExpense:
+    """{"kind": "equipment", "amount_uzs": 2500000, "date": "2026-12-05" (default today), "note": "kran, 2 kun"}."""
+    _require_approved_for_expenses(site)
+    if not isinstance(data, dict):
+        raise ValidationError({"kind": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    errors = {}
+    kind, note = data.get("kind"), data.get("note", "")
+    if kind not in SiteExpense.Kind.values:
+        errors["kind"] = ["Turini tanlang: texnika, subpudrat, transport yoki boshqa."]
+    amount = _to_decimal(data.get("amount_uzs"))
+    if amount is None:
+        errors["amount_uzs"] = ["Summani son ko'rinishida yozing."]
+    if not isinstance(note, str):
+        errors["note"] = ["Matn ko'rinishida yozing."]
+    if errors:
+        raise ValidationError(errors)
+    expense = SiteExpense(site=site, kind=kind, amount_uzs=amount, date=_parse_date(data.get("date")),
+                          note=" ".join(note.split()))
+    expense.full_clean(exclude=["site"])
+    expense.save()
+    return expense
+
+
+def delete_expense(site, expense_id: int) -> None:
+    """A wrong entry. Another site's (or another company's) entry raises SiteExpense.DoesNotExist (404)."""
+    _require_approved_for_expenses(site)
+    SiteExpense.objects.get(pk=expense_id, site=site).delete()
+
+
+# --- budget (11.6) ----------------------------------------------------------------------------
+
+def built_percent(site) -> Decimal:
+    """Average of the floor percentages, 1 decimal — the same figure the floors page shows."""
+    progress = list(Floor.objects.filter(site=site).values_list("progress", flat=True))
+    return Decimal(str(round(sum(progress) / len(progress), 1))) if progress else Decimal("0")
+
+
+def budget_of(site) -> budget.Budget:
+    """Collect the site's costs from the database and hand them to the pure budget calculation."""
+    receipts = [budget.Receipt(month_start(m.date), m.material.name, m.quantity, m.price_usd)
+                for m in MaterialMovement.objects.filter(material__site=site, kind=MaterialMovement.Kind.RECEIPT)
+                .select_related("material")]
+    payroll = [budget.PayrollShare(p.month, p.closed, p.total_uzs, p.salary_missing) for p in site_payroll(site)]
+    expenses = [budget.Expense(month_start(e.date), e.kind, e.amount_uzs) for e in SiteExpense.objects.filter(site=site)]
+    rates = dict(ExchangeRate.objects.filter(company=site.company).values_list("month", "uzs_per_usd"))
+    return budget.site_budget(site.budget_usd, built_percent(site), receipts, payroll, expenses, rates)

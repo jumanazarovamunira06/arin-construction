@@ -72,13 +72,11 @@ def split(total: Decimal, weights: list) -> list[Decimal]:
     return parts
 
 
-def worker_pay(monthly_uzs: Decimal | None, work_days: int, overtime_coefficient: Decimal, days: list[Day]) -> WorkerPay:
-    """days: the worker's attendance in the month (any sites). work_days >= 1, overtime_coefficient >= 1."""
-    if work_days < 1:
-        raise ValueError("work_days must be at least 1")
-    if overtime_coefficient < 1:
-        raise ValueError("overtime_coefficient must be at least 1")
+def site_shares(base: Decimal | None, overtime: Decimal | None, days: list[Day]) -> tuple[SiteShare, ...]:
+    """Split a worker's month amounts over the sites: base by present days, overtime by overtime hours (B4).
 
+    The parts add up to `base` and `overtime` exactly. Used for live pay and, later, for the stored amounts of a
+    closed month — same days and same amounts give the same split. None amounts (no salary) give None parts."""
     site_days: dict[int, int] = defaultdict(int)
     site_overtime: dict[int, Decimal] = defaultdict(Decimal)
     for day in days:
@@ -87,18 +85,30 @@ def worker_pay(monthly_uzs: Decimal | None, work_days: int, overtime_coefficient
         site_days[day.site_id] += 1
         site_overtime[day.site_id] += max(day.hours - DAY_HOURS, Decimal("0"))
     site_ids = sorted(site_days)
-    present_days = sum(site_days.values())
-    overtime_hours = sum(site_overtime.values(), Decimal("0"))
+    if base is None:
+        return tuple(SiteShare(s, site_days[s], site_overtime[s], None, None, None) for s in site_ids)
+    base_parts = split(base, [site_days[s] for s in site_ids])
+    overtime_parts = split(overtime, [site_overtime[s] for s in site_ids])
+    return tuple(SiteShare(s, site_days[s], site_overtime[s], b, o, b + o)
+                 for s, b, o in zip(site_ids, base_parts, overtime_parts))
+
+
+def worker_pay(monthly_uzs: Decimal | None, work_days: int, overtime_coefficient: Decimal, days: list[Day]) -> WorkerPay:
+    """days: the worker's attendance in the month (any sites). work_days >= 1, overtime_coefficient >= 1."""
+    if work_days < 1:
+        raise ValueError("work_days must be at least 1")
+    if overtime_coefficient < 1:
+        raise ValueError("overtime_coefficient must be at least 1")
+
+    present = [d for d in days if d.status == PRESENT]
+    present_days = len(present)
+    overtime_hours = sum((max(d.hours - DAY_HOURS, Decimal("0")) for d in present), Decimal("0"))
 
     if monthly_uzs is None:
-        sites = tuple(SiteShare(s, site_days[s], site_overtime[s], None, None, None) for s in site_ids)
-        return WorkerPay(None, present_days, overtime_hours, None, None, None, sites)
+        return WorkerPay(None, present_days, overtime_hours, None, None, None, site_shares(None, None, days))
 
     base = money(monthly_uzs * present_days / work_days)
     hourly = monthly_uzs / (work_days * DAY_HOURS)   # not rounded: rounding happens once, on the result
     overtime = money(overtime_hours * hourly * overtime_coefficient)
-    base_parts = split(base, [site_days[s] for s in site_ids])
-    overtime_parts = split(overtime, [site_overtime[s] for s in site_ids])
-    sites = tuple(SiteShare(s, site_days[s], site_overtime[s], b, o, b + o)
-                  for s, b, o in zip(site_ids, base_parts, overtime_parts))
-    return WorkerPay(monthly_uzs, present_days, overtime_hours, base, overtime, base + overtime, sites)
+    return WorkerPay(monthly_uzs, present_days, overtime_hours, base, overtime, base + overtime,
+                     site_shares(base, overtime, days))

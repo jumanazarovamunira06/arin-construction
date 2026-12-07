@@ -1,14 +1,15 @@
 """What the company sees: floors (each floor, its actions, a summary, the schedule), workers, attendance, materials,
 the BIM model."""
 from dataclasses import asdict
+from decimal import Decimal
 
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
-    DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, BimModel, Floor, Material, Worker,
-    lines_with_balance, materials_overview, month_end, month_pay, payroll_sheet, suggested_work_days, week_bounds,
+    DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, BimModel, ExchangeRate, Floor, Material,
+    PayrollMonth, SiteExpense, Worker, budget_of, lines_with_balance, materials_overview, month_end, month_pay, payroll_sheet, suggested_work_days, week_bounds,
     week_summary,
 )
 from .schedule import FloorFacts, build_schedule
@@ -177,6 +178,7 @@ def material_history(site, material_id) -> dict:
         "movements": [{
             "id": m.pk, "kind": m.kind, "kind_label": m.get_kind_display(), "quantity": _number(m.quantity, 3),
             "date": m.date.isoformat(), "note": m.note,
+            "price_usd": _number(m.price_usd, 2),   # receipts: the unit price at arrival (None: unknown)
         } for m in material.movements.all()],
     }
 
@@ -256,3 +258,60 @@ def salary_history_payload(worker) -> dict:
     return {"worker": WorkerSerializer(worker).data,
             "salaries": [{"month": f"{s.month:%Y-%m}", "monthly_uzs": _number(s.monthly_uzs, 2)}
                          for s in worker.salaries.all()]}
+
+
+# --- budget, rates, expenses (11.7) ----------------------------------------------------------
+
+def _usd(value):
+    return _number(value, 2)
+
+
+def budget_payload(site) -> dict:
+    """The site's budget: totals, kinds, months (oldest first) and what is missing. Money as JSON numbers."""
+    b = budget_of(site)
+    locked = set(PayrollMonth.objects.filter(company=site.company, closed_at__isnull=False)
+                 .values_list("month", flat=True))
+    return {
+        "site": {"id": site.pk, "name": site.name},
+        "budget_usd": _usd(b.budget_usd), "spent_usd": _usd(b.spent_usd), "remaining_usd": _usd(b.remaining_usd),
+        "spent_percent": _number(b.spent_percent, 1), "built_percent": _number(b.built_percent, 1),
+        "by_kind": {k: _usd(v) for k, v in b.by_kind.items()},
+        "months": [{
+            "month": f"{m.month:%Y-%m}",
+            "uzs_per_usd": _usd(m.uzs_per_usd),
+            "rate_locked": m.month in locked,          # payroll closed: the rate can no longer change (409)
+            "kinds": {k: _usd(v) for k, v in m.kinds.items()},   # null: so'm amount without a rate
+            "total_usd": _usd(m.total_usd),
+            "payroll_open": m.payroll_open,
+            "payroll_estimate_usd": _usd(m.payroll_estimate_usd),
+            "missing_rate": m.missing_rate,
+        } for m in b.months],
+        "estimate_usd": _usd(b.estimate_usd),
+        "salary_missing": b.salary_missing,
+        "missing_rate_months": [f"{m:%Y-%m}" for m in b.missing_rate_months],
+        "unpriced_receipts": b.unpriced_receipts,
+        "unpriced_materials": list(b.unpriced_materials),
+        "warnings": list(b.warnings),
+    }
+
+
+def rate_payload(company, month) -> dict:
+    rate = ExchangeRate.objects.filter(company=company, month=month).first()
+    return {
+        "month": f"{month:%Y-%m}",
+        "uzs_per_usd": _usd(rate.uzs_per_usd) if rate else None,
+        "locked": PayrollMonth.objects.filter(company=company, month=month, closed_at__isnull=False).exists(),
+    }
+
+
+def expenses_payload(site) -> dict:
+    """The site's other-expense book, newest first, with the kinds to choose from."""
+    expenses = list(SiteExpense.objects.filter(site=site))
+    return {
+        "site": {"id": site.pk, "name": site.name},
+        "today": timezone.localdate().isoformat(),   # the latest date an entry may have
+        "kinds": [{"value": v, "label": label} for v, label in SiteExpense.Kind.choices],
+        "expenses": [{"id": e.pk, "date": e.date.isoformat(), "kind": e.kind, "kind_label": e.get_kind_display(),
+                      "amount_uzs": _number(e.amount_uzs, 2), "note": e.note} for e in expenses],
+        "total_uzs": _number(sum((e.amount_uzs for e in expenses), Decimal("0")), 2),
+    }

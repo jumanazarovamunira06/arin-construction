@@ -225,7 +225,9 @@ def test_most_urgent_first(site):
     MaterialMovement.objects.create(material=cement, kind="receipt", quantity=1, date=TODAY - timedelta(days=1))
     MaterialMovement.objects.create(material=cement, kind="usage", quantity=1, date=TODAY)
     Worker.objects.create(company=site.company, full_name="Ali Valiyev", trade="concrete")
-    assert codes(site) == ["late", "floor_stopped", "material_low", "attendance_missing", "rates_missing"]
+    # the receipt has no price, so the budget rule (11.9) adds its info tip — before attendance, in rule order
+    assert codes(site) == ["late", "floor_stopped", "material_low", "receipt_price_missing", "attendance_missing",
+                           "rates_missing"]
 
 
 def test_a_red_tip_goes_above_a_yellow_rule_written_before_it(site):
