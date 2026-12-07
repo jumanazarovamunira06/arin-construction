@@ -47,7 +47,9 @@ export function apiForm({ className, fields, submitLabel, values, onSubmit, onCa
         placed = true;
       }
       if (!placed) {
-        message.textContent = error.fields ? Object.values(error.fields).flat().join(" ") : error.message;
+        // a refusal without field errors (e.g. 409) carries its reason in the message, not in an empty {}
+        const fieldTexts = Object.values(error.fields ?? {}).flat();
+        message.textContent = fieldTexts.length ? fieldTexts.join(" ") : error.message;
         message.hidden = false;
       }
     } finally {
