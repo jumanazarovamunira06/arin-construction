@@ -2,7 +2,7 @@
 // the real protection is on the server (a company calling an admin API gets 403).
 import { onSessionExpired } from "./api.js";
 import { h, mount } from "./dom.js";
-import { clearUser, getUser, homeFor, renderUserBar } from "./session.js";
+import { clearUser, getUser, homeFor, renderSideNav, renderUserBar } from "./session.js";
 
 // access: "guest" = only when logged out, "company" / "admin" = that role only
 const ROUTES = [
@@ -10,6 +10,7 @@ const ROUTES = [
   { pattern: /^\/login$/, access: "guest", page: "login" },
   { pattern: /^\/register$/, access: "guest", page: "register" },
   { pattern: /^\/my$/, access: "company", page: "myApplications" },
+  { pattern: /^\/payroll(?:\/(\d{4}-\d{2}))?$/, access: "company", page: "payroll" },
   { pattern: /^\/sites\/(\d+)$/, access: "company", page: "site" },
   { pattern: /^\/sites\/(\d+)\/workers$/, access: "company", page: "workers" },
   { pattern: /^\/sites\/(\d+)\/attendance$/, access: "company", page: "attendance" },
@@ -41,13 +42,14 @@ function notFound() {
 }
 
 /**
- * pages: {name: (view, params) => void}. userBar: element for the name + logout button.
+ * pages: {name: (view, params) => void}. userBar: element for the name + logout button; sideNav: the company menu.
  */
-export function startRouter({ view, userBar }, pages) {
+export function startRouter({ view, userBar, sideNav }, pages) {
   async function render() {
     const path = currentPath();
     const user = getUser();
     renderUserBar(userBar);
+    renderSideNav(sideNav);
     for (const route of ROUTES) {
       const match = route.pattern.exec(path);
       if (!match) continue;

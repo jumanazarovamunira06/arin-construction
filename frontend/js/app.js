@@ -10,6 +10,7 @@ import { renderLogin } from "./pages/login.js";
 import { renderMaterialPage } from "./pages/material.js";
 import { renderMaterialsPage } from "./pages/materials.js";
 import { renderMyApplications } from "./pages/my-applications.js";
+import { renderPayrollPage } from "./pages/payroll.js";
 import { renderRegister } from "./pages/register.js";
 import { renderSitePage } from "./pages/site.js";
 import { renderWorkersPage } from "./pages/workers.js";
@@ -19,6 +20,7 @@ import { loadUser } from "./session.js";
 function renderShell(root) {
   const userBar = h("div", { class: "topbar-user", id: "topbar-user" });
   const view = h("main", { class: "view", id: "view" });
+  const sideNav = h("aside", { class: "sidenav-area", id: "sidenav" });
   mount(root,
     h("header", { class: "topbar" },
       h("a", { class: "brand", href: "#/" },
@@ -27,9 +29,9 @@ function renderShell(root) {
       ),
       userBar,
     ),
-    view,
+    h("div", { class: "layout" }, sideNav, view),
   );
-  return { view, userBar };
+  return { view, userBar, sideNav };
 }
 
 const pages = {
@@ -37,6 +39,7 @@ const pages = {
   login: renderLogin,
   register: renderRegister,
   myApplications: renderMyApplications,
+  payroll: renderPayrollPage,
   site: renderSitePage,
   workers: renderWorkersPage,
   attendance: renderAttendancePage,

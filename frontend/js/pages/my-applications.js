@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { STATUS_LABELS } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { setUser } from "../session.js";
 
 const STATUS_TEXT = {
   pending: "Administrator hujjatlaringizni tekshirmoqda. Natija shu sahifada ko'rinadi.",
@@ -44,6 +45,7 @@ export async function renderMyApplications(view) {
     return;
   }
   if (location.hash !== here) return;
+  setUser(me);   // a site approved since login appears in the menu at once
 
   mount(view,
     h("section", { class: "page-head" },

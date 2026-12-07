@@ -238,14 +238,49 @@ td.num, th.num { text-align: right; }
 .stop-field { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .stop-field textarea { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
 
-/* ---- site section tabs ---- */
-.tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tab {
-  padding: 8px 16px; text-decoration: none; font-weight: 600; color: var(--muted);
-  border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap;
+/* ---- company side menu (session.js renderSideNav) ---- */
+.layout { display: flex; align-items: flex-start; max-width: 1320px; margin: 0 auto; }
+.layout .view { flex: 1 1 auto; min-width: 0; margin: 0 auto; }
+.sidenav-area:empty { display: none; }
+.sidenav-area { flex: 0 0 220px; position: sticky; top: 61px; padding: 24px 0 24px 24px; }
+.sidenav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.sidenav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; }
+.sidenav-site {
+  margin: 0 0 4px; padding: 0 12px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.tab:hover { color: var(--green-dark); }
-.tab[aria-current="page"] { color: var(--green-dark); border-bottom-color: var(--green); }
+.sidenav-link {
+  display: block; padding: 9px 12px; border-radius: 8px; text-decoration: none; font-weight: 600; color: var(--ink);
+  border-left: 3px solid transparent;
+}
+.sidenav-link:hover { background: var(--green-soft); color: var(--green-dark); }
+.sidenav-link[aria-current="page"] { background: var(--green-soft); color: var(--green-dark); border-left-color: var(--green); }
+
+/* ---- payroll (pages/payroll.js) ---- */
+.payroll-nav { display: flex; align-items: center; gap: 6px; flex: none; }
+.payroll-nav input { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-head h2 { margin: 0; }
+.pay-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 0 12px; }
+.pay-list { list-style: none; padding: 0; margin: 12px 0; }
+.pay-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 16px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.pay-row:last-child { border-bottom: 0; }
+.pay-missing { background: var(--red-soft); margin: 0 -12px; padding: 12px; border-radius: 8px; border-bottom: 0; }
+.pay-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pay-figures { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.pay-total { font-size: 17px; }
+.pay-due { color: var(--amber); font-weight: 700; }
+.pay-payments { grid-column: 1 / -1; margin-top: 8px; padding: 12px; background: var(--bg); border-radius: 8px; }
+.pay-payments h3 { margin: 0 0 8px; font-size: 15px; }
+.pay-history { list-style: none; padding: 0; margin: 0 0 12px; }
+.pay-history li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.pay-form-fields, .sal-form-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
+.pay-totals { display: grid; grid-template-columns: max-content auto; gap: 4px 16px; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.pay-totals dt { color: var(--muted); }
+.pay-totals dd { margin: 0; font-weight: 700; text-align: right; }
 
 /* ---- workers ---- */
 .worker-form-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 12px; }
@@ -397,9 +432,14 @@ a.seg { text-decoration: none; }
   .att-inputs .att-status { flex: 1; min-width: 0; }
   .att-tools { width: 100%; }
   .att-tools > .btn { flex: 1 1 100%; }
-  /* four sections must fit a 360 px screen without hiding the last one */
-  .tabs { gap: 0; }
-  .tab { flex: 1 1 auto; padding: 8px 6px; font-size: 14px; text-align: center; }
+  /* the side menu goes on top: one scrollable row, so the page itself stays at the top of the screen */
+  .layout { display: block; }
+  .sidenav-area { position: static; padding: 12px 16px 0; }
+  .sidenav { flex-direction: row; align-items: center; overflow-x: auto; }
+  .sidenav-group { display: contents; }
+  .sidenav-site { display: none; }
+  .sidenav-link { white-space: nowrap; padding: 8px 10px; border-left: 0; border-bottom: 3px solid transparent; border-radius: 0; }
+  .sidenav-link[aria-current="page"] { border-bottom-color: var(--green); }
   .mat-row { grid-template-columns: minmax(0, 1fr) auto; }
   .mat-row > .btn { grid-column: 1 / -1; }
   .mat-form-fields, .mv-form-fields { grid-template-columns: 1fr; }
@@ -410,4 +450,9 @@ a.seg { text-decoration: none; }
   .tip { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tip-go { justify-self: start; }
   .rates-form-fields { grid-template-columns: 1fr; }
+  .page-head:has(.payroll-nav) { flex-wrap: wrap; }
+  .pay-settings-fields { grid-template-columns: 1fr 1fr; }
+  .pay-row { grid-template-columns: minmax(0, 1fr); }
+  .pay-figures { align-items: flex-start; text-align: left; }
+  .pay-row > .btn { grid-column: 1 / -1; justify-self: start; }
 }
