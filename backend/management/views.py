@@ -18,14 +18,15 @@ from sites.models import ConstructionSite
 from sites.permissions import HasApprovedSite
 
 from .models import (
-    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, SiteCostRates, Worker,
-    add_material, add_worker, delete_material, delete_movement, edit_material, edit_worker, record_movement,
-    save_bim, save_cost_rates, save_day, set_worker_active,
+    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, PayrollClosedError, PayrollLine,
+    SiteCostRates, Worker, add_material, add_payment, add_worker, close_month, delete_material, delete_movement,
+    edit_material, edit_worker, parse_month, record_movement, save_bim, save_cost_rates, save_day,
+    save_month_settings, set_salary, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    WorkerSerializer, attendance_sheet, bim_payload, building_choice_payload, floors_payload, material_history,
-    materials_payload, single_material, week_payload,
+    WorkerSerializer, attendance_sheet, bim_payload, building_choice_payload, floors_payload, line_payments_payload,
+    material_history, materials_payload, payroll_payload, salary_history_payload, single_material, week_payload,
 )
 
 ACTIONS = {
@@ -94,6 +95,11 @@ class FloorActionView(_SiteFloorsView):
 
 def invalid(exc: ValidationError) -> Response:
     return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+
+
+def closed(exc: PayrollClosedError) -> Response:
+    """The payroll month is closed: its data no longer changes."""
+    return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
 
 
 class WorkerListView(APIView):
@@ -182,6 +188,8 @@ class AttendanceView(_OwnSiteView):
             save_day(site, day, body(request).get("rows"))
         except ValidationError as exc:
             return invalid(exc)
+        except PayrollClosedError as exc:
+            return closed(exc)
         return Response(attendance_sheet(site, day))
 
 
@@ -337,3 +345,92 @@ class BimFileView(_OwnSiteView):
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+# --- payroll (10.7) -------------------------------------------------------------------------
+
+class WorkerSalaryView(APIView):
+    """GET /api/workers/{id}/salary/  -- salary history, newest first
+    PUT /api/workers/{id}/salary/  {"month": "2026-01", "monthly_uzs": 6000000}  -- from that month on; 409 if closed"""
+    permission_classes = [IsCompany]
+
+    def get_worker(self, request, worker_id):
+        try:
+            return Worker.objects.get(pk=worker_id, company=request.user.company)
+        except Worker.DoesNotExist:
+            raise Http404
+
+    def get(self, request, worker_id):
+        return Response(salary_history_payload(self.get_worker(request, worker_id)))
+
+    def put(self, request, worker_id):
+        worker = self.get_worker(request, worker_id)
+        try:
+            set_salary(request.user.company, worker.pk, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        except PayrollClosedError as exc:
+            return closed(exc)
+        return Response(salary_history_payload(worker))
+
+
+class PayrollMonthView(APIView):
+    """GET /api/payroll/{YYYY-MM}/  -- the month: live amounts while open, stored lines and balances once closed
+    PUT /api/payroll/{YYYY-MM}/  {"work_days": 26, "overtime_coefficient": 1.5}  -- 409 if closed"""
+    permission_classes = [IsCompany]
+
+    def get(self, request, month):
+        try:
+            day = parse_month(month)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(payroll_payload(request.user.company, day))
+
+    def put(self, request, month):
+        try:
+            day = parse_month(month)
+            save_month_settings(request.user.company, day, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        except PayrollClosedError as exc:
+            return closed(exc)
+        return Response(payroll_payload(request.user.company, day))
+
+
+class PayrollCloseView(APIView):
+    """POST /api/payroll/{YYYY-MM}/close/  -- store the lines and lock the month; 409 if already closed"""
+    permission_classes = [IsCompany]
+
+    def post(self, request, month):
+        try:
+            day = parse_month(month)
+            close_month(request.user.company, day)
+        except ValidationError as exc:
+            return invalid(exc)
+        except PayrollClosedError as exc:
+            return closed(exc)
+        return Response(payroll_payload(request.user.company, day))
+
+
+class PayrollPaymentsView(APIView):
+    """GET /api/payroll/lines/{id}/payments/  -- the line, its balance and payments
+    POST /api/payroll/lines/{id}/payments/  {"amount_uzs": 500000, "paid_on": "2026-02-05"}  -> 201"""
+    permission_classes = [IsCompany]
+
+    def get_line(self, request, line_id):
+        try:
+            return PayrollLine.objects.select_related("payroll_month").get(
+                pk=line_id, payroll_month__company=request.user.company)
+        except PayrollLine.DoesNotExist:
+            raise Http404
+
+    def get(self, request, line_id):
+        return Response(line_payments_payload(self.get_line(request, line_id)))
+
+    def post(self, request, line_id):
+        line = self.get_line(request, line_id)
+        try:
+            add_payment(request.user.company, line.pk, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(line_payments_payload(line), status=status.HTTP_201_CREATED)

@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import Attendance, BimModel, Floor, Material, MaterialMovement, SiteCostRates, Worker
+from .models import (
+    Attendance, BimModel, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment, SiteCostRates,
+    Worker, WorkerSalary,
+)
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -69,3 +72,27 @@ class BimModelAdmin(ReadOnlyAdmin):
     @admin.display(description="IFC fayl")
     def ifc_file(self, bim):
         return bim.file.name
+
+
+@admin.register(WorkerSalary)
+class WorkerSalaryAdmin(ReadOnlyAdmin):
+    list_display = ["worker", "month", "monthly_uzs", "created_at"]
+    search_fields = ["worker__full_name", "worker__company__name"]
+
+
+@admin.register(PayrollMonth)
+class PayrollMonthAdmin(ReadOnlyAdmin):
+    list_display = ["company", "month", "work_days", "overtime_coefficient", "closed_at"]
+    search_fields = ["company__name"]
+
+
+@admin.register(PayrollLine)
+class PayrollLineAdmin(ReadOnlyAdmin):
+    list_display = ["payroll_month", "worker", "present_days", "overtime_hours", "total_uzs"]
+    search_fields = ["worker__full_name", "payroll_month__company__name"]
+
+
+@admin.register(PayrollPayment)
+class PayrollPaymentAdmin(ReadOnlyAdmin):
+    list_display = ["line", "amount_uzs", "paid_on"]
+    search_fields = ["line__worker__full_name", "line__payroll_month__company__name"]

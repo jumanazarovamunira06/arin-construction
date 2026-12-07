@@ -8,7 +8,8 @@ from rest_framework import serializers
 
 from .models import (
     DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, BimModel, Floor, Material, Worker,
-    materials_overview, week_bounds, week_summary,
+    lines_with_balance, materials_overview, month_end, month_pay, payroll_sheet, suggested_work_days, week_bounds,
+    week_summary,
 )
 from .schedule import FloorFacts, build_schedule
 
@@ -199,3 +200,59 @@ def building_choice_payload(buildings) -> dict:
         "building": [f"Faylda {len(buildings)} ta bino bor: shu ob'ekt qaysi biri ekanini tanlang."],
         "buildings": [{"key": b.key, "name": b.name, "storeys": len(b.storeys)} for b in buildings],
     }
+
+
+# --- payroll (10.7) -------------------------------------------------------------------------
+
+def payroll_line_row(line) -> dict:
+    """A closed month's stored line; `line` comes from lines_with_balance() (paid_uzs, balance_uzs annotated)."""
+    return {
+        "worker": WorkerSerializer(line.worker).data, "line": line.pk, "salary_missing": False,
+        "monthly_uzs": _number(line.monthly_uzs, 2), "present_days": line.present_days,
+        "overtime_hours": _number(line.overtime_hours, 1), "base_uzs": _number(line.base_uzs, 2),
+        "overtime_uzs": _number(line.overtime_uzs, 2), "total_uzs": _number(line.total_uzs, 2),
+        "paid_uzs": _number(line.paid_uzs, 2), "balance_uzs": _number(line.balance_uzs, 2),
+    }
+
+
+def payroll_payload(company, month, today=None) -> dict:
+    """The month as the company sees it: live amounts while open, the stored lines with payments once closed."""
+    today = today or timezone.localdate()
+    sheet = payroll_sheet(company, month)
+    if sheet.is_closed:
+        rows = [payroll_line_row(line) for line in lines_with_balance(sheet)]
+    else:
+        rows = [{
+            "worker": WorkerSerializer(worker).data, "line": None, "salary_missing": pay.salary_missing,
+            "monthly_uzs": _number(pay.monthly_uzs, 2), "present_days": pay.present_days,
+            "overtime_hours": _number(pay.overtime_hours, 1), "base_uzs": _number(pay.base_uzs, 2),
+            "overtime_uzs": _number(pay.overtime_uzs, 2), "total_uzs": _number(pay.total_uzs, 2),
+            "paid_uzs": None, "balance_uzs": None,
+        } for worker, pay in month_pay(company, sheet)]
+
+    def total(key):
+        values = [row[key] for row in rows if row[key] is not None]
+        return round(sum(values), 2) if sheet.is_closed or key == "total_uzs" else None
+
+    return {
+        "month": f"{month:%Y-%m}", "work_days": sheet.work_days, "suggested_work_days": suggested_work_days(month),
+        "overtime_coefficient": _number(sheet.overtime_coefficient, 2), "saved": sheet.pk is not None,
+        "closed": sheet.is_closed, "closed_at": sheet.closed_at.isoformat() if sheet.closed_at else None,
+        "month_ended": month_end(month) < today,
+        "rows": rows,
+        "totals": {"total_uzs": total("total_uzs"), "paid_uzs": total("paid_uzs"), "balance_uzs": total("balance_uzs")},
+    }
+
+
+def line_payments_payload(line) -> dict:
+    """One closed line with its balance and its payments, oldest first."""
+    row = lines_with_balance(line.payroll_month).get(pk=line.pk)
+    return {"month": f"{line.payroll_month.month:%Y-%m}", "line": payroll_line_row(row),
+            "payments": [{"id": p.pk, "amount_uzs": _number(p.amount_uzs, 2), "paid_on": p.paid_on.isoformat()}
+                         for p in line.payments.all()]}
+
+
+def salary_history_payload(worker) -> dict:
+    return {"worker": WorkerSerializer(worker).data,
+            "salaries": [{"month": f"{s.month:%Y-%m}", "monthly_uzs": _number(s.monthly_uzs, 2)}
+                         for s in worker.salaries.all()]}

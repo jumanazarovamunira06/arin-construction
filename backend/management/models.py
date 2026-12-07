@@ -1,13 +1,15 @@
 """Managing an approved site: floors (4D colours: grey / yellow / green / red), workers, daily attendance, materials,
 the cost rates for the delay estimate, the site's BIM (IFC) model."""
-from datetime import date, timedelta
+import calendar
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, models, transaction
-from django.db.models import Min, Q, Sum
-from django.db.models.functions import Lower
+from django.db.models import F, Min, Q, Sum
+from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 
 from companies.models import PHONE_PATTERN, Company
@@ -16,6 +18,7 @@ from core.validators import IFC_SCHEMAS, validate_ifc
 from sites.models import FLOORS_MAX, FLOORS_MIN, ConstructionSite
 
 from .ifc import IfcError, read_ifc
+from .payroll import Day, WorkerPay, worker_pay
 
 MIN_STOP_REASON = 5
 MAX_STOP_REASON = 1000
@@ -374,6 +377,10 @@ def save_day(site, day, rows) -> list[Attendance]:
         raise ValidationError(errors)
 
     with transaction.atomic():
+        # A closed month is final (P6). Locking its sheet also makes a parallel close_month wait for this save.
+        sheet = PayrollMonth.objects.select_for_update().filter(company=site.company, month=month_start(day)).first()
+        if sheet and sheet.is_closed:
+            raise PayrollClosedError(_closed_message(sheet.month, "davomatni"))
         # Lock the workers (in id order, so two requests cannot deadlock): a parallel save on another site
         # waits here, then sees this day's row and is refused, instead of both passing the check.
         workers = {w.pk: w for w in Worker.objects.select_for_update().filter(
@@ -960,3 +967,329 @@ def _chosen_building(buildings, building_key):
     if len(buildings) == 1:
         return buildings[0]
     raise BimBuildingChoice(buildings)
+
+
+# --- payroll (Faza 10) -----------------------------------------------------------------------
+
+SALARY_MAX_UZS = Decimal("1000000000")   # 1 mlrd so'm a month: anything above is a typing error (an extra zero)
+
+
+class WorkerSalary(models.Model):
+    """A worker's monthly salary in so'm, valid from `month` until the worker's next record (P2).
+
+    History is kept, never overwritten: a raise must not change what was earned in earlier months.
+    `month` is always the 1st day of a month — one salary per worker per month.
+    """
+
+    # CASCADE: workers are archived, not deleted; this only goes with the whole company account.
+    worker = models.ForeignKey(Worker, on_delete=models.CASCADE, related_name="salaries")
+    month = models.DateField("oy")
+    monthly_uzs = models.DecimalField("oylik, so'm", max_digits=12, decimal_places=2, validators=[
+        MinValueValidator(Decimal("0.01")), MaxValueValidator(SALARY_MAX_UZS)])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ishchi oyligi"
+        verbose_name_plural = "ishchilar oyligi"
+        ordering = ["worker", "-month"]
+        constraints = [
+            models.UniqueConstraint(fields=["worker", "month"], name="salary_one_per_worker_month"),
+            models.CheckConstraint(condition=Q(month__day=1), name="salary_month_first_day"),
+            models.CheckConstraint(condition=Q(monthly_uzs__gt=0, monthly_uzs__lte=SALARY_MAX_UZS),
+                                   name="salary_amount_in_range"),
+        ]
+
+    def __str__(self):
+        return f"{self.worker} — {self.month:%m.%Y} dan — {self.monthly_uzs} so'm"
+
+    def clean(self):
+        if self.month and self.month.day != 1:
+            raise ValidationError({"month": "Oylik oy boshidan kuchga kiradi: sana oyning 1-kuni bo'lishi kerak."})
+
+
+OVERTIME_COEFFICIENT_MIN, OVERTIME_COEFFICIENT_MAX = Decimal("1"), Decimal("5")
+WORK_DAYS_MIN, WORK_DAYS_MAX = 1, 31
+
+
+class PayrollMonth(models.Model):
+    """The company's payroll sheet for one month: its working-day count (P4), overtime coefficient (P5), and whether
+    it is closed (P6). While open, the amounts are calculated live; closing stores them in PayrollLine for good."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="payroll_months")
+    month = models.DateField("oy")
+    work_days = models.PositiveSmallIntegerField("ish kunlari", validators=[
+        MinValueValidator(WORK_DAYS_MIN), MaxValueValidator(WORK_DAYS_MAX)])
+    overtime_coefficient = models.DecimalField("ortiqcha ish koeffitsienti", max_digits=3, decimal_places=2,
+                                               default=OVERTIME_COEFFICIENT_MIN, validators=[
+        MinValueValidator(OVERTIME_COEFFICIENT_MIN), MaxValueValidator(OVERTIME_COEFFICIENT_MAX)])
+    closed_at = models.DateTimeField("yopilgan", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ish haqi oyi"
+        verbose_name_plural = "ish haqi oylari"
+        ordering = ["company", "-month"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "month"], name="payroll_one_per_company_month"),
+            models.CheckConstraint(condition=Q(month__day=1), name="payroll_month_first_day"),
+            models.CheckConstraint(condition=Q(work_days__gte=WORK_DAYS_MIN, work_days__lte=WORK_DAYS_MAX),
+                                   name="payroll_work_days_range"),
+            models.CheckConstraint(condition=Q(overtime_coefficient__gte=OVERTIME_COEFFICIENT_MIN,
+                                               overtime_coefficient__lte=OVERTIME_COEFFICIENT_MAX),
+                                   name="payroll_overtime_coefficient_range"),
+        ]
+        # Not a CHECK (needs calendar arithmetic), enforced in clean(): work_days <= the days of that month.
+
+    def __str__(self):
+        return f"{self.company} — {self.month:%m.%Y}"
+
+    @property
+    def is_closed(self) -> bool:
+        return self.closed_at is not None
+
+    def clean(self):
+        if not self.month:
+            return
+        if self.month.day != 1:
+            raise ValidationError({"month": "Oy sanasi oyning 1-kuni bo'lishi kerak."})
+        days_in_month = calendar.monthrange(self.month.year, self.month.month)[1]
+        if self.work_days and self.work_days > days_in_month:
+            raise ValidationError({"work_days": f"Bu oyda {days_in_month} kun bor: ish kunlari undan ko'p bo'lolmaydi."})
+
+
+class PayrollLine(models.Model):
+    """One worker's amounts of a closed month, stored at closing so that a paid sum never changes afterwards (P6).
+
+    base = salary × present days ÷ work days (P3); overtime = hours over 8 a day × hourly equivalent × coefficient (P5).
+    """
+
+    payroll_month = models.ForeignKey(PayrollMonth, on_delete=models.CASCADE, related_name="lines")
+    # RESTRICT (as attendance): a worker with paid history is archived, not deleted; the company account still can be.
+    worker = models.ForeignKey(Worker, on_delete=models.RESTRICT, related_name="payroll_lines")
+    monthly_uzs = models.DecimalField("oylik, so'm", max_digits=12, decimal_places=2)
+    present_days = models.PositiveSmallIntegerField("kelgan kunlar")
+    overtime_hours = models.DecimalField("ortiqcha soat", max_digits=5, decimal_places=1)
+    base_uzs = models.DecimalField("asosiy, so'm", max_digits=14, decimal_places=2)
+    overtime_uzs = models.DecimalField("ortiqcha ish, so'm", max_digits=14, decimal_places=2)
+    total_uzs = models.DecimalField("jami, so'm", max_digits=14, decimal_places=2)
+
+    class Meta:
+        verbose_name = "ish haqi qatori"
+        verbose_name_plural = "ish haqi qatorlari"
+        ordering = ["payroll_month", "worker__full_name", "worker_id"]
+        constraints = [
+            models.UniqueConstraint(fields=["payroll_month", "worker"], name="payroll_line_one_per_worker"),
+            models.CheckConstraint(condition=Q(monthly_uzs__gt=0), name="payroll_line_salary_positive"),
+            models.CheckConstraint(condition=Q(present_days__lte=WORK_DAYS_MAX), name="payroll_line_days_range"),
+            models.CheckConstraint(condition=Q(overtime_hours__gte=0, base_uzs__gte=0, overtime_uzs__gte=0),
+                                   name="payroll_line_not_negative"),
+            models.CheckConstraint(condition=Q(total_uzs=F("base_uzs") + F("overtime_uzs")),
+                                   name="payroll_line_total_is_sum"),
+        ]
+
+    def __str__(self):
+        return f"{self.payroll_month} — {self.worker} — {self.total_uzs} so'm"
+
+
+# --- payroll rules (10.5) ---------------------------------------------------------------------
+
+class PayrollClosedError(Exception):
+    """The month is closed: its attendance, salaries and settings no longer change (the API answers 409)."""
+
+
+def month_start(day: date) -> date:
+    return day.replace(day=1)
+
+
+def month_end(month: date) -> date:
+    return month.replace(day=calendar.monthrange(month.year, month.month)[1])
+
+
+def parse_month(raw) -> date:
+    """"2026-01" -> date(2026, 1, 1); anything else is a 400 on "month"."""
+    try:
+        month = datetime.strptime(raw, "%Y-%m").date() if isinstance(raw, str) else None
+    except ValueError:
+        month = None
+    if month is None:
+        raise ValidationError({"month": "Oy YYYY-MM ko'rinishida bo'lsin."})
+    if not 2000 <= month.year <= 2100:
+        raise ValidationError({"month": "Oy 2000–2100 yillar oralig'ida bo'lsin."})
+    return month
+
+
+def suggested_work_days(month: date) -> int:
+    """Monday to Saturday days of the month (a 6-day week, P4); the company corrects it for holidays."""
+    return sum(1 for d in range(1, month_end(month).day + 1) if month.replace(day=d).weekday() < 6)
+
+
+def salaries_in_effect(company, month: date) -> dict[int, Decimal]:
+    """worker id -> the salary valid in `month` (the worker's latest record from that month or before)."""
+    rows = (WorkerSalary.objects.filter(worker__company=company, month__lte=month)
+            .order_by("worker_id", "-month").distinct("worker_id").values_list("worker_id", "monthly_uzs"))
+    return dict(rows)
+
+
+def payroll_sheet(company, month: date) -> PayrollMonth:
+    """The month's sheet; a month never saved yet comes back unsaved, with suggested values: the Mon–Sat day count
+    and the coefficient of the company's latest earlier month (1 when there is none)."""
+    sheet = PayrollMonth.objects.filter(company=company, month=month).first()
+    if sheet:
+        return sheet
+    earlier = PayrollMonth.objects.filter(company=company, month__lt=month).order_by("-month").first()
+    return PayrollMonth(company=company, month=month, work_days=suggested_work_days(month),
+                        overtime_coefficient=earlier.overtime_coefficient if earlier else OVERTIME_COEFFICIENT_MIN)
+
+
+def _closed_message(month: date, what: str) -> str:
+    return f"{month:%m.%Y} oyi yopilgan: {what} o'zgartirib bo'lmaydi."
+
+
+def set_salary(company, worker_id: int, data) -> WorkerSalary:
+    """{"month": "2026-01", "monthly_uzs": 6000000} -> the worker's salary from that month on (replaces that
+    month's record). Refused (409) when the month or any later month is closed: that would rewrite paid months.
+    Another company's worker raises Worker.DoesNotExist (404)."""
+    if not isinstance(data, dict):
+        raise ValidationError({"month": "Ma'lumot obyekt ko'rinishida yuborilsin."})
+    month = parse_month(data.get("month"))
+    amount = _to_decimal(data.get("monthly_uzs"))
+    if amount is None:
+        raise ValidationError({"monthly_uzs": "Oylikni son ko'rinishida yozing."})
+    with transaction.atomic():
+        worker = Worker.objects.get(pk=worker_id, company=company)
+        # lock the sheets this salary would reach, so a month cannot be closed meanwhile (same order as close_month)
+        later = list(PayrollMonth.objects.select_for_update().filter(company=company, month__gte=month).order_by("month"))
+        closed = next((s for s in later if s.is_closed), None)
+        if closed:
+            raise PayrollClosedError(_closed_message(closed.month, "undan oldingi oylarning oyligini"))
+        salary = WorkerSalary.objects.filter(worker=worker, month=month).first() or WorkerSalary(worker=worker, month=month)
+        salary.monthly_uzs = amount
+        salary.full_clean(exclude=["worker"], validate_unique=False)
+        salary.save()
+    return salary
+
+
+def save_month_settings(company, month: date, data) -> PayrollMonth:
+    """{"work_days": 26, "overtime_coefficient": 1.5} -> the saved sheet; 409 when the month is closed."""
+    if not isinstance(data, dict):
+        raise ValidationError({"work_days": "Ma'lumot obyekt ko'rinishida yuborilsin."})
+    work_days, coefficient = data.get("work_days"), _to_decimal(data.get("overtime_coefficient", 1))
+    errors = {}
+    if not _is_id(work_days):
+        errors["work_days"] = "Ish kunlari butun son bo'lsin."
+    if coefficient is None:
+        errors["overtime_coefficient"] = "Koeffitsient son bo'lsin."
+    if errors:
+        raise ValidationError(errors)
+    with transaction.atomic():
+        sheet = PayrollMonth.objects.select_for_update().filter(company=company, month=month).first()
+        if sheet and sheet.is_closed:
+            raise PayrollClosedError(_closed_message(month, "ish kunlari va koeffitsientni"))
+        sheet = sheet or PayrollMonth(company=company, month=month)
+        sheet.work_days, sheet.overtime_coefficient = work_days, coefficient
+        sheet.full_clean(exclude=["company"], validate_unique=False)
+        sheet.save()
+    return sheet
+
+
+def month_pay(company, sheet: PayrollMonth) -> list[tuple[Worker, WorkerPay]]:
+    """Live pay of the month for every worker who has attendance in it, or is active and has a salary."""
+    days: dict[int, list[Day]] = defaultdict(list)
+    for a in Attendance.objects.filter(worker__company=company, date__range=(sheet.month, month_end(sheet.month))):
+        days[a.worker_id].append(Day(a.site_id, a.status, a.hours))
+    salaries = salaries_in_effect(company, sheet.month)
+    workers = Worker.objects.filter(company=company).filter(Q(pk__in=days) | Q(is_active=True, pk__in=salaries))
+    return [(w, worker_pay(salaries.get(w.pk), sheet.work_days, sheet.overtime_coefficient, days[w.pk]))
+            for w in workers]
+
+
+def close_month(company, month: date, today=None) -> PayrollMonth:
+    """Store every worker's amounts in PayrollLine and lock the month (P6), all in one transaction.
+
+    Only after the month has ended, only with saved work days, and only when everybody who came to work has a
+    salary — otherwise their pay would silently be left out."""
+    today = today or timezone.localdate()
+    if month_end(month) >= today:
+        raise ValidationError({"month": "Oy tugamaguncha uni yopib bo'lmaydi."})
+    with transaction.atomic():
+        sheet = PayrollMonth.objects.select_for_update().filter(company=company, month=month).first()
+        if sheet is None:
+            raise ValidationError({"work_days": "Avval oyning ish kunlarini saqlang."})
+        if sheet.is_closed:
+            raise PayrollClosedError(f"{month:%m.%Y} oyi allaqachon yopilgan.")
+        pays = month_pay(company, sheet)
+        missing = [w.full_name for w, pay in pays if pay.salary_missing and pay.present_days]
+        if missing:
+            raise ValidationError({"salary": f"Oylik kiritilmagan: {', '.join(missing)}."})
+        PayrollLine.objects.bulk_create([
+            PayrollLine(payroll_month=sheet, worker=w, monthly_uzs=pay.monthly_uzs, present_days=pay.present_days,
+                        overtime_hours=pay.overtime_hours, base_uzs=pay.base_uzs, overtime_uzs=pay.overtime_uzs,
+                        total_uzs=pay.total_uzs)
+            for w, pay in pays if not pay.salary_missing])
+        sheet.closed_at = timezone.now()
+        sheet.save(update_fields=["closed_at"])
+    return sheet
+
+
+# --- payments (10.6) --------------------------------------------------------------------------
+
+class PayrollPayment(models.Model):
+    """Money handed to a worker for a closed month. The balance (total − paid) is computed, never stored."""
+
+    line = models.ForeignKey(PayrollLine, on_delete=models.CASCADE, related_name="payments")
+    amount_uzs = models.DecimalField("summa, so'm", max_digits=14, decimal_places=2,
+                                     validators=[MinValueValidator(Decimal("0.01"))])
+    paid_on = models.DateField("to'langan sana")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ish haqi to'lovi"
+        verbose_name_plural = "ish haqi to'lovlari"
+        ordering = ["line", "paid_on", "id"]
+        constraints = [models.CheckConstraint(condition=Q(amount_uzs__gt=0), name="payroll_payment_amount_positive")]
+
+    def __str__(self):
+        return f"{self.line.worker} — {self.amount_uzs} so'm ({self.paid_on})"
+
+
+def lines_with_balance(sheet: PayrollMonth):
+    """The month's lines with paid_uzs (sum of payments) and balance_uzs (total − paid)."""
+    money_field = models.DecimalField(max_digits=14, decimal_places=2)
+    return (sheet.lines.select_related("worker")
+            .annotate(paid_uzs=Coalesce(Sum("payments__amount_uzs"), Decimal("0"), output_field=money_field))
+            .annotate(balance_uzs=F("total_uzs") - F("paid_uzs")))
+
+
+def add_payment(company, line_id: int, data, today=None) -> PayrollPayment:
+    """{"amount_uzs": 2000000, "paid_on": "2026-02-05"} -> a payment on a closed month's line.
+
+    The paid total never exceeds the line's total: the line row is locked, so two payments at once cannot both
+    pass the check. Another company's line raises PayrollLine.DoesNotExist (404)."""
+    if not isinstance(data, dict):
+        raise ValidationError({"amount_uzs": "Ma'lumot obyekt ko'rinishida yuborilsin."})
+    today = today or timezone.localdate()
+    amount = _to_decimal(data.get("amount_uzs"))
+    if amount is None:
+        raise ValidationError({"amount_uzs": "Summani son ko'rinishida yozing."})
+    try:
+        paid_on = _parse_date(data.get("paid_on")) if data.get("paid_on") not in (None, "") else today
+    except ValidationError:
+        raise ValidationError({"paid_on": "Sana YYYY-MM-DD formatida bo'lsin."}) from None
+    if paid_on > today:
+        raise ValidationError({"paid_on": "To'lov sanasi kelajakda bo'lolmaydi."})
+    with transaction.atomic():
+        line = (PayrollLine.objects.select_for_update().select_related("payroll_month")
+                .get(pk=line_id, payroll_month__company=company))
+        if not line.payroll_month.is_closed:
+            raise ValidationError({"line": "To'lov faqat yopilgan oy uchun yoziladi."})
+        if paid_on < line.payroll_month.month:
+            raise ValidationError({"paid_on": "To'lov sanasi ish haqi oyidan oldin bo'lolmaydi."})
+        payment = PayrollPayment(line=line, amount_uzs=amount, paid_on=paid_on)
+        payment.full_clean(exclude=["line"])
+        paid = line.payments.aggregate(total=Sum("amount_uzs"))["total"] or Decimal("0")
+        balance = line.total_uzs - paid
+        if amount > balance:
+            raise ValidationError({"amount_uzs": "To'liq to'langan." if balance == 0 else
+                                   f"Qoldiq {balance} so'm: undan ko'p to'lab bo'lmaydi."})
+        payment.save()
+    return payment

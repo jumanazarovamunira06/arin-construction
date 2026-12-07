@@ -2,8 +2,8 @@ from django.urls import path
 
 from .views import (
     AttendanceView, AttendanceWeekView, BimFileView, BimView, CostRatesView, FloorActionView, FloorListView, FloorProgressView,
-    MaterialDetailView, MaterialListView, MaterialMovementsView, MovementDetailView, OverviewView, WorkerActiveView,
-    WorkerDetailView, WorkerListView,
+    MaterialDetailView, MaterialListView, MaterialMovementsView, MovementDetailView, OverviewView, PayrollCloseView,
+    PayrollMonthView, PayrollPaymentsView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
 )
 
 # Mounted at /api/ (config/urls.py).
@@ -24,5 +24,9 @@ urlpatterns = [
     path("sites/<int:pk>/bim/file/", BimFileView.as_view(), name="site-bim-file"),
     path("workers/", WorkerListView.as_view(), name="workers"),
     path("workers/<int:worker_id>/", WorkerDetailView.as_view(), name="worker-detail"),
+    path("workers/<int:worker_id>/salary/", WorkerSalaryView.as_view(), name="worker-salary"),   # before <action>
     path("workers/<int:worker_id>/<str:action>/", WorkerActiveView.as_view(), name="worker-active"),
+    path("payroll/lines/<int:line_id>/payments/", PayrollPaymentsView.as_view(), name="payroll-payments"),
+    path("payroll/<str:month>/", PayrollMonthView.as_view(), name="payroll-month"),
+    path("payroll/<str:month>/close/", PayrollCloseView.as_view(), name="payroll-close"),
 ]
