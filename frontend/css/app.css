@@ -79,6 +79,7 @@ h1, h2, h3 { line-height: 1.25; margin: 0 0 .5em; }
 
 /* ---- forms ---- */
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.field[hidden] { display: none; }   /* display: flex above would otherwise win over the hidden attribute */
 .field label { font-weight: 600; font-size: 14px; }
 .field label .optional { font-weight: 400; color: var(--muted); }
 .field input, .field select, .field textarea {
@@ -350,7 +351,7 @@ a.seg { text-decoration: none; }
 .mat-figures { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .mat-low .mat-days { color: var(--amber); font-weight: 700; }
 .mat-form-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 12px; }
-.mv-form-fields { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 0 12px; }
+.mv-form-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
 .mat-form .field, .mv-form .field { margin-bottom: 6px; }
 .mat-title { margin: 4px 0 12px; overflow-wrap: anywhere; }
 .mat-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -362,13 +363,56 @@ a.seg { text-decoration: none; }
 .mat-card-view { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .mv-list { list-style: none; padding: 0; margin: 0; }
 .mv-row {
-  display: grid; grid-template-columns: 7em 6.5em minmax(6em, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 7em 6.5em minmax(6em, auto) 8em minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 8px 0; border-bottom: 1px solid var(--line);
 }
 .mv-row:last-child { border-bottom: 0; }
 .mv-receipt .mv-qty { color: var(--green-dark); }
 .mv-usage .mv-qty { color: var(--red); }
 .mv-note { overflow-wrap: anywhere; }
+.mv-price { color: var(--muted); }
+.mv-price-unknown { color: var(--amber); font-weight: 600; }
+
+/* --- budget (11.8) --- */
+.bud-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.bud-figures > div { display: flex; flex-direction: column; gap: 2px; }
+.bud-figures strong { font-size: 20px; }
+.bud-over { color: var(--red); }
+.bud-bars { margin-top: 16px; display: grid; gap: 4px; }
+.bud-bar-label { display: flex; justify-content: space-between; font-size: 14px; }
+.bud-bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+.bud-bar-fill { display: block; height: 100%; background: var(--green); border-radius: 999px; }
+.bud-bar-warn { background: var(--amber); }
+.bud-bar-built { background: #64748b; }
+.bud-estimate { margin: 12px 0 0; }
+.bud-alert { margin: 0 0 12px; }
+.bud-kinds { display: grid; grid-template-columns: max-content auto; gap: 6px 16px; margin: 0; }
+.bud-kinds dt { color: var(--muted); }
+.bud-kinds dd { margin: 0; font-weight: 700; text-align: right; }
+.bud-months { list-style: none; padding: 0; margin: 0; }
+.bud-month { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.bud-month:last-child { border-bottom: 0; }
+.bud-month-missing { background: var(--amber-soft); margin: 0 -12px; padding: 12px; border-radius: 8px; border-bottom: 0; }
+.bud-month-head { display: flex; justify-content: space-between; gap: 12px; }
+.bud-parts { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
+.bud-parts li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.bud-unknown { color: var(--amber); font-weight: 600; }
+.bud-open { font-style: italic; }
+.bud-rate { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.bud-rate .field { margin-bottom: 0; }
+.bud-rate .notice { flex-basis: 100%; margin: 0; }
+.bud-rate-fields { display: block; }
+.bud-rate .actions { margin: 0; }
+.bud-rate-locked { margin: 4px 0 0; }
+.exp-form-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.exp-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.exp-row {
+  display: grid; grid-template-columns: 7em 7em minmax(8em, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--line);
+}
+.exp-row:last-child { border-bottom: 0; }
+.exp-note { overflow-wrap: anywhere; }
+.exp-total { text-align: right; margin: 8px 0 0; }
 
 /* ---- tips and delay cost (site page) ---- */
 .tip-list { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -446,6 +490,10 @@ a.seg { text-decoration: none; }
   .mat-summary { grid-template-columns: 1fr; gap: 8px; }
   .mv-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
   .mv-row .mv-note { grid-column: 1 / -1; }
+  .bud-figures { grid-template-columns: 1fr; gap: 8px; }
+  .exp-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
+  .exp-row .exp-note, .exp-row > .btn { grid-column: 1 / -1; }
+  .exp-row > .btn { justify-self: start; }
   .mv-row > .btn { grid-column: 1 / -1; }
   .tip { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .tip-go { justify-self: start; }

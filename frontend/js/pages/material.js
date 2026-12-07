@@ -34,20 +34,36 @@ function movementForm(id, state, onSaved) {
                            autocomplete: "off", placeholder: state.material.unit_label }),
     date: h("input", { id: "mv-date", type: "date", value: today, max: today }),
     note: h("input", { id: "mv-note", maxlength: "300", autocomplete: "off", placeholder: "ixtiyoriy: kimdan, qaysi qavatga" }),
+    // receipts only; left empty the server takes the material's current price (B2)
+    price_usd: h("input", { id: "mv-price_usd", type: "number", min: "0", step: "0.01", inputmode: "decimal",
+                            autocomplete: "off",
+                            placeholder: state.material.price_usd === null ? "narxi noma'lum" : `${number(state.material.price_usd)} (joriy narx)` }),
   };
   inputs.kind.value = state.lastKind;
-  return apiForm({
+  const priceShown = () => {
+    const field = inputs.price_usd.closest(".field");
+    if (field) field.hidden = inputs.kind.value !== "receipt";
+  };
+  inputs.kind.addEventListener("change", priceShown);
+  const form = apiForm({
     className: "mv-form", submitLabel: "Yozish",
     fields: [["kind", "Turi", inputs.kind], ["quantity", `Miqdor, ${state.material.unit_label}`, inputs.quantity],
-             ["date", "Sana", inputs.date], ["note", "Izoh", inputs.note]],
-    values: () => ({ kind: inputs.kind.value, quantity: inputs.quantity.value, date: inputs.date.value,
-                     note: inputs.note.value.trim() }),
+             ["price_usd", "Narxi, $ (1 birlik)", inputs.price_usd], ["date", "Sana", inputs.date], ["note", "Izoh", inputs.note]],
+    values: () => {
+      const data = { kind: inputs.kind.value, quantity: inputs.quantity.value, date: inputs.date.value,
+                     note: inputs.note.value.trim() };
+      const price = inputs.price_usd.value.trim();
+      if (data.kind === "receipt" && price !== "") data.price_usd = price;
+      return data;
+    },
     async onSubmit(data) {
       const fresh = await api(`/api/sites/${id}/materials/${state.material.id}/movements/`, { method: "POST", json: data });
       state.lastKind = data.kind;
       onSaved(fresh, `Yozildi: ${data.kind === "receipt" ? "keldi" : "ishlatildi"} ${quantityText(Number(data.quantity), state.material.unit_label)}`);
     },
   });
+  priceShown();
+  return form;
 }
 
 function bookRow(m, unitLabel, onDelete) {
@@ -56,6 +72,10 @@ function bookRow(m, unitLabel, onDelete) {
     h("span", { class: "mv-date" }, formatDay(m.date)),
     h("span", { class: "mv-kind" }, m.kind_label),
     h("strong", { class: "mv-qty" }, `${sign}${quantityText(m.quantity, unitLabel)}`),
+    m.kind === "receipt"
+      ? h("span", { class: `small mv-price${m.price_usd === null ? " mv-price-unknown" : ""}` },
+        m.price_usd === null ? "narxsiz" : `${number(m.price_usd)} $ / ${unitLabel}`)
+      : h("span", { class: "mv-price" }),
     h("span", { class: "muted small mv-note" }, m.note),
     h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": `O'chirish: ${formatDay(m.date)} ${m.kind_label} ${number(m.quantity)}`,
                   onclick: () => onDelete(m) }, "O'chirish"));
