@@ -38,6 +38,7 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
     reviewed_by = serializers.CharField(source="reviewed_by.username", default=None)
     documents = serializers.SerializerMethodField()
     satellite = serializers.SerializerMethodField()
+    reviews = serializers.SerializerMethodField()
 
     class Meta:
         model = ConstructionSite
@@ -60,6 +61,12 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
 
     def get_satellite(self, site) -> dict:
         return satellite_view(site.latitude, site.longitude)
+
+    def get_reviews(self, site) -> list:
+        """Every decision so far, oldest first (12.2): a resubmitted application shows why it was rejected before."""
+        return [{"decision": r.decision, "reason": r.reason, "reviewed_by": r.reviewed_by.username,
+                 "reviewed_at": r.reviewed_at.isoformat()}
+                for r in site.reviews.select_related("reviewed_by")]
 
 
 class RejectSerializer(serializers.Serializer):

@@ -24,5 +24,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('accounts.urls')),
     path('api/admin/', include('sites.urls')),
+    path('api/sites/', include('sites.company_urls')),   # new / resubmitted applications
     path('api/', include('management.urls')),   # sites/{id}/floors|attendance/, workers/
 ]

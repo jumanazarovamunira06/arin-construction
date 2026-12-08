@@ -1,16 +1,19 @@
-"""Admin review API (/api/admin/sites/...). Every view requires role == admin."""
+"""Site application API: the admin's review (/api/admin/sites/..., role == admin) and the company's own
+applications (/api/sites/..., role == company)."""
 import mimetypes
 from pathlib import PurePath
 
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsPlatformAdmin
+from accounts.permissions import IsCompany, IsPlatformAdmin
 
-from .models import ConstructionSite, SiteAlreadyReviewed
+from .application import NewSiteSerializer, application_payload, resubmit_site
+from .models import ConstructionSite, SiteAlreadyReviewed, SiteNotRejected
 from .serializers import DOCUMENT_KINDS, AdminSiteDetailSerializer, AdminSiteListSerializer, RejectSerializer
 
 
@@ -98,3 +101,38 @@ class AdminSiteRejectView(_ReviewView):
         serializer = RejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return self.decide(request, pk, reason=serializer.validated_data["reason"])
+
+
+class SiteApplicationCreateView(APIView):
+    """POST /api/sites/ (multipart) — the company applies for another site; it waits for the admin as pending."""
+
+    permission_classes = [IsCompany]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        serializer = NewSiteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(company=request.user.company)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class SiteApplicationView(APIView):
+    """GET /api/sites/{id}/application/ — the company's own application in any state, with its decisions.
+    PUT (multipart) — fix a rejected one and send it again; documents not sent stay as they are."""
+
+    permission_classes = [IsCompany]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request, pk):
+        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=request.user.company)
+        return Response(application_payload(site))
+
+    def put(self, request, pk):
+        try:
+            site = resubmit_site(request.user.company, pk, request.data)
+        except SiteNotRejected as exc:
+            label = ConstructionSite.Status(exc.status).label
+            return Response({"detail": f"Faqat rad etilgan arizani tuzatib yuborish mumkin (holati: {label})."},
+                            status=status.HTTP_409_CONFLICT)
+        return Response(application_payload(site))
+
