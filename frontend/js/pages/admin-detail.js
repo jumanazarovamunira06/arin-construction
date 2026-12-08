@@ -129,6 +129,21 @@ function reviewedSection(site) {
   );
 }
 
+const DECISIONS = { approved: "Tasdiqlandi", rejected: "Rad etildi" };
+
+/** Every decision so far, oldest first: a resubmitted application shows why it was rejected before (phase 12). */
+function historySection(reviews) {
+  if (!reviews?.length) return null;   // a first application has none
+  return h("section", { class: "card admin-history" },
+    h("h2", {}, "Qarorlar tarixi"),
+    h("ol", { class: "review-history" }, reviews.map((item) => h("li", { "data-decision": item.decision },
+      h("div", { class: "review-head" },
+        h("b", {}, DECISIONS[item.decision] ?? item.decision),
+        h("span", { class: "muted" }, `${item.reviewed_by} · ${dateTime(item.reviewed_at)}`)),
+      item.reason ? h("p", { class: "review-reason" }, item.reason) : null))),
+  );
+}
+
 function decisionSection(site, view) {
   const message = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const counter = h("span", { class: "field-hint" }, `0 / ${MAX_REASON}`);
@@ -205,6 +220,7 @@ function renderSite(view, site) {
       statusBadge(site.status),
     ),
     site.status === "pending" ? decisionSection(site, view) : reviewedSection(site),
+    historySection(site.reviews),
     h("div", { class: "detail-grid" },
       h("div", {}, siteSection(site), companySection(site.company), documentsSection(site)),
       h("div", {}, satelliteSection(site.satellite)),

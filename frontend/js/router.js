@@ -10,6 +10,8 @@ const ROUTES = [
   { pattern: /^\/login$/, access: "guest", page: "login" },
   { pattern: /^\/register$/, access: "guest", page: "register" },
   { pattern: /^\/my$/, access: "company", page: "myApplications" },
+  { pattern: /^\/my\/new$/, access: "company", page: "newSite" },
+  { pattern: /^\/my\/sites\/(\d+)$/, access: "company", page: "application" },
   { pattern: /^\/payroll(?:\/(\d{4}-\d{2}))?$/, access: "company", page: "payroll" },
   { pattern: /^\/sites\/(\d+)$/, access: "company", page: "site" },
   { pattern: /^\/sites\/(\d+)\/workers$/, access: "company", page: "workers" },

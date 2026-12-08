@@ -72,7 +72,7 @@ export function renderSideNav(el = sideNavEl) {
   const approved = (user.sites ?? []).filter((site) => site.status === "approved");
   mount(el,
     h("nav", { class: "sidenav", "aria-label": "Bo'limlar" },
-      navLink("#/my", "Ariza holati", true),
+      navLink("#/my", "Ariza holati", false),   // also a new application and one application's page
       approved.length ? navLink("#/payroll", "Ish haqi", false) : null,   // the whole company's, not one site's
       ...approved.map((site) => h("div", { class: "sidenav-group" },
         h("p", { class: "sidenav-site" }, site.name),

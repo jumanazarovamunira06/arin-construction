@@ -13,6 +13,7 @@ import { renderMaterialsPage } from "./pages/materials.js";
 import { renderMyApplications } from "./pages/my-applications.js";
 import { renderPayrollPage } from "./pages/payroll.js";
 import { renderRegister } from "./pages/register.js";
+import { renderApplication, renderNewSite } from "./pages/site-application.js";
 import { renderSitePage } from "./pages/site.js";
 import { renderWorkersPage } from "./pages/workers.js";
 import { startRouter } from "./router.js";
@@ -40,6 +41,8 @@ const pages = {
   login: renderLogin,
   register: renderRegister,
   myApplications: renderMyApplications,
+  newSite: renderNewSite,
+  application: renderApplication,
   payroll: renderPayrollPage,
   site: renderSitePage,
   workers: renderWorkersPage,

@@ -4,10 +4,10 @@ import { STATUS_LABELS } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { setUser } from "../session.js";
 
-const STATUS_TEXT = {
+export const STATUS_TEXT = {
   pending: "Administrator hujjatlaringizni tekshirmoqda. Natija shu sahifada ko'rinadi.",
   approved: "Ariza tasdiqlandi. Endi qavatlar bo'yicha qurilish jarayonini yuritishingiz mumkin.",
-  rejected: "Ariza rad etildi. Sababi:",
+  rejected: "Ariza rad etildi. Sababi quyida; arizani tuzatib qayta yuborishingiz mumkin.",
 };
 
 export function statusBadge(status) {
@@ -24,9 +24,12 @@ function siteCard(site) {
     site.status === "rejected"
       ? h("p", { class: "notice notice-error rejection-reason" }, site.rejection_reason)
       : null,
-    site.status === "approved"
-      ? h("div", { class: "actions actions-left" }, h("a", { class: "btn", href: `#/sites/${site.id}` }, "Ob'ektni ochish"))
-      : null,
+    h("div", { class: "actions actions-left" },
+      site.status === "approved" ? h("a", { class: "btn", href: `#/sites/${site.id}` }, "Ob'ektni ochish") : null,
+      site.status === "rejected"
+        ? h("a", { class: "btn", href: `#/my/sites/${site.id}` }, "Tuzatib qayta yuborish")
+        : h("a", { class: "btn btn-ghost", href: `#/my/sites/${site.id}` }, "Arizani ko'rish"),
+    ),
   );
 }
 
@@ -53,8 +56,11 @@ export async function renderMyApplications(view) {
         h("h1", {}, "Mening arizalarim"),
         h("p", { class: "muted" }, me.company.name, " · STIR ", me.company.tin),
       ),
-      h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => renderMyApplications(view) },
-        "Yangilash"),
+      h("div", { class: "page-head-actions" },
+        h("a", { class: "btn btn-small", href: "#/my/new" }, "Yangi ob'ekt arizasi"),
+        h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => renderMyApplications(view) },
+          "Yangilash"),
+      ),
     ),
     me.sites.length
       ? me.sites.map(siteCard)
