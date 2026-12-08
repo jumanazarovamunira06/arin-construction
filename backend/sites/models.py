@@ -28,6 +28,14 @@ class SiteAlreadyReviewed(Exception):
         self.status = status
 
 
+class SiteNotRejected(Exception):
+    """A company tried to resubmit an application that is not rejected (pending or approved): nothing to fix."""
+
+    def __init__(self, status: str):
+        super().__init__(status)
+        self.status = status
+
+
 class ConstructionSite(models.Model):
     """A construction project submitted by a company; an admin approves or rejects it."""
 
@@ -154,9 +162,45 @@ class ConstructionSite(models.Model):
             # Stored files were checked on upload; validating them again would open them and leave the handles open.
             site.full_clean(exclude=["cadastral_document", "permit_document", "project_document"])
             site.save(update_fields=["status", "rejection_reason", "reviewed_by", "reviewed_at"])
+            # the site keeps only the latest decision (a resubmission clears it); the history keeps them all (R2)
+            SiteReview.objects.create(site=site, decision=site.status, reason=site.rejection_reason,
+                                      reviewed_by=admin, reviewed_at=site.reviewed_at)
             if approve:
                 site_approved.send(sender=cls, site=site)   # e.g. management creates the floors
         return site
 
     def __str__(self):
         return f"{self.name} — {self.get_status_display()}"
+
+
+class SiteReview(models.Model):
+    """One admin decision on an application, kept for good (R2): the reviewer of a resubmitted application sees
+    why it was rejected before, and so does the company. Written only by ConstructionSite.review()."""
+
+    class Decision(models.TextChoices):
+        APPROVED = "approved", "Tasdiqlandi"
+        REJECTED = "rejected", "Rad etildi"
+
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="reviews")
+    decision = models.CharField(max_length=10, choices=Decision.choices)
+    reason = models.TextField(blank=True)
+    # PROTECT, as ConstructionSite.reviewed_by: an admin with decisions on record is deactivated, not deleted
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="site_reviews")
+    reviewed_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = "tekshiruv qarori"
+        verbose_name_plural = "tekshiruv tarixi"
+        ordering = ["reviewed_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(decision__in=["approved", "rejected"]), name="review_decision_valid"),
+            # a rejection says why; an approval has nothing to explain
+            models.CheckConstraint(condition=(Q(decision="rejected") & ~Q(reason="")) | Q(decision="approved", reason=""),
+                                   name="review_reason_matches_decision"),
+            # approval is final: an approved application is never reviewed again
+            models.UniqueConstraint(fields=["site"], condition=Q(decision="approved"), name="review_one_approval"),
+        ]
+
+    def __str__(self):
+        return f"{self.site.name} — {self.get_decision_display()} ({self.reviewed_at:%d.%m.%Y})"
+

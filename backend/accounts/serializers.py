@@ -1,7 +1,6 @@
 """Company self-registration: account + company + first construction site in one request."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -9,7 +8,8 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from companies.models import Company
-from sites.models import ConstructionSite
+from core.storage import delete_stored_files
+from sites.application import SiteApplicationSerializer, prefixed_errors
 
 User = get_user_model()
 
@@ -27,45 +27,9 @@ COMPANY_FIELDS = {
     "company_license_document": "license_document",
     "company_license_valid_until": "license_valid_until",
 }
-SITE_FIELDS = {
-    "site_name": "name",
-    "site_type": "site_type",
-    "site_region": "region",
-    "site_district": "district",
-    "site_address": "address",
-    "site_latitude": "latitude",
-    "site_longitude": "longitude",
-    "site_cadastral_number": "cadastral_number",
-    "site_cadastral_document": "cadastral_document",
-    "site_permit_number": "permit_number",
-    "site_permit_date": "permit_date",
-    "site_permit_document": "permit_document",
-    "site_floors": "floors",
-    "site_total_area_m2": "total_area_m2",
-    "site_start_date": "start_date",
-    "site_deadline": "deadline",
-    "site_budget_usd": "budget_usd",
-    "site_project_document": "project_document",             # drawings (8.5): optional
-}
 
 
-def delete_stored_files(*field_files) -> None:
-    for field_file in field_files:
-        if field_file and field_file._committed and field_file.name:  # _committed: already written to storage
-            field_file.storage.delete(field_file.name)
-
-
-def prefixed_errors(error: DjangoValidationError, field_map: dict, prefix: str) -> dict:
-    """Model errors ("tin") -> request field names ("company_tin")."""
-    reverse = {model: request for request, model in field_map.items()}
-    result = {}
-    for field, messages in error.message_dict.items():
-        key = f"{prefix}_non_field_errors" if field == NON_FIELD_ERRORS else reverse.get(field, f"{prefix}_{field}")
-        result[key] = messages
-    return result
-
-
-class RegistrationSerializer(serializers.Serializer):
+class RegistrationSerializer(SiteApplicationSerializer):
     """Parses types only; business rules come from the models' own full_clean(), so they live in one place."""
 
     # Step 1 — company
@@ -81,25 +45,7 @@ class RegistrationSerializer(serializers.Serializer):
     company_license_document = serializers.FileField(write_only=True, required=False)
     company_license_valid_until = serializers.DateField(write_only=True, required=False, allow_null=True)
 
-    # Step 2 — construction site
-    site_name = serializers.CharField(write_only=True)
-    site_type = serializers.CharField(write_only=True)
-    site_region = serializers.CharField(write_only=True)
-    site_district = serializers.CharField(write_only=True)
-    site_address = serializers.CharField(write_only=True)
-    site_latitude = serializers.DecimalField(max_digits=9, decimal_places=6, write_only=True)
-    site_longitude = serializers.DecimalField(max_digits=9, decimal_places=6, write_only=True)
-    site_cadastral_number = serializers.CharField(write_only=True)
-    site_cadastral_document = serializers.FileField(write_only=True)
-    site_permit_number = serializers.CharField(write_only=True)
-    site_permit_date = serializers.DateField(write_only=True)
-    site_permit_document = serializers.FileField(write_only=True)
-    site_floors = serializers.IntegerField(write_only=True)
-    site_total_area_m2 = serializers.DecimalField(max_digits=12, decimal_places=2, write_only=True)
-    site_start_date = serializers.DateField(write_only=True)
-    site_deadline = serializers.DateField(write_only=True)
-    site_budget_usd = serializers.DecimalField(max_digits=14, decimal_places=2, write_only=True)
-    site_project_document = serializers.FileField(write_only=True, required=False)
+    # Step 2 — construction site: the fields come from SiteApplicationSerializer
 
     # Step 3 — login
     username = serializers.CharField(write_only=True)
@@ -133,11 +79,8 @@ class RegistrationSerializer(serializers.Serializer):
         if valid_until and valid_until < timezone.localdate():
             errors.setdefault("company_license_valid_until", []).append("Litsenziya muddati o'tgan.")
 
-        site = ConstructionSite(**{model: attrs[request] for request, model in SITE_FIELDS.items() if request in attrs})
-        try:
-            site.full_clean(exclude=["company", "status", "rejection_reason"])
-        except DjangoValidationError as e:
-            errors.update(prefixed_errors(e, SITE_FIELDS, "site"))
+        site, site_errors = self.check_site(attrs)
+        errors.update(site_errors)
 
         if errors:
             raise serializers.ValidationError(errors)

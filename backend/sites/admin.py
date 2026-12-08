@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ConstructionSite
+from .models import ConstructionSite, SiteReview
 
 
 @admin.register(ConstructionSite)
@@ -25,3 +25,21 @@ class ConstructionSiteAdmin(admin.ModelAdmin):
     @admin.display(description="Loyiha chizmalari")
     def project_file(self, site):
         return site.project_document.name or "—"
+
+
+@admin.register(SiteReview)
+class SiteReviewAdmin(admin.ModelAdmin):
+    """The decision history: written only by the review API, never hand-edited here."""
+    list_display = ("site", "decision", "reviewed_by", "reviewed_at")
+    list_filter = ("decision",)
+    search_fields = ("site__name", "site__permit_number", "reason")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+

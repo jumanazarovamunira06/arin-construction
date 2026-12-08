@@ -29,3 +29,11 @@ class DocumentUploadPath:
 
     def __eq__(self, other):
         return isinstance(other, DocumentUploadPath) and self.category == other.category
+
+
+def delete_stored_files(*field_files) -> None:
+    """Remove files a failed request already wrote: the database rolls back, the disk does not."""
+    for field_file in field_files:
+        if field_file and field_file._committed and field_file.name:  # _committed: already written to storage
+            field_file.storage.delete(field_file.name)
+
