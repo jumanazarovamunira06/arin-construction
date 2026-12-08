@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 11 tugadi; keyingisi — Faza 12 rejasi (tasdiq kutilmoqda)
+**Hozirgi vazifa:** yo'q — Faza 12 tugadi (commit qilinmagan). Ochiq savol: yangi ariza / qayta yuborish uchun throttle
 
 
 
@@ -26,7 +26,7 @@ Faza 8 — Qo'shimcha hujjatlar (litsenziya, loyiha chizmalari)   TESTED AND PAS
 Faza 9 — BIM (IFC) va 3D ko'rinish          TESTED AND PASSED
 Faza 10 — Ish haqi                          TESTED AND PASSED
 Faza 11 — Budjet nazorati                   TESTED AND PASSED
-Faza 12 — Ob'ektlarni boshqarish            PLANNED (taklif)
+Faza 12 — Ob'ektlarni boshqarish            TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -372,6 +372,42 @@ Bog'liqlik: 11.2, 11.3, 11.4, 11.5 bir-biridan mustaqil → 11.6 (hammasiga taya
 
 Doiradan tashqarida: budjetni o'zgartirish (ariza ma'lumoti, admin tekshirgan), soliqlar, kursni avtomatik olish, kechikish
 narxini haqiqiy xarajatga qo'shish (u prognoz — budjet sahifasida alohida "xavf" bo'lib turadi).
+
+---
+
+## Faza 12 — Ob'ektlarni boshqarish
+
+Nima uchun: hozir kompaniya faqat ro'yxatdan o'tishda bitta ob'ekt yubora oladi. Ikkinchi ob'ekt qo'shib bo'lmaydi,
+rad etilgan ariza esa abadiy rad etilgan bo'lib qoladi — kompaniya xatoni tuzatib qayta yubora olmaydi.
+
+Kelishilgan qarorlar (2026-12-08):
+- **R1 Qayta yuborish — o'sha arizani tahrirlab:** faqat `rejected` ariza tahrirlanadi va yana `pending` ga qaytadi
+  (tekshiruvchi va vaqt tozalanadi). `pending` va `approved` ariza tahrirlanmaydi (409).
+- **R2 Tekshiruv tarixi saqlanadi:** har bir qaror (tasdiq / rad, sabab, kim, qachon) alohida yozuv; admin qayta
+  tekshirganda avvalgi rad sabablarini ko'radi, kompaniya ham.
+- **R3 Hujjatlar:** qayta yuborishda eski fayllar qoladi; kompaniya xohlagan hujjatni almashtiradi, eski fayl
+  tranzaksiya muvaffaqiyatli tugagach diskdan o'chiriladi (xato bo'lsa yangi fayl o'chiriladi).
+- **R4 Yangi ob'ekt:** ro'yxatdan o'tishdagi ob'ekt qadami bilan bir xil maydonlar va qoidalar (bitta umumiy
+  tekshiruv — takrorlanmaydi); ariza `pending` bo'lib admin tekshiruviga tushadi; tasdiqlanganda qavatlar mavjud
+  signal orqali yaratiladi.
+
+| № | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 12.1 | Talablarni aniqlash | Qarorlar (R1–R4) yuqorida yozilgan | TESTED AND PASSED |
+| 12.2 | `SiteReview` (ob'ekt, qaror, sabab, admin, vaqt) + migratsiya (mavjud tasdiq / rad qarorlari tarixga ko'chiriladi); `review()` har qarorni yozadi | Har qaror — bitta yozuv, `review()` bilan bitta tranzaksiyada; rad — sabab majburiy (bazada ham); mavjud ma'lumot ko'chishi migratsiya testida; admin faqat ko'radi. `SiteReview` + migratsiya `sites/0005_site_review` (jadval + mavjud tasdiq / rad qarorlari ko'chiriladi; orqaga — jadval olib tashlanadi, arizalar qoladi). Bazada: qaror faqat approved / rejected, rad — sabab bilan, tasdiq — sababsiz, ob'ektga bitta tasdiq; tekshiruvchi `PROTECT`; ob'ekt bilan o'chadi. `review()` holat va tarix yozuvini bitta tranzaksiyada yozadi (vaqt bir xil); qayta qaror va sababsiz rad hech narsa yozmaydi (`tests/test_site_review.py`, 14 ta; 12 ta mutatsiya, migratsiyada ham, ushlandi — birinchi urinishda bittasi o'tib ketdi: noma'lum qarorni sabab cheklovi ham rad etardi, test endi aynan `review_decision_valid` ni tekshiradi); regressiya 136 passed; ishlab chiqish bazasiga qo'llandi (1 ta qaror ko'chdi) | TESTED AND PASSED |
+| 12.3 | Ob'ekt arizasi tekshiruvini umumiy qilish (ro'yxatdan o'tish va yangi ob'ekt bitta qoidadan foydalanadi) | Ro'yxatdan o'tish testlari o'zgarmay o'tadi; xato xabarlari va maydon nomlari bir xil. `sites/application.py`: `SITE_FIELDS`, `prefixed_errors`, `SiteApplicationSerializer` (ob'ekt maydonlari + `check_site(attrs, site=None)` — saqlanmagan ob'ekt va `site_` nomli xatolar; mavjud arizani yangilashi mumkin, o'z ruxsatnoma raqami takror hisoblanmaydi); `RegistrationSerializer` undan meros oladi; `delete_stored_files` → `core/storage.py`. (`tests/test_site_application.py`, 11 ta; 6 ta mutatsiya ushlandi); ro'yxatdan o'tish, akkaunt, kompaniya, saqlash testlari 142 passed — o'zgarmagan | TESTED AND PASSED |
+| 12.4 | `NewSiteSerializer` (`sites/application.py`) — yangi ob'ekt arizasi: `is_valid()` → `save(company=...)` | Faqat kompaniya akkaunti (12.6 da view tekshiradi); `pending`; ruxsatnoma raqami takrorlanmas (parallel so'rovda ham); fayllar tekshiriladi, xatoda diskda qolmaydi | TESTED AND PASSED — `test_new_site.py` 13 ta, mutatsiya 8/8, ro'yxatdan o'tish regressiyasi 114 ta o'tdi |
+| 12.5 | `resubmit_site(company, site_id, data)` — rad etilgan arizani tuzatib qayta yuborish | Faqat o'z `rejected` arizasi (begona 404, boshqa holat 409); qator qulflanadi; hujjat almashtirilsa eskisi commit'dan keyin o'chadi; tarix saqlanib qoladi | TESTED AND PASSED — `test_resubmit_site.py` 16 ta, mutatsiya 16/16, regressiya 176 ta o'tdi. 409 ni API (12.6) `SiteNotRejected` dan qaytaradi |
+| 12.6 | API: `POST /api/sites/` (multipart, 201), `GET /api/sites/{id}/application/` (o'z arizasi + tarix), `PUT /api/sites/{id}/application/` (qayta yuborish, multipart); admin arizasida tarix | Tokensiz 401, admin 403, begona 404; xatolar maydon ostida; hajm chegarasi (413) ishlaydi; hujjat yo'llari berilmaydi | TESTED AND PASSED — `test_site_application_api.py` 27 ta, mutatsiya 14/14, regressiya 185 ta o'tdi. Kompaniyaga admin nomi va fayl yo'llari ko'rsatilmaydi |
+| 12.7 | Frontend: "Yangi ob'ekt" sahifasi (ro'yxatdan o'tishdagi ob'ekt formasi qayta ishlatiladi) va "Ariza holati"da tugma | Xatolar maydon ostida; yuborilgach "Ariza holati"da `Tekshiruvda`; 360 px | TESTED AND PASSED — `#/my/new`; ob'ekt formasi `js/site-form.js` ga ko'chirildi (ro'yxatdan o'tish ham undan foydalanadi); brauzer tekshiruvi `check_12_9.js` |
+| 12.8 | Frontend: rad etilgan arizani tahrirlash — maydonlar to'ldirilgan, joriy hujjatlar nomi, ixtiyoriy almashtirish, rad sabablari tarixi; admin sahifasida tarix | Faqat rad etilganda tugma; qayta yuborilgach `Tekshiruvda`; admin avvalgi sabablarni ko'radi | TESTED AND PASSED — `#/my/sites/{id}`; hujjat **nomi emas**, "Yuborilgan / Avval yuborilmagan" ko'rsatiladi (diskdagi nom tasodifiy, asl nom saqlanmaydi — 3-bosqich qarori); kompaniya tarixida admin nomi yo'q, admin sahifasida bor |
+| 12.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat UI: ro'yxatdan o'tish → admin rad etadi → kompaniya tuzatib qayta yuboradi → admin tarixni ko'rib tasdiqlaydi → menyuda ob'ekt; ikkinchi ob'ekt qo'shiladi va tasdiqlanadi; to'liq to'plam o'tadi | TESTED AND PASSED — `check_12_9.js` 33/33 (yangi ob'ekt → server xatosi → yuborildi → admin rad etdi → kompaniya tuzatdi, hujjat almashtirildi, eski fayl o'chdi → admin tarixni ko'rib tasdiqladi → menyuda; 360 px); ro'yxatdan o'tish UI'dan — `check_7a7` 13/13 va `check_8_7` (eskirgan ikki joyi tuzatildi); to'liq to'plam **1316 passed**. Tuzatish oqimi ikkinchi ob'ektda tekshirildi; ro'yxatdagi birinchi arizaning rad etilishi xuddi shu kod yo'lidan o'tadi, UI'da alohida tekshirilmadi |
+
+Bog'liqlik: 12.2 → 12.3 → 12.4, 12.5 → 12.6 → 12.7, 12.8 → 12.9 (`ConstructionSite.review`, ro'yxatdan o'tish
+serializeri, admin tekshiruvi sahifasiga tayanadi).
+
+Doiradan tashqarida: tasdiqlangan ob'ekt ma'lumotlarini (budjet, muddat, qavatlar) o'zgartirish, arizani o'chirish yoki
+qaytarib olish, kompaniya ma'lumotlarini (litsenziya) yangilash, adminga bildirishnoma (email / SMS).
 
 ---
 

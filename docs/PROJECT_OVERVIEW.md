@@ -53,6 +53,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 9. **BIM** — IFC modelni yuklash, qavatlar bilan bog'lash, izometrik 3D ko'rinish.
 10. **Ish haqi** — oylik, davomatdan oy hisobi (ortiqcha ish bilan), oyni yopish, to'lovlar va qoldiq.
 11. **Budjet nazorati** — materiallar (kirim narxi bilan), yopilgan ish haqi va boshqa xarajatlar (texnika, subpudrat, transport) ob'ekt budjeti bilan USD da solishtiriladi; oy kursini kompaniya kiritadi; 80% / 100% va "qurilishdan oldinda" ogohlantirishlari.
+12. **Keyingi arizalar** — kompaniya yangi ob'ekt arizasini o'zi yuboradi, rad etilgan arizani tuzatib qayta yuboradi; qarorlar tarixi kompaniya va adminga ko'rinadi.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 

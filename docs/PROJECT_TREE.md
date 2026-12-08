@@ -48,11 +48,13 @@ arin-project/
 │   │   ├── models.py             Company: nomi, STIR, rahbar, aloqa, guvohnoma fayli, ixtiyoriy litsenziya
 │   │   └── admin.py
 │   │
-│   ├── sites/                    Qurilish ob'ekti arizasi va admin tekshiruvi
-│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish
+│   ├── sites/                    Qurilish ob'ekti arizasi, admin tekshiruvi, kompaniyaning keyingi arizalari
+│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish; SiteReview — qarorlar tarixi
+│   │   ├── application.py        Ob'ekt maydonlari va qoidalari (ro'yxatdan o'tish, yangi ob'ekt, qayta yuborish uchun bitta); NewSiteSerializer, resubmit_site
 │   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, hujjat turlari (5 ta), rad etish sababi
-│   │   ├── views.py              /api/admin/sites/... (faqat admin)
-│   │   ├── urls.py
+│   │   ├── views.py              /api/admin/sites/... (faqat admin), /api/sites/ va /api/sites/{id}/application/ (kompaniya)
+│   │   ├── urls.py               /api/admin/... marshrutlari
+│   │   ├── company_urls.py       /api/sites/ (yangi ariza), /api/sites/{id}/application/ — management.urls'dan oldin
 │   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
 │   │   ├── signals.py            site_approved signali — boshqa ilovalar import qilmasdan javob beradi
 │   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
@@ -74,7 +76,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1235 ta)
+│   └── tests/                    pytest testlari (1316 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -102,10 +104,12 @@ arin-project/
 │       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi
 │       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
 │       ├── format.js             Sana va son formatlari
+│       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish)
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
-│           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza
+│           ├── site-application.js   Kompaniya: yangi ob'ekt arizasi (#/my/new), bitta ariza va tarix, rad etilganini tuzatish (#/my/sites/{id})
+│           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza (qarorlar tarixi bilan)
 │           ├── payroll.js            "Ish haqi": oy, sozlamalar, ishchilar summasi, oyni yopish, to'lovlar, oylik belgilash
 │           ├── site-nav.js           Ob'ekt sahifalarining umumiy tepasi (bo'limlar chap menyuda — session.js)
 │           ├── site.js               "Qavatlar": bino, qavat amallari, prognoz

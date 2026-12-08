@@ -11,6 +11,11 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 ## 2026-12-08
 
 ### Added
+- **Kompaniyaning keyingi arizalari (Faza 12).**
+  - Kompaniya ro'yxatdan o'tgandan keyin yangi ob'ekt arizasini yuboradi ("Ariza holati" → "Yangi ob'ekt arizasi"); maydonlar va qoidalar ro'yxatdan o'tishdagi bilan bir xil, ariza adminga `pending` bo'lib boradi.
+  - Rad etilgan ariza tuzatilib qayta yuboriladi: o'sha ariza `pending` ga qaytadi; hujjatni almashtirish ixtiyoriy (almashtirilsa eskisi o'chadi).
+  - Qarorlar tarixi (`SiteReview`): kompaniya ariza sahifasida, admin ariza tafsilotida (admin nomi bilan) ko'radi; mavjud qarorlar tarixga ko'chirildi.
+  - API: `POST /api/sites/`, `GET/PUT /api/sites/{id}/application/`; admin javobida `reviews` (D25).
 - **Budjet nazorati (Faza 11).** 2026-12-07 da boshlangan.
   - Oy kursi (1 $ = N so'm) — kompaniya kiritadi; ish haqi yopilgan oyda o'zgarmaydi (409).
   - Material kirimida o'sha paytdagi narx saqlanadi (berilmasa — materialning joriy narxi); material narxi keyin o'zgarsa, o'tgan xarajat o'zgarmaydi.
@@ -21,6 +26,7 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
   - "Budjet" sahifasi (ob'ekt menyusida) va API: `/api/sites/{id}/budget/`, `/api/sites/{id}/expenses/`, `/api/rates/{YYYY-MM}/` (D24).
 
 ### Changed
+- Ro'yxatdan o'tish formasining ob'ekt qismi umumiy modulga (`frontend/js/site-form.js`) ko'chirildi; ko'rinishi o'zgarmadi.
 - Material tarixida kirim narxi ko'rinadi; kirim formasida narx maydoni ("Ishlatildi"da yashirin).
 
 ### Fixed

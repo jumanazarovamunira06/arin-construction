@@ -46,6 +46,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-02 23:28 — 12-03 00:33 | Faza 9 | BIM: IFC o'quvchi, `BimModel`, API, "BIM" bo'limi va izometrik 3D ko'rinish; keyin "Mening arizalarim" poyga xatosi tuzatildi |
 | 2026-12-03 01:35 — 12-04 | Faza 10 | Ish haqi: oylik, oy sozlamalari va qatorlar, hisob funksiyasi, qoidalar va qulf, to'lovlar, API, "Ish haqi" sahifasi; kompaniya bo'limlari chap menyuga ko'chdi |
 | 2026-12-07 22:19 — 12-08 | Faza 11 | Budjet nazorati: oy kursi, kirim narxi, boshqa xarajatlar daftari, ish haqining ob'ektlar ulushi, budjet hisobi, API, "Budjet" sahifasi, budjet tavsiyalari |
+| 2026-12-08 00:58 — 15:20 | Faza 12 | Kompaniyaning keyingi arizalari: qarorlar tarixi (`SiteReview`), umumiy ob'ekt formasi va qoidalari, yangi ob'ekt arizasi, rad etilganini tuzatib qayta yuborish, API, "Yangi ob'ekt arizasi" va ariza sahifalari, admin sahifasida tarix |
 
 ## Fayllar tarixi
 
@@ -231,6 +232,16 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F176 | `backend/tests/test_budget_api.py` | 2026-12-07 23:47 | Faza 11 (11.7) | Write | MODIFIED |
 | F177 | `frontend/js/pages/budget.js` | 2026-12-08 00:23 | Faza 11 (11.8) | Write | MODIFIED |
 | F178 | `backend/tests/test_budget_tips.py` | 2026-12-08 00:31 | Faza 11 (11.9) | Write | MODIFIED |
+| F179 | `backend/sites/migrations/0005_site_review.py` | 2026-12-08 00:58 | Faza 12 (12.2) | tarkibi: `CreateModel` + `RunPython` (mavjud qarorlar tarixga ko'chiriladi); yaratilish usuli qayd etilmagan | MODIFIED |
+| F180 | `backend/tests/test_site_review.py` | 2026-12-08 00:59 | Faza 12 (12.2) | Write | MODIFIED |
+| F181 | `backend/sites/application.py` | 2026-12-08 01:06 | Faza 12 (12.3) | Write; 12.4–12.6 da kengaytirildi | MODIFIED |
+| F182 | `backend/tests/test_site_application.py` | 2026-12-08 01:08 | Faza 12 (12.3) | Write | ACTIVE |
+| F183 | `backend/tests/test_new_site.py` | 2026-12-08 01:17 | Faza 12 (12.4) | Write | MODIFIED |
+| F184 | `backend/tests/test_resubmit_site.py` | 2026-12-08 01:27 | Faza 12 (12.5) | Write | MODIFIED |
+| F185 | `backend/sites/company_urls.py` | 2026-12-08 01:39 | Faza 12 (12.6) | Write | ACTIVE |
+| F186 | `backend/tests/test_site_application_api.py` | 2026-12-08 01:40 | Faza 12 (12.6) | Write | MODIFIED |
+| F187 | `frontend/js/site-form.js` | 2026-12-08 15:11 | Faza 12 (12.7) | Write (kod `register.js` dan ko'chirildi) | ACTIVE |
+| F188 | `frontend/js/pages/site-application.js` | 2026-12-08 15:12 | Faza 12 (12.7–12.8) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -279,3 +290,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C032 | 2026-12-07 | 11.6–11.7 | `management/budget.py`, `models.py`, `serializers.py`, `views.py`, `urls.py` | Budjet sof hisobi, `budget_of`, `built_percent`; budjet, kurs, xarajatlar API; material tarixida kirim narxi | D24 |
 | C033 | 2026-12-08 | 11.8 | `frontend/js/pages/budget.js`, `material.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | "Budjet" sahifasi va menyu bandi; kirim formasida narx; `.field[hidden]` tuzatildi; chiziq kengligi `style.width` orqali | `display: flex` `hidden`ni bosib ketardi; `style=""` atributini CSP bloklaydi — brauzer tekshiruvida topildi |
 | C034 | 2026-12-08 | 11.9 | `management/recommendations.py`, `tests/test_recommendations.py` | Budjet tavsiyalari (`budget_over`, `budget_80`, `spend_ahead`, `budget_rate_missing`, `receipt_price_missing`); tartib testi yangi info tavsiyasini kutadi | Testdagi narxsiz kirim yangi qoidani to'g'ri ishga tushirdi |
+| C035 | 2026-12-08 | 12.2 | `sites/models.py`, `admin.py`, migratsiya `0005` | `SiteReview` (qaror, sabab, admin PROTECT, vaqt; bitta tasdiq); `review()` har qarorni tarixga yozadi; mavjud qarorlar migratsiyada ko'chirildi; admin panelida faqat ko'rish | D25 |
+| C036 | 2026-12-08 | 12.3 | `sites/application.py`, `accounts/serializers.py`, `core/storage.py` | Ob'ekt maydonlari va tekshiruvi `SiteApplicationSerializer` / `check_site` ga ajratildi; `RegistrationSerializer` undan meros oladi; `delete_stored_files` | Uch oqim (ro'yxatdan o'tish, yangi ob'ekt, qayta yuborish) bitta qoidadan foydalanadi |
+| C037 | 2026-12-08 | 12.4–12.5 | `sites/application.py`, `sites/models.py` | `NewSiteSerializer`, `resubmit_site` (qator qulfi, `SiteNotRejected`, eski hujjat commit'dan keyin o'chadi); `check_site` yuborilmagan fayllarni tekshirmaydi | Saqlangan faylni tekshirish uni ochib qo'yadi — Windows'da keyin o'chirib bo'lmaydi |
+| C038 | 2026-12-08 | 12.6 | `sites/views.py`, `company_urls.py`, `serializers.py`, `config/urls.py` | `POST /api/sites/`, `GET/PUT /api/sites/{id}/application/`; admin javobida `reviews` | D25 |
+| C039 | 2026-12-08 | 12.7–12.8 | `frontend/js/site-form.js`, `pages/register.js`, `site-application.js`, `my-applications.js`, `admin-detail.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | Ob'ekt formasi umumiy modulga ko'chirildi; "Yangi ob'ekt arizasi" va ariza sahifalari; "Ariza holati"da tugmalar; admin sahifasida "Qarorlar tarixi"; menyuda "Ariza holati" ichki sahifalarda ham belgilanadi | D25 |
