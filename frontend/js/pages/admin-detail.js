@@ -2,6 +2,7 @@
 import { api, apiBlob } from "../api.js";
 import { LEGAL_FORMS, REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { loading } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
 import { statusBadge } from "./my-applications.js";
 import { historyList } from "./site-details.js";
@@ -238,7 +239,7 @@ function stillOn(id) {
 }
 
 export async function renderAdminDetail(view, [id]) {
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     const site = await api(`/api/admin/sites/${id}/`);
     if (stillOn(id)) renderSite(view, site);

@@ -4,6 +4,7 @@
 import { api } from "../api.js";
 import { h } from "../dom.js";
 import { number } from "../format.js";
+import { icon } from "../icons.js";
 import { apiForm } from "./materials.js";
 import { siteHash } from "./site-nav.js";
 
@@ -18,6 +19,7 @@ const RATE_FIELDS = [
   ["penalty_usd_day", "Jarima, $ / kechikkan kun", "shartnomadan"],
 ];
 const LEVEL_LABELS = { danger: "Muhim", warn: "Diqqat", info: "Eslatma", ok: "Yaxshi" };
+const LEVEL_ICONS = { danger: "alert", warn: "alert", info: "bell", ok: "checkCircle" };
 
 /** 324000 -> "$324 000", 500.5 -> "$500,50" (the same format as the server's tip texts). */
 export function usd(value) {
@@ -34,10 +36,12 @@ function scrollToRates(view) {
 
 export function tipsSection(view, id, overview) {
   return h("section", { class: "card tips", "aria-label": "Tavsiyalar" },
-    h("h2", {}, "Bugun nima qilish kerak"),
+    h("h2", { class: "section-title" }, icon("clock"), "Bugun nima qilish kerak"),
     h("ul", { class: "tip-list" }, ...overview.tips.map((t) => h("li", { class: `tip tip-${t.level}`, "data-code": t.code },
-      h("span", { class: "tip-level" }, LEVEL_LABELS[t.level]),
-      h("span", { class: "tip-text" }, t.text),
+      h("span", { class: "tip-icon" }, icon(LEVEL_ICONS[t.level] ?? "info")),
+      h("span", { class: "tip-body" },
+        h("span", { class: "tip-level" }, LEVEL_LABELS[t.level]),
+        h("span", { class: "tip-text" }, t.text)),
       t.link === "#rates"
         // "#rates" is a place on this page, not a route: a link would send the router to "not found"
         ? h("button", { class: "btn btn-ghost btn-small tip-go", type: "button", onclick: () => scrollToRates(view) }, "Kiritish")

@@ -2,6 +2,8 @@
 import { api } from "../api.js";
 import { STATUS_LABELS } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
+import { emptyState, loading } from "../ui.js";
 import { setUser } from "../session.js";
 
 export const STATUS_TEXT = {
@@ -35,7 +37,7 @@ function siteCard(site) {
 
 export async function renderMyApplications(view) {
   const here = location.hash;
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   let me;
   try {
     me = await api("/api/auth/me/");
@@ -64,6 +66,7 @@ export async function renderMyApplications(view) {
     ),
     me.sites.length
       ? me.sites.map(siteCard)
-      : h("section", { class: "card" }, h("p", { class: "muted" }, "Hozircha ariza yo'q.")),
+      : h("section", { class: "card" }, emptyState({ iconName: "fileText", text: "Hozircha ariza yo'q.",
+        action: h("a", { class: "btn", href: "#/my/new" }, icon("plus"), "Birinchi ob'ekt arizasini yuboring") })),
   );
 }

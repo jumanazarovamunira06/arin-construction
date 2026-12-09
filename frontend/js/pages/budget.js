@@ -3,6 +3,8 @@
 // rate, receipts without a price and the open month's payroll are shown apart, never silently counted as 0.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
+import { columnChart, emptyState, hbars, loading } from "../ui.js";
 import { day } from "../format.js";
 import { apiForm } from "./materials.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
@@ -79,12 +81,36 @@ function summary(b) {
   );
 }
 
+/** Spending per kind: bars (largest first) for the eye, then the exact list. */
 function byKind(b) {
+  const items = Object.entries(KIND_LABELS)
+    .map(([kind, label]) => ({ label, value: Number(b.by_kind[kind]) || 0, text: usd(b.by_kind[kind]) }))
+    .filter((item) => item.value > 0)
+    .sort((x, y) => y.value - x.value);
   return h("section", { class: "card" },
-    h("h2", {}, "Turlar bo'yicha"),
+    h("h2", { class: "section-title" }, icon("pieChart"), "Turlar bo'yicha"),
+    items.length ? hbars(items) : emptyState({ iconName: "chart", text: "Hali xarajat yo'q — diagramma xarajat yozilganda chiqadi." }),
     h("dl", { class: "bud-kinds" },
       ...Object.entries(KIND_LABELS).flatMap(([kind, label]) => [h("dt", {}, label),
         h("dd", { "data-kind": kind }, usd(b.by_kind[kind]))])));
+}
+
+/** Monthly totals in $ as columns (oldest first, the last 12). A month without a rate has no $ total: shown as 0
+ *  with "kurs yo'q" in its tooltip, as the months list below explains. */
+function monthChart(b) {
+  const last = b.months.slice(-12);
+  return h("section", { class: "card" },
+    h("h2", { class: "section-title" }, icon("chart"), "Oylik xarajat"),
+    last.some((m) => Number(m.total_usd) > 0)
+      ? h("div", { class: "bud-chart" }, columnChart(last.map((m) => {
+        const [year, month] = m.month.split("-");
+        return { label: `${MONTHS[Number(month) - 1].slice(0, 3)} ${year.slice(2)}`, value: Number(m.total_usd) || 0,
+                 text: m.total_usd === null ? "kurs yo'q" : usd(m.total_usd),
+                 short: m.total_usd === null ? "?" : "" };
+      }), { title: "Oylik xarajat, $" }))
+      : emptyState({ iconName: "chart", text: "Hali $ da hisoblangan oylik xarajat yo'q." }),
+    h("p", { class: "muted small" }, "Ustun ustiga olib borsangiz, oyning aniq summasi chiqadi."),
+  );
 }
 
 function rateForm(id, m, reload) {
@@ -185,7 +211,7 @@ function draw(view, id, state, reload) {
       state.notice.text) : null,
     ...alerts(b).map(([kind, text]) => h("p", { class: `notice notice-${kind} bud-alert` }, text)),
     summary(b),
-    byKind(b),
+    h("div", { class: "bud-split" }, byKind(b), monthChart(b)),
     months(id, b, reload),
     expenses(id, state.expenses, reload, removeExpense),
   );
@@ -193,7 +219,7 @@ function draw(view, id, state, reload) {
 
 export async function renderBudgetPage(view, [id], notice = null) {
   const hash = siteHash(id, "/budget");
-  if (!notice) mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  if (!notice) mount(view, loading());
   try {
     const [budget, book] = await Promise.all([api(`/api/sites/${id}/budget/`), api(`/api/sites/${id}/expenses/`)]);
     if (!stillOn(hash)) return;

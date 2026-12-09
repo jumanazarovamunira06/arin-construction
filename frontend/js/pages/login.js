@@ -2,6 +2,7 @@ import { login } from "../api.js";
 import { h, mount } from "../dom.js";
 import { goHome } from "../router.js";
 import { loadUser } from "../session.js";
+import { authShell } from "../ui.js";
 
 export function renderLogin(view) {
   const message = h("div", { class: "notice notice-error", role: "alert", hidden: true });
@@ -42,8 +43,8 @@ export function renderLogin(view) {
     }
   }
 
-  mount(view, h("section", { class: "card narrow" },
-    h("h1", {}, "Kirish"),
+  mount(view, authShell(h("section", { class: "card narrow" },
+    h("h1", { class: "auth-title" }, "Kirish"),
     h("p", { class: "muted" }, "Kompaniya yoki administrator hisobi bilan kiring."),
     message,
     h("form", { onsubmit: onSubmit, novalidate: false },
@@ -58,5 +59,5 @@ export function renderLogin(view) {
       h("div", { class: "actions actions-stretch" }, submit),
     ),
     h("p", { class: "muted center" }, "Hisobingiz yo'qmi? ", h("a", { href: "#/register" }, "Ro'yxatdan o'ting")),
-  ));
+  )));
 }

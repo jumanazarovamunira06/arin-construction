@@ -2,6 +2,8 @@
 // while the month is open they follow the attendance, once it is closed they are stored and payments are written.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { avatar } from "../session.js";
+import { loading } from "../ui.js";
 import { day, number } from "../format.js";
 import { apiForm } from "./materials.js";
 
@@ -126,9 +128,11 @@ function workerRow(state, row, reload) {
     onclick: () => { state.open = open ? null : row.line; reload(); },
   }, row.balance_uzs > 0 ? "To'lov" : "Tarix") : null;
   return h("li", { class: `pay-row${row.salary_missing ? " pay-missing" : ""}`, "data-worker": String(row.worker.id) },
-    h("div", { class: "pay-info" },
-      h("strong", {}, row.worker.full_name, row.worker.is_active ? "" : " (arxiv)"),
-      detail),
+    h("div", { class: "pay-who" },
+      avatar(row.worker.full_name),
+      h("div", { class: "pay-info" },
+        h("strong", {}, row.worker.full_name, row.worker.is_active ? "" : " (arxiv)"),
+        detail)),
     h("div", { class: "pay-figures" },
       h("strong", { class: "pay-total" }, money(row.total_uzs)),
       row.salary_missing ? null : h("span", { class: "muted small" },
@@ -255,7 +259,7 @@ export async function renderPayrollPage(view, [month]) {
     return;
   }
   const hash = payrollHash(month);
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     const [sheet, workers] = await Promise.all([api(`/api/payroll/${month}/`), api("/api/workers/?active=1")]);
     if (location.hash !== hash) return;

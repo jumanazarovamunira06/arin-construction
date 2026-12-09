@@ -4,12 +4,17 @@
 import { api } from "../api.js";
 import { elementsText, FLOOR_STATUSES } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
+import { kpi, loading, ring, setWidth } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
+import { showSiteProgress } from "../session.js";
 import { siteError, siteHash, siteHeader, stillOn as stillOnHash } from "./site-nav.js";
-import { costSection, tipsSection } from "./site-overview.js";
+import { costSection, tipsSection, usd } from "./site-overview.js";
 
 const MIN_STOP_REASON = 5;     // management.models.MIN_STOP_REASON
 const MAX_STOP_REASON = 1000;  // management.models.MAX_STOP_REASON
+
+const budgets = new Map();   // site id -> budget payload of the last full load (floor changes do not move spending)
 
 function stillOn(id) {
   return stillOnHash(siteHash(id));
@@ -26,17 +31,53 @@ function defaultFloor(floors) {
     ?? pick((f) => f.actions.includes("start")) ?? floors[0]?.number;
 }
 
-function summarySection(data) {
+/** The four key figures above everything else. Only values the server already computed are shown here. */
+function kpiSection(data, budget) {
   const s = data.summary;
-  return h("section", { class: "card site-summary" },
-    h("div", { class: "summary-line" },
-      h("strong", { class: "summary-percent" }, `${s.progress}%`),
-      h("span", { class: "muted" }, `qurilgan · ${s.done} / ${s.total} qavat qabul qilingan`),
-    ),
-    h("progress", { class: "summary-bar", max: "100", value: String(s.progress), "aria-label": "Umumiy bajarilish" }),
-    h("ul", { class: "legend" }, ...FLOOR_STATUSES.map(([status, label]) =>
-      h("li", {}, h("span", { class: `swatch floor-${status}` }), `${label}: ${s[status]}`))),
-  );
+  const plan = data.schedule;
+  const built = h("article", { class: "kpi tone-primary" },
+    h("div", { class: "kpi-head" }, h("span", { class: "kpi-label" }, "Qurilgan")),
+    h("div", { class: "kpi-body" },
+      ring(s.progress, 60, `Qurilgan: ${s.progress}%`),
+      h("div", {},
+        h("div", { class: "kpi-value summary-percent" }, `${s.progress}`, h("small", {}, "%")),
+        h("div", { class: "kpi-note" }, `${s.done} / ${s.total} qavat qabul qilingan`))));
+
+  let left = kpi({ label: "Qolgan kunlar", value: "—", note: "Muddat ma'lum emas", iconName: "clock" });
+  if (plan) {
+    const d = plan.days_to_deadline;
+    left = d >= 0
+      ? kpi({ label: "Qolgan kunlar", value: number(d), unit: "kun", note: `Muddat: ${day(plan.deadline)}`, iconName: "clock",
+              tone: d === 0 ? "warn" : "" })
+      : kpi({ label: "Qolgan kunlar", value: number(-d), unit: "kun o'tdi", note: `Muddat: ${day(plan.deadline)}`,
+              iconName: "clock", tone: "danger" });
+  }
+
+  let pace = kpi({ label: "Reja bo'yicha holat", value: "—", note: "Ish hali boshlanmagan", iconName: "activity" });
+  if (plan?.status === "finished") {
+    pace = kpi({ label: "Reja bo'yicha holat", value: "Tugagan", note: `Qurilish tugagan: ${day(plan.forecast_finish)}`,
+                 iconName: "checkCircle", tone: "good" });
+  } else if (plan) {
+    const lag = plan.lag_days;
+    pace = lag > 0
+      ? kpi({ label: "Reja bo'yicha holat", value: number(lag), unit: "kun orqada", iconName: "activity", tone: "danger",
+              note: `Reja: ${number(plan.planned_floors)} qavat, qurilgan: ${number(plan.built_floors)}` })
+      : kpi({ label: "Reja bo'yicha holat", value: lag < 0 ? number(-lag) : "Reja", unit: lag < 0 ? "kun oldinda" : "bo'yicha",
+              iconName: "trendingUp", tone: "good", note: `Reja: ${number(plan.planned_floors)} qavat, qurilgan: ${number(plan.built_floors)}` });
+  }
+
+  const spent = budget
+    ? kpi({ label: "Sarflangan budjet", value: number(budget.spent_percent), unit: "%", iconName: "wallet",
+            tone: budget.spent_percent > 100 ? "danger" : "",
+            note: `${usd(budget.spent_usd)} / ${usd(budget.budget_usd)}` })
+    : kpi({ label: "Sarflangan budjet", value: "—", note: "Budjet ma'lumoti olinmadi", iconName: "wallet" });
+
+  return h("section", { class: "kpi-grid site-summary", "aria-label": "Asosiy ko'rsatkichlar" }, built, left, pace, spent);
+}
+
+function legend(s) {
+  return h("ul", { class: "legend" }, ...FLOOR_STATUSES.map(([status, label]) =>
+    h("li", {}, h("span", { class: `swatch floor-${status}` }), `${label}: ${s[status]}`)));
 }
 
 /** A coloured phrase: red when late / behind, green when early / ahead. */
@@ -97,11 +138,13 @@ function deviationText(floor) {
 function building(data, selected, onSelect) {
   const top = [...data.floors].reverse();   // drawn like a building: the top floor first
   return h("section", { class: "card" },
-    h("h2", {}, "Qavatlar"),
+    h("div", { class: "card-head" }, h("h2", { class: "section-title" }, icon("building"), "Qavatlar"), legend(data.summary)),
     h("ol", { class: "building", reversed: true },
       ...top.map((f) => h("li", {},
         h("button", { type: "button", class: `floor floor-${f.status}`, "data-number": String(f.number),
                       "aria-pressed": String(f.number === selected), onclick: () => onSelect(f.number) },
+          // the fill shows the floor's progress (an accepted floor is full)
+          setWidth(h("span", { class: "floor-fill" }), f.status === "done" ? 100 : f.progress),
           h("span", { class: "floor-name" }, `${f.number}-qavat`),
           h("span", { class: "floor-state" }, f.status === "active" ? `${f.status_label} · ${f.progress}%` : f.status_label),
         )))),
@@ -251,14 +294,15 @@ function draw(view, id, data, selected, notice, overview) {
     try { next = await api(overviewUrl(id)); } catch { /* keep the previous tips rather than break the page */ }
     if (stillOn(id)) draw(view, id, fresh, number, text, next);
   };
+  showSiteProgress(id, data.summary);   // the side menu shows the same % as this page
   const ratesSaved = (fresh) => { if (stillOn(id)) draw(view, id, data, floor.number, null, fresh); };
   mount(view,
     ...siteHeader(id, data.site.name, "", `${data.site.floors} qavatli ob'ekt`,
       h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => renderSitePage(view, [String(id)]) },
         "Yangilash")),
     notice ? h("p", { class: "notice notice-error", role: "alert" }, notice) : null,
+    kpiSection(data, budgets.get(String(id))),
     overview ? tipsSection(view, id, overview) : null,
-    summarySection(data),
     data.schedule ? scheduleSection(data.schedule) : null,
     overview ? costSection(id, overview, ratesSaved) : null,
     h("div", { class: "site-grid" },
@@ -272,9 +316,11 @@ function draw(view, id, data, selected, notice, overview) {
 }
 
 export async function renderSitePage(view, [id]) {
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
-    const [data, overview] = await Promise.all([api(floorsUrl(id)), api(overviewUrl(id))]);
+    const [data, overview, budget] = await Promise.all([api(floorsUrl(id)), api(overviewUrl(id)),
+      api(`/api/sites/${id}/budget/`).catch(() => null)]);   // only for the "spent" figure: never blocks the page
+    budgets.set(String(id), budget);
     if (stillOn(id)) draw(view, id, data, defaultFloor(data.floors), null, overview);
   } catch (error) {
     if (!stillOn(id)) return;

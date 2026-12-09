@@ -2,6 +2,7 @@
 import { api } from "../api.js";
 import { REGIONS, SITE_TYPES, STATUS_LABELS, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { emptyState, loading } from "../ui.js";
 import { statusBadge } from "./my-applications.js";
 
 const PAGE_SIZE = 20;   // must match REST_FRAMEWORK["PAGE_SIZE"] in backend settings
@@ -58,7 +59,7 @@ function pager(data, reload) {
 async function loadInto(results) {
   const requestId = ++latestRequest;
   const reload = () => loadInto(results);
-  mount(results, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(results, loading("list"));
   let data;
   try {
     data = await api(query());
@@ -77,7 +78,7 @@ async function loadInto(results) {
   if (requestId !== latestRequest) return;
 
   if (!data.results.length) {
-    mount(results, h("p", { class: "muted empty" }, "Bu shartlarga mos ariza topilmadi."));
+    mount(results, emptyState({ iconName: "inbox", text: "Bu shartlarga mos ariza topilmadi." }));
     return;
   }
   mount(results,

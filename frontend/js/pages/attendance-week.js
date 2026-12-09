@@ -3,6 +3,8 @@
 // The weekly total includes hours on the company's other sites: the 40-hour limit is about the person.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { avatar } from "../session.js";
+import { loading } from "../ui.js";
 import { day as formatDay, number } from "../format.js";
 import { attendanceSwitch } from "./attendance.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
@@ -30,9 +32,11 @@ function weekTable(data) {
         h("th", { scope: "col", class: "num" }, "Boshqa", h("br"), h("span", { class: "muted" }, "ob'ektlar")),
         h("th", { scope: "col", class: "num" }, "Jami"))),
       h("tbody", {}, ...data.workers.map((w) => h("tr", { "data-worker": String(w.worker) },
-        h("th", { scope: "row" }, w.full_name),
+        h("th", { scope: "row" }, h("span", { class: "att-who" }, avatar(w.full_name, true), w.full_name)),
         // yellow only where this site has the hours; a long day elsewhere shows in "Boshqa" and "Jami"
-        ...dates.map((d) => h("td", { class: `num${d in w.days && w.overtime_days.includes(d) ? " over" : ""}` }, hoursText(w.days[d]))),
+        ...dates.map((d) => h("td", {
+          class: `num${d in w.days ? " cell-present" : ""}${d in w.days && w.overtime_days.includes(d) ? " over" : ""}` },
+        hoursText(w.days[d]))),
         h("td", { class: "num muted" }, w.other_sites_hours ? number(w.other_sites_hours) : "—"),
         h("td", { class: `num total${w.over_week_limit ? " over" : ""}` }, number(w.total_hours))))),
     ));
@@ -82,6 +86,6 @@ async function load(view, id, date, currentWeek) {
 }
 
 export async function renderAttendanceWeekPage(view, [id]) {
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   await load(view, id, null, null);   // no date: the week of the server's today
 }

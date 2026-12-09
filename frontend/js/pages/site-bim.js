@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { elementsText } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { fileDrop, loading } from "../ui.js";
 import { dateTime } from "../format.js";
 import { download } from "./admin-detail.js";
 import { building3dCard } from "./site-bim-3d.js";
@@ -53,7 +54,7 @@ function uploadCard(id, site, model, onSaved) {
   const fileInput = h("input", { id: "bim-file", name: "file", type: "file", accept: ".ifc", required: true });
   const fileError = h("span", { class: "field-error", id: "bim-file-error", hidden: true });
   const fileField = h("div", { class: "field" },
-    h("label", { for: "bim-file" }, "IFC fayl"), fileInput,
+    h("label", { for: "bim-file" }, "IFC fayl"), fileDrop(fileInput),
     h("div", { class: "field-hint" },
       `IFC2X3 yoki IFC4, 50 MB gacha. Modeldagi qavatlar soni ob'ektdagi bilan bir xil bo'lsin: ${site.floors} ta.`),
     fileError);
@@ -180,7 +181,7 @@ function draw(view, id, data, model, notice) {
 
 export async function renderBimPage(view, [id]) {
   const here = siteHash(id, "/bim");
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     const [data, bim] = await Promise.all([api(`/api/sites/${id}/floors/`), api(bimUrl(id))]);
     if (stillOn(here)) draw(view, id, data, bim.model, null);

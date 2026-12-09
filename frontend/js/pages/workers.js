@@ -3,6 +3,10 @@
 import { api } from "../api.js";
 import { WORKER_TRADES } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
+import { avatar } from "../session.js";
+import { emptyState } from "../ui.js";
+import { loading } from "../ui.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
 const FIELDS = ["full_name", "trade", "phone"];   // = the API's field names, so server errors map onto inputs
@@ -91,9 +95,11 @@ function workerRow(state, worker, actions) {
   }
   const details = [worker.trade_label, worker.phone].filter(Boolean).join(" · ");
   return h("li", { class: "worker-row", "data-id": String(worker.id) },
-    h("div", { class: "worker-info" },
-      h("strong", { class: "worker-name" }, worker.full_name),
-      h("span", { class: "muted small" }, details)),
+    h("div", { class: "worker-who" },
+      avatar(worker.full_name),
+      h("div", { class: "worker-info" },
+        h("strong", { class: "worker-name" }, worker.full_name),
+        h("span", { class: "muted small" }, details))),
     h("div", { class: "worker-actions" },
       worker.is_active
         ? [h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => actions.setEditing(worker.id) }, "Tahrirlash"),
@@ -171,14 +177,18 @@ function draw(view, id, state) {
           filterButton("active", `Faol (${active.length})`), filterButton("archived", `Arxiv (${archived.length})`))),
       shown.length
         ? h("ul", { class: "worker-list" }, ...shown.map((w) => workerRow(state, w, actions)))
-        : h("p", { class: "muted empty" }, state.filter === "active" ? "Hali ishchi qo'shilmagan." : "Arxiv bo'sh."),
+        : state.filter === "active"
+          ? emptyState({ iconName: "users", text: "Hali ishchi qo'shilmagan.", action: h("button", {
+            class: "btn", type: "button", onclick: () => view.querySelector("#add-full_name")?.focus() },
+          icon("plus"), "Birinchi ishchini qo'shing") })
+          : emptyState({ iconName: "inbox", text: "Arxiv bo'sh." }),
     ),
   );
 }
 
 export async function renderWorkersPage(view, [id]) {
   const hash = siteHash(id, "/workers");
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     // The site request also checks access: another company's site is 404, a not yet approved one 403.
     const [sheet, workers] = await Promise.all([api(`/api/sites/${id}/attendance/`), api("/api/workers/")]);

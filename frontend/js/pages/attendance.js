@@ -3,6 +3,8 @@
 // sheet and shows the server's answer. Saving sends the whole sheet: an unmarked worker has no mark that day.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { avatar } from "../session.js";
+import { loading } from "../ui.js";
 import { day as formatDay } from "../format.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
@@ -42,9 +44,11 @@ function counts(rows) {
 
 function rowView(row, state, onChange) {
   const w = row.worker;
-  const name = h("div", { class: "att-name" },
-    h("strong", {}, w.full_name),
-    h("span", { class: "muted small" }, w.is_active ? w.trade_label : `${w.trade_label} · arxivda`));
+  const name = h("div", { class: "att-who" },
+    avatar(w.full_name, true),
+    h("div", { class: "att-name" },
+      h("strong", {}, w.full_name),
+      h("span", { class: "muted small" }, w.is_active ? w.trade_label : `${w.trade_label} · arxivda`)));
   if (row.elsewhere) {
     return h("li", { class: "att-row att-busy", "data-worker": String(w.id) }, name,
       h("span", { class: "muted small att-busy-text" }, `Band: ${row.elsewhere}`));
@@ -53,10 +57,12 @@ function rowView(row, state, onChange) {
   const select = h("select", { class: "att-status", "aria-label": `${w.full_name}: holat` },
     h("option", { value: "", selected: !row.status }, "— belgilanmagan —"),
     ...STATUSES.map(([value, label]) => h("option", { value, selected: row.status === value }, label)));
+  select.dataset.status = row.status ?? "";
   const hours = h("input", { class: "att-hours", type: "number", min: "0.5", max: "24", step: "0.5", inputmode: "decimal",
                              "aria-label": `${w.full_name}: soat`, value: row.hours ?? "", disabled: row.status !== "present" });
   select.addEventListener("change", () => {
     row.status = select.value || null;
+    select.dataset.status = row.status ?? "";   // colour of the choice (CSS): green / red / yellow / blue
     if (row.status === "present") {
       if (row.hours === null) row.hours = DEFAULT_HOURS;
       hours.disabled = false;
@@ -197,6 +203,6 @@ async function load(view, id, date, today) {
 }
 
 export async function renderAttendancePage(view, [id]) {
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   await load(view, id, null, null);   // no date: the server answers with its "today" (Tashkent), used as the limit
 }

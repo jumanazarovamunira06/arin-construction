@@ -3,6 +3,7 @@
 import { ApiError, publicPost } from "../api.js";
 import { LEGAL_FORMS } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { authShell } from "../ui.js";
 import {
   FILE_RULES, SITE_FIELDS, buildField, checkFile, clearFieldError, showFieldError, today, watchSiteDates,
 } from "../site-form.js";
@@ -196,13 +197,13 @@ export function renderRegister(view) {
     h("div", { class: "actions actions-split" }, back, next, submit),
   );
 
-  mount(view, h("section", { class: "card" },
-    h("h1", {}, "Ro'yxatdan o'tish"),
+  mount(view, authShell(h("section", { class: "card wide" },
+    h("h1", { class: "auth-title" }, "Ro'yxatdan o'tish"),
     h("p", { class: "muted" }, "Kompaniya va birinchi qurilish ob'ekti ma'lumotlari. Ariza administrator tomonidan tekshiriladi."),
     indicator,
     topError,
     form,
     h("p", { class: "muted center" }, "Hisobingiz bormi? ", h("a", { href: "#/login" }, "Kiring")),
-  ));
+  )));
   go(0);
 }

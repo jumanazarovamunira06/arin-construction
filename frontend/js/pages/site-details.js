@@ -4,6 +4,7 @@
 import { api } from "../api.js";
 import { REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { loading } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
 import { setUser } from "../session.js";
 import { apiForm } from "./materials.js";
@@ -103,7 +104,7 @@ function draw(view, id, details, history, notice, reload) {
 
 export async function renderSiteDetailsPage(view, [id], notice = null) {
   const hash = siteHash(id, "/details");
-  if (!notice) mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  if (!notice) mount(view, loading());
   try {
     const [details, history] = await Promise.all([api(`/api/sites/${id}/details/`), api(`/api/sites/${id}/changes/`)]);
     if (!stillOn(hash)) return;

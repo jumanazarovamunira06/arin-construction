@@ -4,6 +4,8 @@
 import { api } from "../api.js";
 import { MATERIAL_UNITS } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
+import { emptyState, loading, setWidth } from "../ui.js";
 import { number } from "../format.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
@@ -83,15 +85,26 @@ export function daysLeftText(m) {
   return `~${number(m.days_left)} kun`;
 }
 
-function materialRow(id, m, onDelete) {
+/** "How many days it lasts" as a bar. Only a picture of the server's days_left: full at 3× the low-stock limit
+ *  (so the limit sits at one third), empty when the stock is gone; no bar without a usage-based estimate. */
+function daysMeter(m, lowDays) {
+  if (m.days_left === null) return null;
+  const left = m.stock <= 0 ? 0 : Number(m.days_left);
+  return h("div", { class: "mat-days-meter", role: "img", "aria-label": `Yetadi: ${daysLeftText(m)}` },
+    setWidth(h("span", {}), (left / (lowDays * 3)) * 100));
+}
+
+function materialRow(id, m, onDelete, lowDays) {
   return h("li", { class: `mat-row${m.low ? " mat-low" : ""}`, "data-id": String(m.id) },
     h("div", { class: "mat-info" },
-      h("a", { class: "mat-name", href: siteHash(id, `/materials/${m.id}`) }, m.name),
+      h("a", { class: "mat-name", href: siteHash(id, `/materials/${m.id}`) },
+        m.low ? h("span", { class: "mat-flag", title: "Kam qoldi" }, icon("alert")) : null, m.name),
       h("span", { class: "muted small" },
         m.daily_use === null ? `Birligi: ${m.unit_label}` : `Kuniga ~${quantityText(m.daily_use, m.unit_label)}`)),
     h("div", { class: "mat-figures" },
       h("strong", { class: "mat-stock" }, quantityText(m.stock, m.unit_label)),
-      h("span", { class: "mat-days" }, m.low ? `Kam qoldi: ${daysLeftText(m)}` : daysLeftText(m))),
+      h("span", { class: "mat-days" }, m.low ? `Kam qoldi: ${daysLeftText(m)}` : daysLeftText(m)),
+      daysMeter(m, lowDays)),
     m.has_movements ? null
       : h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => onDelete(m) }, "O'chirish"),
   );
@@ -136,17 +149,19 @@ function draw(view, id, state) {
     h("section", { class: "card" },
       h("h2", {}, "Ro'yxat"),
       state.materials.length
-        ? [h("ul", { class: "mat-list" }, ...state.materials.map((m) => materialRow(id, m, remove))),
+        ? [h("ul", { class: "mat-list" }, ...state.materials.map((m) => materialRow(id, m, remove, state.low_stock_days))),
            h("p", { class: "muted small" },
              `«Necha kunga yetadi» — so'nggi ${state.window_days} kundagi o'rtacha sarf bo'yicha taxmin.`)]
-        : h("p", { class: "muted empty" }, "Hali material qo'shilmagan.")),
+        : emptyState({ iconName: "package", text: "Hali material qo'shilmagan.", action: h("button", {
+          class: "btn", type: "button", onclick: () => view.querySelector("#add-name")?.focus() },
+        icon("plus"), "Birinchi materialni qo'shing") })),
     h("section", { class: "card" }, h("h2", {}, "Yangi material"), addForm),
   );
 }
 
 export async function renderMaterialsPage(view, [id]) {
   const hash = siteHash(id, "/materials");
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     const data = await api(`/api/sites/${id}/materials/`);
     if (!stillOn(hash)) return;

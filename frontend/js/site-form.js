@@ -3,6 +3,7 @@
 // so server errors map straight onto inputs.
 import { REGIONS, SITE_TYPES } from "./choices.js";
 import { h } from "./dom.js";
+import { fileDrop } from "./ui.js";
 
 // Same rules as backend/core/validators.py: ordinary documents vs. project drawings.
 export const FILE_RULES = {
@@ -90,7 +91,7 @@ export function buildField(spec, inputs, prefix = "reg") {
   const error = h("div", { class: "field-error", id: `${id}-error`, hidden: true });
   const wrapper = h("div", { class: `field${spec.wide ? " field-wide" : ""}` },
     h("label", { for: id }, spec.label, spec.optional ? h("span", { class: "optional" }, " (ixtiyoriy)") : null),
-    input,
+    spec.type === "file" ? fileDrop(input) : input,
     spec.type === "file" ? h("div", { class: "field-hint" }, rules.hint) : null,
     spec.hint ? h("div", { class: "field-hint" }, spec.hint) : null,
     error,

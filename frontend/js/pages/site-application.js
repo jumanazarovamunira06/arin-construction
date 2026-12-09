@@ -3,6 +3,7 @@
 import { ApiError, api } from "../api.js";
 import { REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
+import { loading } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
 import { setUser } from "../session.js";
 import { SITE_FIELDS, buildField, clearFieldError, showFieldError, watchSiteDates } from "../site-form.js";
@@ -201,7 +202,7 @@ function showApplication(view, app, flash = "") {
 
 export async function renderApplication(view, [id]) {
   const here = location.hash;
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   let app;
   try {
     app = await api(`/api/sites/${id}/application/`);

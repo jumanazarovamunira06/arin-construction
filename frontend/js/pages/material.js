@@ -3,6 +3,7 @@
 // is the server's; its answer is shown under the field it is about.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { loading } from "../ui.js";
 import { day as formatDay, number } from "../format.js";
 import { apiForm, daysLeftText, materialInputs, quantityText } from "./materials.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
@@ -141,7 +142,7 @@ function draw(view, id, state) {
 
 export async function renderMaterialPage(view, [id, materialId]) {
   const hash = siteHash(id, `/materials/${materialId}`);
-  mount(view, h("p", { class: "muted" }, "Yuklanmoqda…"));
+  mount(view, loading());
   try {
     const book = await api(`/api/sites/${id}/materials/${materialId}/movements/`);
     if (!stillOn(hash)) return;
