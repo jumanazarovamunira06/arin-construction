@@ -35,10 +35,16 @@ def state(site, number):
     return floor.status, floor.progress
 
 
+def finish(site, number):
+    """An active floor reaches 100 % and is accepted (acceptance needs 100 %)."""
+    Floor.set_progress(site.id, number, 100)
+    return Floor.accept(site.id, number)
+
+
 def accept_up_to(site, last):
     for n in range(1, last + 1):
         Floor.start(site.id, n)
-        Floor.accept(site.id, n)
+        finish(site, n)
 
 
 # --- start ---------------------------------------------------------------------------
@@ -69,7 +75,7 @@ def test_stopped_floor_blocks_the_floor_above(site):
 def test_after_acceptance_the_next_floor_can_start_while_others_stay_active(site):
     accept_up_to(site, 1)
     Floor.start(site.id, 2)
-    Floor.accept(site.id, 2)
+    finish(site, 2)
     Floor.start(site.id, 3)
     assert [state(site, n)[0] for n in (1, 2, 3, 4)] == ["done", "done", "active", "plan"]
 
@@ -78,7 +84,7 @@ def test_after_acceptance_the_next_floor_can_start_while_others_stay_active(site
 def test_started_floor_cannot_start_again(site, setup):
     Floor.start(site.id, 1)
     if setup == "done":
-        Floor.accept(site.id, 1)
+        finish(site, 1)
     with pytest.raises(FloorStateError, match="faqat rejadagi qavatni boshlash mumkin"):
         Floor.start(site.id, 1)
 
@@ -97,12 +103,12 @@ def test_progress_can_go_up_and_be_corrected_down(site):
     assert state(site, 1) == ("active", 45)
 
 
-@pytest.mark.parametrize("value", [-1, 100, 150, 50.5, "50", True, None])
-def test_progress_outside_0_99_or_not_an_integer_is_refused(site, value):
+@pytest.mark.parametrize("value", [-1, 101, 150, 50.5, "50", True, None])
+def test_progress_outside_0_100_or_not_an_integer_is_refused(site, value):
     Floor.start(site.id, 1)
     with pytest.raises(ValidationError) as exc:
         Floor.set_progress(site.id, 1, value)
-    assert "0 dan 99 gacha" in exc.value.message_dict["progress"][0]
+    assert "0 dan 100 gacha" in exc.value.message_dict["progress"][0]
     assert state(site, 1) == ("active", 0)
 
 
@@ -110,25 +116,45 @@ def test_progress_outside_0_99_or_not_an_integer_is_refused(site, value):
 def test_progress_changes_only_on_an_active_floor(site, setup):
     if setup != "plan":
         Floor.start(site.id, 1)
-        Floor.stop(site.id, 1, REASON) if setup == "stopped" else Floor.accept(site.id, 1)
+        Floor.stop(site.id, 1, REASON) if setup == "stopped" else finish(site, 1)
     with pytest.raises(FloorStateError, match="faqat jarayondagi qavatda"):
         Floor.set_progress(site.id, 1, 10)
 
 
 # --- accept --------------------------------------------------------------------------
 
-def test_accept_sets_100_percent_and_date(site):
+def test_progress_100_keeps_the_floor_active_until_it_is_accepted(site):
     Floor.start(site.id, 1)
-    Floor.set_progress(site.id, 1, 80)
+    Floor.set_progress(site.id, 1, 100)
+    assert state(site, 1) == ("active", 100)
     floor = Floor.accept(site.id, 1)
     assert (floor.status, floor.progress) == ("done", 100) and floor.accepted_at is not None
+
+
+@pytest.mark.parametrize("progress", [0, 1, 99])
+def test_accepting_below_100_percent_is_refused_and_nothing_changes(site, progress):
+    Floor.start(site.id, 1)
+    Floor.set_progress(site.id, 1, progress)
+    with pytest.raises(ValidationError) as exc:
+        Floor.accept(site.id, 1)
+    assert exc.value.message_dict == {"progress": ["Qavatni qabul qilish uchun bajarilish 100% bo'lishi kerak."]}
+    floor = Floor.objects.get(site=site, number=1)
+    assert (floor.status, floor.progress, floor.accepted_at) == ("active", progress, None)
+
+
+def test_progress_lowered_from_100_blocks_acceptance_again(site):
+    Floor.start(site.id, 1)
+    Floor.set_progress(site.id, 1, 100)
+    Floor.set_progress(site.id, 1, 90)
+    with pytest.raises(ValidationError):
+        Floor.accept(site.id, 1)
 
 
 @pytest.mark.parametrize("setup", ["plan", "stopped", "done"])
 def test_only_an_active_floor_can_be_accepted(site, setup):
     if setup != "plan":
         Floor.start(site.id, 1)
-        Floor.stop(site.id, 1, REASON) if setup == "stopped" else Floor.accept(site.id, 1)
+        Floor.stop(site.id, 1, REASON) if setup == "stopped" else finish(site, 1)
     with pytest.raises(FloorStateError) as exc:
         Floor.accept(site.id, 1)
     assert "faqat jarayondagi qavatni qabul qilish mumkin" in str(exc.value)
@@ -164,7 +190,7 @@ def test_stop_needs_a_reason_of_5_to_1000_chars(site, reason):
 def test_only_an_active_floor_can_be_stopped(site, setup):
     if setup != "plan":
         Floor.start(site.id, 1)
-        Floor.stop(site.id, 1, REASON) if setup == "stopped" else Floor.accept(site.id, 1)
+        Floor.stop(site.id, 1, REASON) if setup == "stopped" else finish(site, 1)
     with pytest.raises(FloorStateError, match="faqat jarayondagi qavatni to'xtatish mumkin"):
         Floor.stop(site.id, 1, REASON)
 
@@ -182,7 +208,7 @@ def test_only_a_stopped_floor_can_be_resumed(site, setup):
     if setup != "plan":
         Floor.start(site.id, 1)
         if setup == "done":
-            Floor.accept(site.id, 1)
+            finish(site, 1)
     with pytest.raises(FloorStateError, match="faqat to'xtatilgan qavatni davom ettirish mumkin"):
         Floor.resume(site.id, 1)
 
@@ -200,6 +226,7 @@ def test_concurrent_accept_and_stop_only_first_wins(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     site = approved_site()
     Floor.start(site.id, 1)
+    Floor.set_progress(site.id, 1, 100)
     first_has_lock = threading.Barrier(2)
     results = {}
 
@@ -260,7 +287,7 @@ def allowed_in_practice(site, number) -> list[str]:
                 raise _Undo
         except _Undo:
             allowed.append(name)
-        except FloorStateError:
+        except (FloorStateError, ValidationError):   # accepting below 100 % is a ValidationError
             pass
     return allowed
 
@@ -284,11 +311,14 @@ def test_advertised_actions_match_the_rules_in_every_state(site):
     # 1 and 2 accepted, 3 active, 4 waits for 3
     accept_up_to(site, 2)
     Floor.start(site.id, 3)
-    assert check_floors(site, (1, 2, 3, 4)) == {1: [], 2: [], 3: ["accept", "progress", "stop"], 4: []}
+    assert check_floors(site, (1, 2, 3, 4)) == {1: [], 2: [], 3: ["progress", "stop"], 4: []}
+    # 3 at 100 %: now it can be accepted
+    Floor.set_progress(site.id, 3, 100)
+    assert check_floors(site, (3,)) == {3: ["accept", "progress", "stop"]}
     # 3 stopped: only resume; 4 still blocked
     Floor.stop(site.id, 3, REASON)
     assert check_floors(site, (3, 4)) == {3: ["resume"], 4: []}
     # 3 resumed and accepted: 4 can start
     Floor.resume(site.id, 3)
-    Floor.accept(site.id, 3)
+    Floor.accept(site.id, 3)          # still at 100 % after the stop
     assert check_floors(site, (3, 4)) == {3: [], 4: ["start"]}

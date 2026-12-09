@@ -52,7 +52,7 @@ def statuses(site):
 def finish(site, *floor_numbers):
     for n in floor_numbers:
         Floor.start(site.id, n)
-        Floor.set_progress(site.id, n, 50)
+        Floor.set_progress(site.id, n, 100)
         Floor.accept(site.id, n)
 
 

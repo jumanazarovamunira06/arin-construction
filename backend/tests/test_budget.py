@@ -182,6 +182,7 @@ def test_built_percent_is_the_average_of_the_floors(site):
     # the floors were made by the approval signal
     floors = list(Floor.objects.filter(site=site).order_by("number"))
     Floor.start(site.id, 1)
+    Floor.set_progress(site.id, 1, 100)
     Floor.accept(site.id, 1)                 # 100 %
     Floor.start(site.id, 2)
     Floor.set_progress(site.id, 2, 55)

@@ -35,7 +35,11 @@ def register(**overrides):
     site = serializer.save()
     admin = get_user_model().objects.filter(is_superuser=True).first() or \
         get_user_model().objects.create_superuser(username="boss", password="Str0ngPass!")
-    return ConstructionSite.review(site.id, admin, approve=True)
+    site = ConstructionSite.review(site.id, admin, approve=True)
+    # the site has been running since BEFORE: attendance of past months is allowed only after the start (14.4)
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=BEFORE)
+    site.refresh_from_db()
+    return site
 
 
 @pytest.fixture(autouse=True)

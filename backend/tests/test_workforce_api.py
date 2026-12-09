@@ -150,6 +150,15 @@ def test_add_worker_errors_are_400(client, owner, data, field):
     assert Worker.objects.count() == 0
 
 
+def test_markup_in_a_worker_name_is_400(client, owner, ali):
+    data = {"full_name": "<img src=x onerror=alert(1)>", "trade": "welder"}
+    response = send(client, "post", "/api/workers/", owner, data)
+    assert response.status_code == 400
+    assert response.json() == {"full_name": ["F.I.Sh. da < va > belgilari bo'lmasin."]}
+    response = send(client, "patch", f"/api/workers/{ali.id}/", owner, {"full_name": "Ali <b>"})
+    assert response.status_code == 400 and Worker.objects.get(pk=ali.pk).full_name == "Ali Valiyev"
+
+
 def test_add_worker_with_a_list_body_is_400(client, owner):
     assert send(client, "post", "/api/workers/", owner, ["Sardor"]).status_code == 400
 
@@ -192,7 +201,8 @@ def test_sheet_lists_active_workers_with_their_marks(client, owner, site, ali, v
     response = send(client, "get", sheet_url(site.id), owner)          # no date: today
     assert response.status_code == 200
     body = response.json()
-    assert body["site"] == {"id": site.id, "name": site.name} and body["date"] == TODAY.isoformat()
+    assert body["site"] == {"id": site.id, "name": site.name, "start_date": site.start_date.isoformat()}
+    assert body["date"] == TODAY.isoformat()
     rows = {r["worker"]["full_name"]: (r["status"], r["hours"], r["elsewhere"]) for r in body["rows"]}
     assert rows == {"Ali Valiyev": ("present", 7.5, None), "Vali Aliyev": (None, None, None)}
     assert SECRET_NAME not in response.content.decode()
@@ -264,6 +274,13 @@ def test_future_day_sheet_is_400(client, owner, site, method):
     response = send(client, method, sheet_url(site.id, TODAY + timedelta(days=1)), owner, {"rows": []})
     assert response.status_code == 400
     assert response.json() == {"date": ["Kelajakdagi kun uchun davomat yozib bo'lmaydi."]}
+
+
+def test_put_before_the_site_started_is_400(client, owner, site):
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=TODAY - timedelta(days=2))
+    day = TODAY - timedelta(days=3)
+    response = send(client, "put", sheet_url(site.id, day), owner, {"rows": []})
+    assert response.status_code == 400 and "undan oldingi kun" in response.json()["date"][0]
 
 
 # --- other company's site / own site not approved ---------------------------------------------

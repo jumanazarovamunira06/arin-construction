@@ -37,6 +37,7 @@ def spend(site, share, name="Sement", price=True):
 def build(site, floors):
     for n in range(1, floors + 1):
         Floor.start(site.id, n)
+        Floor.set_progress(site.id, n, 100)
         Floor.accept(site.id, n)
 
 

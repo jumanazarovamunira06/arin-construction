@@ -45,6 +45,7 @@ def budget_codes(site):
 def accept(site, *numbers):
     for n in numbers:
         Floor.start(site.id, n)
+        Floor.set_progress(site.id, n, 100)
         Floor.accept(site.id, n)
 
 

@@ -24,6 +24,7 @@ from .payroll import Day, WorkerPay, site_shares, worker_pay
 
 MIN_STOP_REASON = 5
 MAX_STOP_REASON = 1000
+ACCEPT_NEEDS_FULL_PROGRESS = "Qavatni qabul qilish uchun bajarilish 100% bo'lishi kerak."
 
 
 class FloorStateError(Exception):
@@ -126,7 +127,7 @@ class Floor(models.Model):
         if self.status == self.Status.PLAN:
             return ["start"] if self.number == 1 or below_done else []
         if self.status == self.Status.ACTIVE:
-            return ["progress", "accept", "stop"]
+            return ["progress", "accept", "stop"] if self.progress == 100 else ["progress", "stop"]
         if self.status == self.Status.STOPPED:
             return ["resume"]
         return []
@@ -155,9 +156,8 @@ class Floor(models.Model):
     @classmethod
     def set_progress(cls, site_id: int, number: int, progress: int) -> "Floor":
         # bool is a subclass of int in Python: True must not become 1 %.
-        if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 99:
-            raise ValidationError({"progress": "Foiz 0 dan 99 gacha butun son bo'lsin. "
-                                               "100% qavat qabul qilinganda qo'yiladi."})
+        if isinstance(progress, bool) or not isinstance(progress, int) or not 0 <= progress <= 100:
+            raise ValidationError({"progress": "Foiz 0 dan 100 gacha butun son bo'lsin."})
 
         def apply(floor):
             floor.progress = progress
@@ -168,6 +168,9 @@ class Floor(models.Model):
     @classmethod
     def accept(cls, site_id: int, number: int) -> "Floor":
         def apply(floor):
+            # checked under the row lock: a progress lowered at the same moment cannot slip through
+            if floor.progress < 100:
+                raise ValidationError({"progress": ACCEPT_NEEDS_FULL_PROGRESS})
             floor.status, floor.progress, floor.accepted_at = cls.Status.DONE, 100, timezone.now()
             return ["status", "progress", "accepted_at"]
         return cls._change(site_id, number, {cls.Status.ACTIVE},
@@ -244,6 +247,9 @@ class Worker(models.Model):
         # Only spaces: an empty value already got the field's own "required" error — one message is enough.
         if self.full_name and not name:
             raise ValidationError({"full_name": "F.I.Sh. ni yozing."})
+        # a name never needs them, and markup in a name is only ever an attack (the pages escape it anyway)
+        if "<" in name or ">" in name:
+            raise ValidationError({"full_name": "F.I.Sh. da < va > belgilari bo'lmasin."})
         self.full_name = name
 
 
@@ -297,8 +303,14 @@ class Attendance(models.Model):
             errors["hours"] = "Kelmagan ishchi uchun soat 0 bo'lishi kerak."
         if self.date and self.date > timezone.localdate():
             errors["date"] = "Kelajakdagi kun uchun davomat yozib bo'lmaydi."
+        elif self.date and self.site_id and self.date < self.site.start_date:
+            errors["date"] = before_start(self.site)
         if errors:
             raise ValidationError(errors)
+
+
+def before_start(site) -> str:
+    return f"Ob'ekt {site.start_date:%d.%m.%Y} da boshlangan: undan oldingi kun uchun davomat yozib bo'lmaydi."
 
 
 # --- workforce rules (7C.2) ------------------------------------------------------------
@@ -385,6 +397,8 @@ def save_day(site, day, rows) -> list[Attendance]:
         raise ValidationError({"site": "Davomat faqat tasdiqlangan ob'ekt uchun yuritiladi."})
     if day > timezone.localdate():
         raise ValidationError({"date": "Kelajakdagi kun uchun davomat yozib bo'lmaydi."})
+    if day < site.start_date:
+        raise ValidationError({"date": before_start(site)})
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         raise ValidationError({"rows": "Qatorlar ro'yxat ko'rinishida yuborilsin."})
 

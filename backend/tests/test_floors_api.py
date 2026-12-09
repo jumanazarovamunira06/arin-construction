@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 
 from accounts.serializers import RegistrationSerializer
+from management.models import Floor
 from management.serializers import local_day
 from registration_payload import TODAY, registration_data
 from sites.models import ConstructionSite
@@ -154,7 +155,7 @@ def test_plan_dates_cover_the_whole_period(client, site, owner):
 def test_schedule_moves_with_every_action(client, site, owner):
     r = act(client, site.id, 1, "start", owner)
     assert r.json()["schedule"]["status"] == "no_forecast"
-    patch(client, site.id, 1, owner, {"progress": 50})
+    patch(client, site.id, 1, owner, {"progress": 100})
     r = act(client, site.id, 1, "accept", owner)
     s = r.json()["schedule"]
     # accepted on its first day: pace counts as 1 day per floor, 11 floors left
@@ -175,13 +176,15 @@ def test_stored_utc_moment_is_counted_on_the_tashkent_day():
 def test_start_progress_accept_cycle(client, site, owner):
     r = act(client, site.id, 1, "start", owner)
     assert r.status_code == 200
-    assert floor(r, 1)["status"] == "active" and floor(r, 1)["actions"] == ["progress", "accept", "stop"]
+    assert floor(r, 1)["status"] == "active" and floor(r, 1)["actions"] == ["progress", "stop"]
     assert floor(r, 1)["started_at"] is not None
 
     r = patch(client, site.id, 1, owner, {"progress": 60})
     assert r.status_code == 200 and floor(r, 1)["progress"] == 60
     assert r.json()["summary"]["progress"] == 5.0          # 60 % of one floor out of 12
 
+    r = patch(client, site.id, 1, owner, {"progress": 100})
+    assert floor(r, 1)["status"] == "active" and floor(r, 1)["actions"] == ["progress", "accept", "stop"]
     r = act(client, site.id, 1, "accept", owner)
     assert floor(r, 1)["status"] == "done" and floor(r, 1)["progress"] == 100 and floor(r, 1)["actions"] == []
     assert floor(r, 2)["actions"] == ["start"]              # the floor above is unlocked
@@ -215,7 +218,18 @@ def test_bad_progress_is_400_on_the_progress_field(client, site, owner, data):
     act(client, site.id, 1, "start", owner)
     r = patch(client, site.id, 1, owner, data)
     assert r.status_code == 400
-    assert list(r.json()) == ["progress"] and "0 dan 99 gacha" in r.json()["progress"][0]
+    assert list(r.json()) == ["progress"] and "0 dan 100 gacha" in r.json()["progress"][0]
+
+
+@pytest.mark.parametrize("progress", [0, 99])
+def test_accepting_below_100_percent_is_400_and_the_floor_stays_active(client, site, owner, progress):
+    act(client, site.id, 1, "start", owner)
+    patch(client, site.id, 1, owner, {"progress": progress})
+    r = act(client, site.id, 1, "accept", owner)
+    assert r.status_code == 400
+    assert r.json() == {"progress": ["Qavatni qabul qilish uchun bajarilish 100% bo'lishi kerak."]}
+    floor_row = Floor.objects.get(site=site, number=1)
+    assert (floor_row.status, floor_row.progress, floor_row.accepted_at) == ("active", progress, None)
 
 
 @pytest.mark.parametrize("data", [{}, {"reason": "abc"}, {"reason": 123}])

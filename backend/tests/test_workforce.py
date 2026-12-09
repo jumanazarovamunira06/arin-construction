@@ -110,6 +110,22 @@ def test_bad_worker_data_is_refused(company, data, field):
     assert Worker.objects.count() == 0
 
 
+@pytest.mark.parametrize("name", ["<img src=x onerror=alert(1)>", "Ali <b>Valiyev</b>", "Ali > Vali", "<"])
+def test_angle_brackets_in_a_name_are_refused(company, ali, name):
+    with pytest.raises(ValidationError) as exc:
+        add_worker(company, {"full_name": name, "trade": "welder"})
+    assert exc.value.message_dict == {"full_name": ["F.I.Sh. da < va > belgilari bo'lmasin."]}
+    with pytest.raises(ValidationError):
+        edit_worker(company, ali.pk, {"full_name": name})
+    assert Worker.objects.get(pk=ali.pk).full_name == "Ali Valiyev"
+    assert Worker.objects.count() == 1
+
+
+@pytest.mark.parametrize("name", ["O'tkir G'ulomov", "Abdulla-Xo'ja Karimov", "Ali Valiyev o'g'li", "Мухаммад Али"])
+def test_ordinary_names_with_apostrophes_and_hyphens_are_kept(company, name):
+    assert add_worker(company, {"full_name": name, "trade": "welder"}).full_name == name
+
+
 @pytest.mark.parametrize("name", ["", "   "])
 def test_blank_name_gets_one_message_not_two(company, name):
     with pytest.raises(ValidationError) as exc:
@@ -180,7 +196,13 @@ def test_worker_left_out_of_the_sheet_loses_the_mark(site, ali, vali):
     assert marks(site) == {("Ali Valiyev", "present", Decimal("8"))}
 
 
+def started_days_ago(site, days):
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=TODAY - timedelta(days=days))
+    site.refresh_from_db()
+
+
 def test_sheet_of_one_day_does_not_touch_other_days(site, ali):
+    started_days_ago(site, 1)
     yesterday = TODAY - timedelta(days=1)
     save_day(site, yesterday, [{"worker": ali.pk, "status": "present", "hours": 8}])
     save_day(site, TODAY, [])
@@ -188,6 +210,7 @@ def test_sheet_of_one_day_does_not_touch_other_days(site, ali):
 
 
 def test_past_day_can_be_filled(site, ali):
+    started_days_ago(site, 30)
     save_day(site, TODAY - timedelta(days=30), [{"worker": ali.pk, "status": "absent"}])
     assert Attendance.objects.get().date == TODAY - timedelta(days=30)
 
@@ -294,6 +317,29 @@ def test_sheet_must_be_a_list_of_objects(site, rows):
 def test_future_day_is_refused(site, ali):
     errors = refused(site, [{"worker": ali.pk, "status": "present", "hours": 8}], day=TODAY + timedelta(days=1))
     assert errors == {"date": ["Kelajakdagi kun uchun davomat yozib bo'lmaydi."]}
+
+
+def test_a_day_before_the_site_started_is_refused(site, ali):
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=TODAY - timedelta(days=3))
+    site.refresh_from_db()
+    start = site.start_date
+    errors = refused(site, [{"worker": ali.pk, "status": "present", "hours": 8}], day=start - timedelta(days=1))
+    assert errors == {"date": [f"Ob'ekt {start:%d.%m.%Y} da boshlangan: undan oldingi kun uchun davomat yozib bo'lmaydi."]}
+
+
+def test_the_start_day_itself_can_be_marked(site, ali):
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=TODAY - timedelta(days=3))
+    site.refresh_from_db()
+    save_day(site, site.start_date, [{"worker": ali.pk, "status": "present", "hours": 8}])
+    assert Attendance.objects.get(worker=ali).date == site.start_date
+
+
+def test_the_model_itself_refuses_a_day_before_the_start(site, ali):
+    """The admin panel or a script goes past save_day: clean() holds the same rule."""
+    mark = Attendance(worker=ali, site=site, date=site.start_date - timedelta(days=1), status="absent")
+    with pytest.raises(ValidationError) as exc:
+        mark.full_clean()
+    assert "undan oldingi kun" in exc.value.message_dict["date"][0]
 
 
 def test_site_not_approved_is_refused(site, ali):

@@ -35,7 +35,11 @@ def temp_media(settings, tmp_path):
 def register(admin_user, **overrides) -> ConstructionSite:
     serializer = RegistrationSerializer(data=registration_data(**overrides))
     assert serializer.is_valid(), serializer.errors
-    return ConstructionSite.review(serializer.save().id, admin_user, approve=True)
+    site = ConstructionSite.review(serializer.save().id, admin_user, approve=True)
+    # running since BEFORE: past months' attendance is after the start (14.4)
+    ConstructionSite.objects.filter(pk=site.pk).update(start_date=BEFORE)
+    site.refresh_from_db()
+    return site
 
 
 @pytest.fixture

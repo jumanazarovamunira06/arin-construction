@@ -120,7 +120,8 @@ def attendance_sheet(site, day) -> dict:
             "hours": float(mark.hours) if here else None,
             "elsewhere": mark.site.name if mark is not None and not here else None,
         })
-    return {"site": {"id": site.pk, "name": site.name}, "date": day.isoformat(), "rows": rows}
+    return {"site": {"id": site.pk, "name": site.name, "start_date": site.start_date.isoformat()},
+            "date": day.isoformat(), "rows": rows}
 
 
 def week_payload(site, day) -> dict:

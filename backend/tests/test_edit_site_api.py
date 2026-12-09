@@ -139,6 +139,7 @@ def test_bad_edit_is_400_under_the_field_and_nothing_changes(client, owner, site
 
 def test_a_started_floor_blocks_lowering_the_count_with_a_clear_message(client, owner, site):
     Floor.start(site.id, 1)
+    Floor.set_progress(site.id, 1, 100)
     Floor.accept(site.id, 1)
     Floor.start(site.id, 2)
     response = patch(client, site.id, {"floors": 1, "reason": REASON}, owner)
