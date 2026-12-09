@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ConstructionSite, SiteReview
+from .models import ConstructionSite, SiteChange, SiteReview
 
 
 @admin.register(ConstructionSite)
@@ -32,6 +32,22 @@ class SiteReviewAdmin(admin.ModelAdmin):
     """The decision history: written only by the review API, never hand-edited here."""
     list_display = ("site", "decision", "reviewed_by", "reviewed_at")
     list_filter = ("decision",)
+    search_fields = ("site__name", "site__permit_number", "reason")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SiteChange)
+class SiteChangeAdmin(admin.ModelAdmin):
+    """Edits of approved sites: written only through the company's edit (phase 13), never hand-edited here."""
+    list_display = ("site", "changed_by", "changed_at")
     search_fields = ("site__name", "site__permit_number", "reason")
 
     def has_add_permission(self, request):

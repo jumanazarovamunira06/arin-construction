@@ -18,6 +18,10 @@ LAT_MIN, LAT_MAX = Decimal("37.1"), Decimal("45.6")
 LON_MIN, LON_MAX = Decimal("55.9"), Decimal("73.2")
 FLOORS_MIN, FLOORS_MAX = 1, 200
 MIN_REJECTION_REASON = 10
+# What a company may change on its approved site (E2, phase 13); permit, cadastre, address and type were checked by
+# the admin and stay as they are.
+EDITABLE_FIELDS = ("name", "budget_usd", "deadline", "start_date", "floors", "total_area_m2")
+MIN_CHANGE_REASON = 5
 
 
 class SiteAlreadyReviewed(Exception):
@@ -30,6 +34,14 @@ class SiteAlreadyReviewed(Exception):
 
 class SiteNotRejected(Exception):
     """A company tried to resubmit an application that is not rejected (pending or approved): nothing to fix."""
+
+    def __init__(self, status: str):
+        super().__init__(status)
+        self.status = status
+
+
+class SiteNotApproved(Exception):
+    """Only an approved site is edited (phase 13); a pending or rejected one is still an application."""
 
     def __init__(self, status: str):
         super().__init__(status)
@@ -203,4 +215,46 @@ class SiteReview(models.Model):
 
     def __str__(self):
         return f"{self.site.name} — {self.get_decision_display()} ({self.reviewed_at:%d.%m.%Y})"
+
+
+class SiteChange(models.Model):
+    """One saved edit of an approved site (E1): what changed, from what to what, why, by whom and when. The change
+    takes effect at once; this is the record the company and the admin look back at."""
+
+    site = models.ForeignKey(ConstructionSite, on_delete=models.CASCADE, related_name="changes")
+    # {"budget_usd": ["4500000.00", "5000000.00"], ...}: field -> [old, new], as the API shows them (JSON-safe)
+    changes = models.JSONField()
+    reason = models.TextField()
+    # PROTECT: whoever changed a site stays on record (deactivate the account instead of deleting it)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="site_changes")
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "ob'ekt o'zgarishi"
+        verbose_name_plural = "ob'ekt o'zgarishlari tarixi"
+        ordering = ["changed_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=~Q(changes={}), name="site_change_not_empty"),
+            models.CheckConstraint(condition=Q(reason__regex=r"\S"), name="site_change_has_reason"),
+        ]
+
+    def clean(self):
+        errors = {}
+        if not isinstance(self.changes, dict):      # an empty {} is already refused by the field itself (blank)
+            errors["changes"] = "O'zgarishlar {maydon: [eski, yangi]} ko'rinishida bo'lishi kerak."
+        else:
+            for field, pair in self.changes.items():
+                if field not in EDITABLE_FIELDS:
+                    errors["changes"] = f"\"{field}\" maydonini o'zgartirib bo'lmaydi."
+                elif not isinstance(pair, list) or len(pair) != 2:
+                    errors["changes"] = f"\"{field}\": [eski, yangi] ko'rinishida bo'lishi kerak."
+                elif pair[0] == pair[1]:
+                    errors["changes"] = f"\"{field}\": eski va yangi qiymat bir xil."
+        if len((self.reason or "").strip()) < MIN_CHANGE_REASON:
+            errors["reason"] = f"Sabab kamida {MIN_CHANGE_REASON} ta belgidan iborat bo'lsin."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"{self.site.name} — {', '.join(self.changes)} ({self.changed_at:%d.%m.%Y})"
 

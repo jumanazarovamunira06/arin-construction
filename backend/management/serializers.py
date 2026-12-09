@@ -194,6 +194,8 @@ def bim_payload(bim) -> dict:
         "building_name": bim.building_name,
         "uploaded_at": bim.uploaded_at.isoformat(),
         "storeys": [{"number": n, **storey} for n, storey in enumerate(bim.storeys, start=1)],
+        # the site's floors may have been edited since the upload (13.4): the model stays, the page warns
+        "floors_match": len(bim.storeys) == bim.site.floors,
     }}
 
 

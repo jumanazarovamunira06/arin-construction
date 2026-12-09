@@ -89,6 +89,28 @@ class Floor(models.Model):
         return cls.objects.bulk_create(
             [cls(site=site, number=n) for n in range(1, site.floors + 1) if n not in existing])
 
+    @classmethod
+    def follow_site_edit(cls, site, changed: set) -> None:
+        """Keep the floors in step with an edited site (13.4, E3): more floors -> new "plan" floors on top; fewer ->
+        only if the floors that go were never started (work history is never lost). The start date moves only
+        while no floor has started. ValidationError otherwise; the caller rolls the whole edit back."""
+        if not changed & {"floors", "start_date"}:
+            return
+        # locked: no floor can start between this check and the commit
+        floors = list(cls.objects.select_for_update().filter(site=site))
+        if "start_date" in changed and any(f.status != cls.Status.PLAN for f in floors):
+            raise ValidationError({"start_date": "Qurilish boshlangan (kamida bitta qavatda ish bor): "
+                                                 "boshlanish sanasini o'zgartirib bo'lmaydi."})
+        if "floors" in changed:
+            going = [f for f in floors if f.number > site.floors]
+            started = [f.number for f in going if f.status != cls.Status.PLAN]
+            if started:
+                top = max(started)
+                raise ValidationError({"floors": f"{top}-qavatda ish boshlangan: qavatlar sonini {top} tadan "
+                                                 "kam qilib bo'lmaydi."})
+            cls.objects.filter(pk__in=[f.pk for f in going]).delete()
+            cls.create_plan(site)
+
     # --- status changes --------------------------------------------------------------
     # Every change locks the floor row (SELECT ... FOR UPDATE), checks the rule on the fresh row
     # and saves inside one transaction, so two simultaneous requests cannot both pass a check.
