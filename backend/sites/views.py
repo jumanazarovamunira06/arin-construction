@@ -8,6 +8,7 @@ from django.http import FileResponse, Http404
 from rest_framework import generics, status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.permissions import IsCompany, IsPlatformAdmin
@@ -108,6 +109,8 @@ class SiteApplicationCreateView(APIView):
 
     permission_classes = [IsCompany]
     parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "site_application"     # shared with resubmission: one budget of uploads per user
 
     def post(self, request):
         serializer = NewSiteSerializer(data=request.data)
@@ -122,6 +125,11 @@ class SiteApplicationView(APIView):
 
     permission_classes = [IsCompany]
     parser_classes = [MultiPartParser, FormParser]
+    throttle_scope = "site_application"
+
+    def get_throttles(self):
+        # only sending counts; reading the application does not upload anything
+        return [ScopedRateThrottle()] if self.request.method == "PUT" else []
 
     def get(self, request, pk):
         site = generics.get_object_or_404(ConstructionSite, pk=pk, company=request.user.company)

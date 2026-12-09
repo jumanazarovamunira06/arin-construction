@@ -16,7 +16,7 @@ const STATUS_MESSAGES = {
   404: "Ma'lumot topilmadi.",
   409: "Bu ariza allaqachon ko'rib chiqilgan.",
   413: "Fayl juda katta.",
-  429: "Juda ko'p urinish. Bir daqiqadan keyin qayta urinib ko'ring.",
+  429: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.",
   500: "Serverda xatolik. Keyinroq urinib ko'ring.",
 };
 

@@ -197,4 +197,6 @@ SIMPLE_JWT = {
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'login': '5/min',
     'register': '10/hour',
+    # a company's new / resubmitted site applications: each may upload files (disk), per user
+    'site_application': '20/hour',
 }

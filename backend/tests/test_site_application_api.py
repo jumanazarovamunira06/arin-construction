@@ -251,3 +251,30 @@ def test_admin_detail_of_a_new_application_has_no_history(client, site, admin_us
 def test_site_work_pages_still_route_to_management(client, owner, site, admin_user):
     ConstructionSite.review(site.id, admin_user, approve=True)
     assert client.get(f"/api/sites/{site.id}/floors/", **owner).status_code == 200
+
+
+# --- throttle: each request may upload files, so a company gets 20 per hour (new + resubmitted together) ---
+
+def test_the_21st_application_within_an_hour_is_429(client, owner):
+    codes = [client.post(NEW, {}, **owner).status_code for _ in range(21)]
+    assert codes == [400] * 20 + [429]
+
+
+def test_new_and_resubmitted_applications_share_the_limit_and_reading_is_free(client, owner, rejected_site):
+    for _ in range(15):                     # 15 + 5: no other limit (e.g. registration's 10) gives the same answer
+        assert client.post(NEW, {}, **owner).status_code == 400
+    for _ in range(5):
+        assert put(client, rejected_site.id, fixed_data(site_floors=0), owner).status_code == 400
+    assert put(client, rejected_site.id, fixed_data(), owner).status_code == 429
+    rejected_site.refresh_from_db()
+    assert rejected_site.status == "rejected"                                 # refused before anything ran
+    assert all(client.get(app_url(rejected_site.id), **owner).status_code == 200 for _ in range(25))
+
+
+def test_the_limit_is_per_company(client, owner):
+    for _ in range(20):
+        client.post(NEW, {}, **owner)
+    assert client.post(NEW, {}, **owner).status_code == 429
+    register(**RIVAL)
+    rival = auth(client, "rival", COMPANY_PASSWORD)
+    assert client.post(NEW, {}, **rival).status_code == 400
