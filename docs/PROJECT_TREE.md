@@ -97,19 +97,23 @@ arin-project/
 ├── frontend/                     Oddiy HTML/CSS/JS (build yo'q), Django / da beradi
 │   ├── index.html                Yagona sahifa qobig'i
 │   ├── favicon.svg
-│   ├── css/app.css               Butun ko'rinish: Eco mavzu, telefon uchun qoidalar (inline style yo'q — CSP)
+│   ├── css/app.css               Butun ko'rinish (Faza 15): ranglar / oraliqlar tokenlari, tungi mavzu, komponentlar, sahifalar, telefon (inline style yo'q — CSP)
+│   ├── fonts/InterVariable.woff2 Inter shrifti (loyiha ichida, CDN yo'q)
+│   ├── licenses/                 INTER-OFL.txt (shrift litsenziyasi), LUCIDE.txt (ikonkalar litsenziyasi)
 │   └── js/
 │       ├── app.js                Kirish nuqtasi: qobiq, sessiya, router
 │       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
 │       ├── api.js                Backend bilan barcha aloqa: token, avtomatik refresh, xatolar
 │       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi
 │       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
+│       ├── icons.js              Lucide ikonkalari (inline SVG), ARIN logosi, avatar uchun bosh harflar
+│       ├── ui.js                 Faqat ko'rinish bloklari: skeleton, bo'sh holat, ko'rsatkich kartasi, aylana, bar / ustun diagramma, fayl zonasi, kirish sahifasi paneli
 │       ├── format.js             Sana va son formatlari
 │       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish); muddat > boshlanish tekshiruvi
 │       ├── validation.js         Brauzerning o'z validatsiya xabarlari o'zbekcha (butun ilova uchun bitta, app.js o'rnatadi)
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
-│           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
+│           ├── home.js, login.js, register.js, my-applications.js   Umumiy (mehmon sahifasi: hero + imkoniyatlar, namuna rasm) va kompaniya sahifalari
 │           ├── site-application.js   Kompaniya: yangi ob'ekt arizasi (#/my/new), bitta ariza va tarix, rad etilganini tuzatish (#/my/sites/{id})
 │           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza (qarorlar va tahrirlar tarixi bilan)
 │           ├── payroll.js            "Ish haqi": oy, sozlamalar, ishchilar summasi, oyni yopish, to'lovlar, oylik belgilash

@@ -71,6 +71,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 | Ma'lumotlar bazasi | PostgreSQL, Django ORM |
 | Autentifikatsiya | JWT (djangorestframework-simplejwt) |
 | Testlar | pytest, pytest-django |
+| Frontend (Django ilovasi) | Oddiy HTML / CSS / JavaScript (build yo'q), Inter shrifti va Lucide ikonkalari loyiha ichida, SVG diagrammalar (kutubxonasiz) |
 | Frontend (MVP) | HTML, JavaScript, Three.js (3D), TensorFlow.js COCO-SSD (kamera) |
 
 ## Hozirgi holat

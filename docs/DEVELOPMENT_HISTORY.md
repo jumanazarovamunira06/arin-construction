@@ -49,6 +49,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-08 00:58 — 15:20 | Faza 12 | Kompaniyaning keyingi arizalari: qarorlar tarixi (`SiteReview`), umumiy ob'ekt formasi va qoidalari, yangi ob'ekt arizasi, rad etilganini tuzatib qayta yuborish, API, "Yangi ob'ekt arizasi" va ariza sahifalari, admin sahifasida tarix |
 | 2026-12-08 20:56 — 2026-12-09 14:20 | Faza 13 | Tasdiqlangan ob'ektni tahrirlash: tahrirlar tarixi (`SiteChange`), `edit_site` (qulf, faqat ish maydonlari), qavatlar soni va boshlanish sanasi qoidalari (`site_edited` signali), API, "Ma'lumotlar" sahifasi, BIM ogohlantirishi, admin sahifasida tahrirlar tarixi; shuningdek 12.10 — ariza yuborishga throttle |
 | 2026-12-09 15:00 — 19:30 | Faza 14 | Brauzer testidan keyingi tuzatishlar: qavat faqat 100% da qabul, admin manzili `.env` dan, davomat boshlanishdan oldin emas, ishchi ismida `<` `>` yo'q, ro'yxatdan o'tish formasi, o'zbekcha 404 va validatsiya xabarlari |
+| 2026-12-09 20:30 — | Faza 15 | Dizaynni yangilash (faqat ko'rinish): dizayn tizimi, Inter va Lucide loyiha ichida, yangi qobiq, sahifalar |
 
 ## Fayllar tarixi
 
@@ -254,6 +255,11 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F196 | `frontend/js/pages/site-details.js` | 2026-12-09 14:10 | Faza 13 (13.7) | Write | ACTIVE |
 | F197 | `backend/tests/test_admin_url.py` | 2026-12-09 15:53 | Faza 14 (14.3) | Write | ACTIVE |
 | F198 | `frontend/js/validation.js` | 2026-12-09 19:16 | Faza 14 (14.7) | Write | ACTIVE |
+| F199 | `frontend/licenses/LUCIDE.txt` | 2026-12-09 21:01 | Faza 15 (15.2) | Write | ACTIVE |
+| F200 | `frontend/fonts/InterVariable.woff2` | 2026-12-09 21:02 | Faza 15 (15.1) | Yuklab olindi (rsms/inter v4.1) | ACTIVE |
+| F201 | `frontend/licenses/INTER-OFL.txt` | 2026-12-09 21:02 | Faza 15 (15.1) | Yuklab olindi (rsms/inter v4.1) | ACTIVE |
+| F202 | `frontend/js/icons.js` | 2026-12-09 21:05 | Faza 15 (15.2) | Write | ACTIVE |
+| F203 | `frontend/js/ui.js` | 2026-12-09 21:07 | Faza 15 (15.4) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -317,3 +323,4 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C047 | 2026-12-09 | 14.4–14.5 | `management/models.py`, `management/serializers.py`, `pages/attendance.js` | Davomat boshlanishdan oldin emas; varaqda `start_date`; ishchi ismida `<` `>` yo'q | D27 |
 | C048 | 2026-12-09 | 14.6–14.7 | `site-form.js`, `pages/register.js`, `site-application.js`, `workers.js`, `site.js`, `api.js`, `app.js`, `validation.js`, `css/app.css` | Forma tekshiruvlari, qadam belgilari, o'zbekcha 404 va validatsiya xabarlari, eski xabar / xatolarni tozalash | D27 |
 | C049 | 2026-12-09 | 14.9 | `tests/conftest.py`, `pytest.ini`, `tests/test_accounts.py` | Testlarda `MD5PasswordHasher` (`real_password_hasher` belgisi bilan istisno); to'liq to'plam 53 → 3 daq | Tezlik |
+| C050 | 2026-12-09 | 15.1–15.10 | `css/app.css` (to'liq qayta yozildi), `app.js`, `session.js`, `site-form.js`, `pages/*.js` | Yangi dizayn: tokenlar va tungi mavzu, Inter, ikonkali menyu va telefon paneli, ko'rsatkich kartalari, diagrammalar, skeleton, bo'sh holatlar, toast, kirish sahifasi, mehmon sahifasi. API va mantiq o'zgarmadi | D28 |

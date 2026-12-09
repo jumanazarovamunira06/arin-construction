@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 14 yakunlandi — commit kutilmoqda; keyingisi Faza 15 (dizayn) rejasi
+**Hozirgi vazifa:** Faza 15 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
 
 
 
@@ -29,7 +29,7 @@ Faza 11 — Budjet nazorati                   TESTED AND PASSED
 Faza 12 — Ob'ektlarni boshqarish            TESTED AND PASSED
 Faza 13 — Tasdiqlangan ob'ektni tahrirlash  TESTED AND PASSED
 Faza 14 — Brauzer testidan keyingi tuzatishlar  TESTED AND PASSED
-Faza 15 — Dizaynni yangilash (faqat ko'rinish)  PLANNED (reja tasdiqlanmagan)
+Faza 15 — Dizaynni yangilash (faqat ko'rinish)  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -470,6 +470,41 @@ Qarorlar (foydalanuvchi tanlovi, 2026-12-09):
 | 14.8 | Uchidan-uchigacha tekshiruv, "buzmaslik kerak" regressiyasi, to'liq to'plam, hujjatlar | Hammasi o'tadi | TESTED AND PASSED — brauzer: `check_14_8` 18/18, `check_14_1` 10/10, `check_14_4` 4/4; regressiya `check_13_8` 19/19, `check_12_9` 33/33 (bitta qadam yangilandi: muddat xatosini endi brauzer to'xtatadi); to'liq to'plam **1446 passed**. `check_7a7` (Faza 7A) qavatni 0% da qabul qiladi — 14.1 dan keyin eskirgan, ishga tushirilmadi |
 | 14.9 | Testlarni tezlashtirish (foydalanuvchi so'rovi): testlarda tez parol hasheri (`MD5PasswordHasher`, faqat `tests/conftest.py`), parol saqlanishini tekshiruvchi test `real_password_hasher` belgisi bilan haqiqiy PBKDF2 da | Barcha testlar o'tadi; production sozlamasi o'zgarmaydi | TESTED AND PASSED — to'liq to'plam 52 daq 51 s → **3 daq 11 s** (1446 passed); 4 fayl namunasi 419 s → ~50 s |
 
+
+---
+
+## Faza 15 — Dizaynni yangilash (faqat ko'rinish)
+
+Nima uchun: interfeys prototipdek ko'rinadi (bir xil oq kartalar, mayda kulrang matn, ikonkasiz menyu, ajralmaydigan
+asosiy raqamlar). Namuna: Linear, Vercel dashboard, Procore — toza, bezaksiz, lekin "boy".
+
+Shartlar: API, mantiq, ID / `name` atributlari va validatsiya o'zgarmaydi; matnlar o'zbekcha; shrift va ikonkalar loyiha
+ichida (CDN yo'q); mavjud brauzer skriptlari — regressiya.
+
+Qarorlar (foydalanuvchi tanlovi, 2026-12-09):
+- **V1:** telefonda (< 768px) menyu — chapdan chiqadigan panel (☰).
+- **V2:** tungi rejim — avtomatik (`prefers-color-scheme`).
+- **V3:** yon menyudagi ob'ekt blokida holat va foiz faqat ochiq ob'ekt uchun (sahifa ma'lumotidan); API o'zgarmaydi.
+
+| ID | Vazifa | Holat |
+|---|---|---|
+| 15.1 | Dizayn tizimi: ranglar (zumrad #0F766E, amber #F59E0B, slate; tungi mavzu), Inter (woff2, loyiha ichida, OFL), oraliqlar 4/8, radius 12, soya; tugma, karta, pill, input, jadval, xabar, fokus, animatsiya 150–200ms | TESTED AND PASSED — `css/app.css` qayta yozildi (eski klasslar saqlandi); Inter v4.1 `frontend/fonts/` da, brauzerda `document.fonts` → Inter:loaded |
+| 15.2 | Ikonkalar (Lucide, inline SVG, ISC) va logo SVG | TESTED AND PASSED — `js/icons.js` (Lucide shakllari + o'z logo; litsenziya `frontend/licenses/LUCIDE.txt`) |
+| 15.3 | Qobiq: yon menyu (ikonka, faol chiziq, ob'ekt bloki, pastda kompaniya + Chiqish), yuqori panel (avatar), telefonda chiqadigan panel | TESTED AND PASSED — ochiq ob'ekt kartasi (holat + %), avatar harflari CSS'dan (panel matni o'zgarmadi); ☰ panel fon / Esc / sahifa o'zgarganda yopiladi |
+| 15.4 | Umumiy komponentlar: toast, skeleton, bo'sh holat, holat pill'i, ko'rsatkich kartasi, fayl zonasi, SVG diagrammalar | TESTED AND PASSED — `js/ui.js`; toast = `.view > .notice-success[role=status]` CSS bilan (element DOM'da qoladi); fayl zonasi haqiqiy `input[type=file]` ni o'raydi |
+| 15.5 | Kirish va ro'yxatdan o'tish: ikkiga bo'lingan ekran, raqamli qadamlar | TESTED AND PASSED |
+| 15.6 | Ob'ekt bosh sahifasi: 4 ko'rsatkich, aylana progress, "Bugun" bloki, bino ko'rinishidagi qavatlar | TESTED AND PASSED — "Sarflangan budjet" mavjud `GET …/budget/` dan (xato bo'lsa "—", sahifa to'xtamaydi) |
+| 15.7 | Budjet: turlar bo'yicha bar, oylar bo'yicha ustunlar (SVG) | TESTED AND PASSED |
+| 15.8 | Davomat, ish haqi, ishchilar, materiallar | TESTED AND PASSED — avatarlar; kunlik davomatda 4 rang; haftalikda faqat "keldi" yashil + ortiqcha sariq (kelmadi / kasal / ta'til haftalik API'da yo'q); "necha kunga yetadi" chizig'i; bo'sh holatda "Birinchi … qo'shing" |
+| 15.9 | Qolgan sahifalar: arizalar, ma'lumotlar, BIM, admin | TESTED AND PASSED — mehmon sahifasi: hero + imkoniyatlar kartalari (raqamlar "namuna" deb belgilangan) |
+| 15.10 | Telefon ko'rinishi, barcha brauzer regressiyalari, hujjatlar | TESTED AND PASSED — quyida |
+
+**15.10 testlari (2026-12-09):**
+- Backend: to'liq to'plam — 1446 passed (backend kodi o'zgarmagan).
+- Brauzer, dizayn tegadigan hamma narsa o'tdi: 7D.4 (36), 7D.5 (14), 7E.5 (27), 7E.6 (9), 7B.4 (12), 10.9 (12), 11.10 (17), 12.9 (33), 13.8 (19), 14.8 (18), 9.8 ning 3D qismi (11), yangi `check_15_bim` (6: drop-zona orqali IFC yuklash, fayl nomi / hajmi, toast, IFC bo'lmagan fayl rad), F2 (XSS, CSP).
+- Telefon: 320 / 360 / 390 px da mehmon, kirish va ro'yxatdan o'tish sahifalarida gorizontal oshish 0 px; ob'ekt sahifalarida 390 px da 0 px. Shu jarayonda topilib tuzatildi: hero nuri, `.auth` va `.grid-2` ustunlari, BIM jadvalidagi holat belgilari rangi.
+- Skriptlar yangilandi (faqat eskirgan kutilmalar): `check_12_9` (izoh endi `.dropzone` dan keyin), `check_14_8` (xato nuqtasi rangi #dc2626), `check_7b4` va `check_7e6` (qabuldan oldin foiz 100 — 14.1); fixture'lar `f7b4`, `f98` (100% da qabul), `f99e2e` (ob'ekt boshlanishi o'tgan oyga — 14.4).
+- Ishlatib bo'lmadi yoki eskirgan, dizayn bilan bog'liq emas: `check_f4`, `check_f5` login qismi (haqiqiy `navroz_demo` hisobining paroli boshqa — haqiqiy foydalanuvchi ma'lumotiga tegilmadi), `check_f5` 429 matni (12.10 da o'zgargan), `check_nav` (6 ta bandni kutadi, menyuda 9 ta; 360 px da "menyu tepada" — V1 bo'yicha endi chiqadigan panel), `check_9_7`, `check_9_9`, `check_7c5` (Faza 10 da olib tashlangan `.tabs`).
 
 ---
 

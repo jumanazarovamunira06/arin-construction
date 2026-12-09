@@ -10,6 +10,17 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-09
 
+### Changed (Faza 15 — yangi dizayn, faqat ko'rinish)
+- Dizayn tizimi: zumrad (#0F766E) asosiy rang, amber faqat ogohlantirishlar uchun, slate neytrallar; 4/8 oraliqlar, 12px radius, yumshoq soyalar; tizim sozlamasiga qarab avtomatik tungi mavzu.
+- Inter shrifti va Lucide ikonkalari loyiha ichida (tashqi CDN yo'q, litsenziyalar `frontend/licenses/` da).
+- Yon menyu: ikonkalar, faol bo'lim chizig'i, ochiq ob'ekt kartasi (holat va foiz), pastda kompaniya va "Chiqish"; yuqori panelda avatar; telefonda menyu ☰ bilan chapdan chiqadi.
+- "Qavatlar": 4 ta asosiy ko'rsatkich (qurilgan % aylana bilan, qolgan kunlar, reja bo'yicha holat, sarflangan budjet), ikonkali tavsiyalar, qavatlar ichida bajarilish foizi bilan to'ldiriladi.
+- Budjet: turlar bo'yicha bar va oylar bo'yicha ustunli diagramma (SVG, kutubxonasiz).
+- Ishchilar, davomat, ish haqi: ism yonida avatar; kunlik davomatda holat rangi; haftalikda "keldi" kunlari yashil. Materiallar: kam qolganiga belgi, "necha kunga yetadi" chizig'i.
+- Kirish va ro'yxatdan o'tish: chapda brend paneli; raqamli qadamlar, tugaganida belgi; fayllar uchun "tashlang yoki tanlang" zonasi.
+- Yuklanishda skeleton, bo'sh ro'yxatlarda ikonka + birinchi amal tugmasi, muvaffaqiyat xabari burchakda 4 soniya.
+- Mehmon sahifasi: hero, namuna bino rasmi, imkoniyatlar kartalari.
+
 ### Fixed (Faza 14 — brauzer testidan keyin)
 - Qavatni 0% da qabul qilish mumkin edi va prognoz buzilardi: endi faqat bajarilish 100% bo'lganda (server 400, tugma ungacha o'chiq va izohli); foizni 100 gacha yozish mumkin.
 - Davomatni ob'ekt boshlanishidan oldingi kunga yozib bo'lmaydi (server; sana maydonida `min`).
