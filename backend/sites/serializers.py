@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from companies.models import Company
 
+from .editing import changes_payload
 from .models import MIN_REJECTION_REASON, ConstructionSite
 from .satellite import satellite_view
 
@@ -39,6 +40,7 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
     documents = serializers.SerializerMethodField()
     satellite = serializers.SerializerMethodField()
     reviews = serializers.SerializerMethodField()
+    changes = serializers.SerializerMethodField()
 
     class Meta:
         model = ConstructionSite
@@ -61,6 +63,10 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
 
     def get_satellite(self, site) -> dict:
         return satellite_view(site.latitude, site.longitude)
+
+    def get_changes(self, site) -> list:
+        """The company's edits of the approved site (phase 13), newest first, with who made them."""
+        return changes_payload(site)
 
     def get_reviews(self, site) -> list:
         """Every decision so far, oldest first (12.2): a resubmitted application shows why it was rejected before."""

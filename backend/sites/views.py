@@ -14,7 +14,9 @@ from rest_framework.views import APIView
 from accounts.permissions import IsCompany, IsPlatformAdmin
 
 from .application import NewSiteSerializer, application_payload, resubmit_site
-from .models import ConstructionSite, SiteAlreadyReviewed, SiteNotRejected
+from .editing import changes_payload, details_payload, edit_site
+from .models import ConstructionSite, SiteAlreadyReviewed, SiteNotApproved, SiteNotRejected
+from .permissions import HasApprovedSite
 from .serializers import DOCUMENT_KINDS, AdminSiteDetailSerializer, AdminSiteListSerializer, RejectSerializer
 
 
@@ -143,4 +145,40 @@ class SiteApplicationView(APIView):
             return Response({"detail": f"Faqat rad etilgan arizani tuzatib yuborish mumkin (holati: {label})."},
                             status=status.HTTP_409_CONFLICT)
         return Response(application_payload(site))
+
+
+class _ApprovedOwnSiteView(APIView):
+    """The company's own approved site: another company's is a plain 404, an own one not approved yet is 403
+    (the same rule as the site's work pages)."""
+
+    permission_classes = [HasApprovedSite]
+
+    def get_site(self, pk) -> ConstructionSite:
+        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=self.request.user.company)
+        self.check_object_permissions(self.request, site)
+        return site
+
+
+class SiteDetailsView(_ApprovedOwnSiteView):
+    """GET /api/sites/{id}/details/ — the editable values and what stays fixed.
+    PATCH {"budget_usd"?, "deadline"?, "start_date"?, "floors"?, "total_area_m2"?, "name"?, "reason"} — takes effect at
+    once and is recorded (phase 13); the answer is the fresh GET."""
+
+    def get(self, request, pk):
+        return Response(details_payload(self.get_site(pk)))
+
+    def patch(self, request, pk):
+        # edit_site checks the owner (404) and the status under the row lock, so no separate get_site() here
+        try:
+            site, _ = edit_site(request.user.company, pk, request.data, request.user)
+        except SiteNotApproved:   # an own site that is not approved: the same 403 as GET
+            return Response({"detail": HasApprovedSite.message}, status=status.HTTP_403_FORBIDDEN)
+        return Response(details_payload(site))
+
+
+class SiteChangesView(_ApprovedOwnSiteView):
+    """GET /api/sites/{id}/changes/ — the site's edits, newest first."""
+
+    def get(self, request, pk):
+        return Response(changes_payload(self.get_site(pk)))
 
