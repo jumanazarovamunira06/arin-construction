@@ -39,6 +39,18 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h.strip()]
 
 
+def admin_url(raw: str) -> str:
+    """'boshqaruv', '/boshqaruv/' -> 'boshqaruv/'. Empty or under /api/ would hide or shadow other routes."""
+    path = raw.strip().strip('/')
+    if not path or path == 'api' or path.startswith('api/'):
+        raise ImproperlyConfigured("DJANGO_ADMIN_URL must be a non-empty path outside /api/, e.g. 'boshqaruv-7f3k'.")
+    return path + '/'
+
+
+# The Django admin is a staff login page: in production give it a non-obvious address (not the well-known /admin/).
+ADMIN_URL = admin_url(os.environ.get('DJANGO_ADMIN_URL', 'admin'))
+
+
 # Application definition
 
 INSTALLED_APPS = [

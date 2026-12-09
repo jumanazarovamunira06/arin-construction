@@ -14,6 +14,7 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
@@ -21,7 +22,7 @@ from .views import frontend_index
 
 urlpatterns = [
     path('', frontend_index, name='frontend'),
-    path('admin/', admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),   # DJANGO_ADMIN_URL (14.3)
     path('api/auth/', include('accounts.urls')),
     path('api/admin/', include('sites.urls')),
     path('api/sites/', include('sites.company_urls')),   # new / resubmitted applications
