@@ -66,7 +66,8 @@ function toError(status, body) {
     // Our own Uzbek messages from the server are more precise than the generic ones;
     // statuses whose server text is Django/DRF English keep the Uzbek message above.
     const serverText = body.non_field_errors?.[0] ?? body.detail;
-    if (serverText && ![401, 429, 500].includes(status)) message = String(serverText);
+    // 404: Django/DRF answer "No ConstructionSite matches the given query." — never shown (14.7)
+    if (serverText && ![401, 404, 429, 500].includes(status)) message = String(serverText);
     if (status === 401 && body.detail && /noto'g'ri/.test(body.detail)) message = body.detail;
     if (Object.keys(fields).length && !body.detail && !body.non_field_errors) {
       message = "Formada xatolar bor. Belgilangan maydonlarni tekshiring.";

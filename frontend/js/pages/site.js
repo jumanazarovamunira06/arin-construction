@@ -111,8 +111,18 @@ function building(data, selected, onSelect) {
 function floorPanel(id, floor, data, redraw) {
   const message = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const buttons = [];
+  const errorBoxes = [];   // every field error of the panel: a new action clears the old ones (e.g. the stop reason)
+  const errorBox = () => {
+    const box = h("span", { class: "field-error", hidden: true });
+    errorBoxes.push(box);
+    return box;
+  };
   const button = (label, cls, onclick) => {
-    const b = h("button", { class: `btn ${cls}`, type: "button", onclick });
+    const b = h("button", { class: `btn ${cls}`, type: "button", onclick: (event) => {
+      errorBoxes.forEach((box) => { box.hidden = true; });
+      message.hidden = true;
+      onclick(event);
+    } });
     b.textContent = label;
     buttons.push(b);
     return b;
@@ -152,28 +162,37 @@ function floorPanel(id, floor, data, redraw) {
       button("Boshlash", "", () => send(floorsUrl(id, floor.number, "start"), { method: "POST" }))));
   }
   if (can("progress")) {
-    const error = h("span", { class: "field-error", hidden: true });
+    const error = errorBox();
     const output = h("output", { for: "floor-progress", class: "progress-value" }, `${floor.progress}%`);
-    const range = h("input", { id: "floor-progress", type: "range", min: "0", max: "99", step: "1",
+    const range = h("input", { id: "floor-progress", type: "range", min: "0", max: "100", step: "1",
                                value: String(floor.progress), "aria-label": "Bajarilish foizi" });
     range.addEventListener("input", () => { output.textContent = `${range.value}%`; error.hidden = true; });
     parts.push(h("div", { class: "field" },
-      h("label", { for: "floor-progress" }, "Bajarilish foizi (100% — qabul qilinganda)"),
+      h("label", { for: "floor-progress" }, "Bajarilish foizi"),
       h("div", { class: "input-row range-row" }, range, output,
         button("Saqlash", "btn-ghost btn-small", () => send(floorsUrl(id, floor.number), {
           method: "PATCH", json: { progress: Number(range.value) } }, error))),
       error));
   }
   if (can("accept")) {
+    const error = errorBox();
     parts.push(h("div", { class: "actions actions-left" },
       button("Qabul qilish", "", () => {
         if (confirm(`${floor.number}-qavatni qabul qilasizmi? Qabul qilingan qavatni o'zgartirib bo'lmaydi.`)) {
-          send(floorsUrl(id, floor.number, "accept"), { method: "POST" });
+          send(floorsUrl(id, floor.number, "accept"), { method: "POST" }, error);
         }
-      })));
+      })), error);
+  } else if (floor.status === "active") {
+    // the server accepts only at 100 %: the button is shown, but stays off (and outside `buttons`, so a failed
+    // request elsewhere does not switch it on)
+    const hint = h("p", { class: "muted small", id: "accept-hint" },
+      "Qabul qilish uchun bajarilish 100% bo'lishi kerak: foizni 100 ga qo'yib, saqlang.");
+    const off = h("button", { class: "btn", type: "button", disabled: true, "aria-describedby": "accept-hint" });
+    off.textContent = "Qabul qilish";
+    parts.push(h("div", { class: "actions actions-left accept-locked" }, off), hint);
   }
   if (can("stop")) {
-    const error = h("span", { class: "field-error", hidden: true });
+    const error = errorBox();
     const reason = h("textarea", { id: "stop-reason", rows: "2", maxlength: String(MAX_STOP_REASON),
                                    placeholder: "Masalan: armatura sertifikati yo'q." });
     reason.addEventListener("input", () => { error.hidden = true; });

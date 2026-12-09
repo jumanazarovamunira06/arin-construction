@@ -4,8 +4,10 @@ import { ApiError, publicPost } from "../api.js";
 import { LEGAL_FORMS } from "../choices.js";
 import { h, mount } from "../dom.js";
 import {
-  FILE_RULES, SITE_FIELDS, buildField, checkFile, clearFieldError, showFieldError, today,
+  FILE_RULES, SITE_FIELDS, buildField, checkFile, clearFieldError, showFieldError, today, watchSiteDates,
 } from "../site-form.js";
+
+const MIN_PASSWORD = 8;   // Django's MinimumLengthValidator (settings.AUTH_PASSWORD_VALIDATORS)
 
 // Field names are exactly the API's field names, so server errors map straight onto inputs.
 const STEPS = [
@@ -75,6 +77,13 @@ export function renderRegister(view) {
   const next = h("button", { type: "button", class: "btn", onclick: () => validStep(current) && go(current + 1) }, "Keyingi");
   const submit = h("button", { type: "submit", class: "btn" }, "Arizani yuborish");
 
+  watchSiteDates(inputs);
+  // minlength alone is not enough: browsers check it only for typed text, not for a pasted / filled-in value
+  const password = inputs.password.input;
+  const syncPassword = () => password.setCustomValidity(
+    password.value && password.value.length < MIN_PASSWORD ? `Parol kamida ${MIN_PASSWORD} belgidan iborat bo'lsin.` : "");
+  password.addEventListener("input", syncPassword);
+
   const confirm = inputs.password_confirm.input;
   const syncConfirm = () => confirm.setCustomValidity(
     confirm.value && confirm.value !== inputs.password.input.value ? "Parollar bir xil emas." : "");
@@ -105,12 +114,22 @@ export function renderRegister(view) {
     sections.forEach((section, i) => { section.hidden = i !== current; });
     indicator.querySelectorAll("li").forEach((li, i) => {
       li.classList.toggle("active", i === current);
-      li.classList.toggle("done", i < current);
+      li.classList.toggle("done", i < current && !li.classList.contains("has-error"));
     });
     back.hidden = current === 0;
     next.hidden = current === STEPS.length - 1;
     submit.hidden = current !== STEPS.length - 1;
     window.scrollTo(0, 0);
+  }
+
+  /** Marks the steps whose fields have a (server) error, so every wrong step shows, not only the first one. */
+  function markSteps(steps) {
+    indicator.querySelectorAll("li").forEach((li, i) => {
+      const bad = steps.has(i);
+      li.classList.toggle("has-error", bad);
+      li.querySelector(".step-error-dot")?.remove();
+      if (bad) li.append(h("span", { class: "step-error-dot", title: "Bu qadamda xato bor", "aria-label": "xato bor" }));
+    });
   }
 
   function stepOfField(name) {
@@ -132,6 +151,7 @@ export function renderRegister(view) {
     }
     topError.hidden = true;
     Object.values(inputs).forEach(clearFieldError);
+    markSteps(new Set());
     submit.disabled = true;
     submit.textContent = "Yuborilmoqda…";
     try {
@@ -142,18 +162,19 @@ export function renderRegister(view) {
       submit.textContent = "Arizani yuborish";
       if (!(error instanceof ApiError)) throw error;
       const general = [];
-      let firstStep = STEPS.length;
+      const badSteps = new Set();
       for (const [name, messages] of Object.entries(error.fields)) {
         if (inputs[name]) {
           showFieldError(inputs[name], messages);
-          firstStep = Math.min(firstStep, stepOfField(name));
+          badSteps.add(stepOfField(name));
         } else {
           general.push(...messages);   // e.g. company_non_field_errors
         }
       }
       topError.textContent = [error.message, ...general].join(" ");
       topError.hidden = false;
-      go(firstStep < STEPS.length ? firstStep : current);   // jump to the first step that has an error
+      markSteps(badSteps);
+      go(badSteps.size ? Math.min(...badSteps) : current);   // jump to the first step that has an error
     }
   }
 

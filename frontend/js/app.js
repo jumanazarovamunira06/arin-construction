@@ -19,6 +19,7 @@ import { renderSitePage } from "./pages/site.js";
 import { renderWorkersPage } from "./pages/workers.js";
 import { startRouter } from "./router.js";
 import { loadUser } from "./session.js";
+import { installUzbekValidation } from "./validation.js";
 
 function renderShell(root) {
   const userBar = h("div", { class: "topbar-user", id: "topbar-user" });
@@ -58,6 +59,7 @@ const pages = {
   adminDetail: renderAdminDetail,
 };
 
+installUzbekValidation();   // the browser's own form messages in Uzbek, on every page
 const shell = renderShell(document.getElementById("app"));
 await loadUser();
 startRouter(shell, pages);

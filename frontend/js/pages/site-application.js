@@ -5,7 +5,7 @@ import { REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { dateTime, day, number } from "../format.js";
 import { setUser } from "../session.js";
-import { SITE_FIELDS, buildField, clearFieldError, showFieldError } from "../site-form.js";
+import { SITE_FIELDS, buildField, clearFieldError, showFieldError, watchSiteDates } from "../site-form.js";
 import { STATUS_TEXT, statusBadge } from "./my-applications.js";
 
 const DECISIONS = { approved: "Tasdiqlandi", rejected: "Rad etildi" };
@@ -18,7 +18,9 @@ function fieldGrid(inputs, prefix, stored = null) {
     const hint = stored[spec.name] ? `Yuborilgan. ${KEEP_FILE}` : "Avval yuborilmagan.";
     return { ...spec, optional: true, hint };
   });
-  return h("div", { class: "grid-2" }, specs.map((spec) => buildField(spec, inputs, prefix)));
+  const grid = h("div", { class: "grid-2" }, specs.map((spec) => buildField(spec, inputs, prefix)));
+  watchSiteDates(inputs);
+  return grid;
 }
 
 function fillValues(inputs, values) {
@@ -68,10 +70,12 @@ async function refreshMenu() {
 }
 
 function loadError(view, error, retry) {
+  // 404 also for another company's application: "not found" either way, nothing more is revealed; retrying is pointless
+  const notFound = error.status === 404;
   mount(view, h("section", { class: "card" },
-    h("p", { class: "notice notice-error", role: "alert" }, error.message),
+    h("p", { class: "notice notice-error", role: "alert" }, notFound ? "Ob'ekt topilmadi." : error.message),
     h("div", { class: "actions actions-left" },
-      h("button", { class: "btn", type: "button", onclick: retry }, "Qayta urinish"),
+      notFound ? null : h("button", { class: "btn", type: "button", onclick: retry }, "Qayta urinish"),
       h("a", { class: "btn btn-ghost", href: "#/my" }, "Ariza holati")),
   ));
 }

@@ -97,7 +97,11 @@ function draw(view, id, state) {
   };
 
   async function goTo(date) {
-    if (date > state.today || date === state.date) return;
+    // nothing before the site started (the server refuses it too) and nothing in the future
+    if (date > state.today || date < state.site.start_date || date === state.date) {
+      dateInput.value = state.date;   // a typed day outside the range does not stay in the field
+      return;
+    }
     if (state.dirty && !confirm("Saqlanmagan o'zgarishlar yo'qoladi. Boshqa kunga o'tilsinmi?")) {
       dateInput.value = state.date;
       return;
@@ -133,7 +137,8 @@ function draw(view, id, state) {
   }
   saveButton.addEventListener("click", save);
 
-  const dateInput = h("input", { type: "date", class: "att-date", value: state.date, max: state.today, "aria-label": "Sana" });
+  const dateInput = h("input", { type: "date", class: "att-date", value: state.date, min: state.site.start_date, max: state.today,
+                                "aria-label": "Sana" });
   dateInput.addEventListener("change", () => { if (dateInput.value) goTo(dateInput.value); });
 
   const free = state.rows.filter((r) => !r.elsewhere);
@@ -154,7 +159,7 @@ function draw(view, id, state) {
       h("div", { class: "att-toolbar" },
         h("div", { class: "att-day" },
           h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": "Oldingi kun",
-                        onclick: () => goTo(shiftDate(state.date, -1)) }, "◀"),
+                        disabled: state.date <= state.site.start_date, onclick: () => goTo(shiftDate(state.date, -1)) }, "◀"),
           dateInput,
           h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": "Keyingi kun",
                         disabled: state.date >= state.today, onclick: () => goTo(shiftDate(state.date, 1)) }, "▶"),

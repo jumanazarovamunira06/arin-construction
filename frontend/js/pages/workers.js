@@ -15,7 +15,8 @@ function byName(a, b) {
  * A worker form. onSubmit(data) returns a promise; an ApiError with field errors is shown under the fields.
  * prefix keeps element ids unique when several forms are on the page.
  */
-function workerForm({ prefix, initial = {}, submitLabel, onSubmit, onCancel }) {
+// onStart: runs on every submit, before the request (the page clears its old notice there)
+function workerForm({ prefix, initial = {}, submitLabel, onSubmit, onCancel, onStart }) {
   const inputs = {
     full_name: h("input", { id: `${prefix}-full_name`, maxlength: "150", autocomplete: "off",
                             value: initial.full_name ?? "", placeholder: "Masalan: Akmal Karimov" }),
@@ -64,6 +65,7 @@ function workerForm({ prefix, initial = {}, submitLabel, onSubmit, onCancel }) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     message.hidden = true;
+    onStart?.();
     submit.disabled = true;
     try {
       await onSubmit({
@@ -84,6 +86,7 @@ function workerRow(state, worker, actions) {
       workerForm({
         prefix: `edit-${worker.id}`, initial: worker, submitLabel: "Saqlash",
         onSubmit: (data) => actions.edit(worker, data), onCancel: () => actions.setEditing(null),
+        onStart: actions.clearNotice,
       }));
   }
   const details = [worker.trade_label, worker.phone].filter(Boolean).join(" · ");
@@ -110,6 +113,8 @@ function draw(view, id, state) {
     redraw();
   };
   const actions = {
+    // a new attempt: the last "Qo'shildi: …" must not stay on screen next to a fresh error
+    clearNotice() { state.notice = null; view.querySelector(".page-notice")?.remove(); },
     setEditing(workerId) { state.editing = workerId; state.notice = null; redraw(); },
     async edit(worker, data) {
       const fresh = await api(`/api/workers/${worker.id}/`, { method: "PATCH", json: data });
@@ -144,7 +149,7 @@ function draw(view, id, state) {
   }, label);
 
   const addForm = workerForm({
-    prefix: "add", submitLabel: "Qo'shish",
+    prefix: "add", submitLabel: "Qo'shish", onStart: actions.clearNotice,
     async onSubmit(data) {
       const created = await api("/api/workers/", { method: "POST", json: data });
       state.workers = [...state.workers, created].sort(byName);
@@ -157,7 +162,7 @@ function draw(view, id, state) {
 
   mount(view,
     ...siteHeader(id, state.site.name, "/workers", "Kompaniya ishchilari — barcha ob'ektlar uchun umumiy ro'yxat"),
-    state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: "status" }, state.notice.text) : null,
+    state.notice ? h("p", { class: `notice notice-${state.notice.kind} page-notice`, role: "status" }, state.notice.text) : null,
     h("section", { class: "card" }, h("h2", {}, "Yangi ishchi"), addForm),
     h("section", { class: "card" },
       h("div", { class: "site-card-head" },

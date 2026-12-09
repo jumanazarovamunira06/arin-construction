@@ -37,6 +37,22 @@ export const SITE_FIELDS = [
   { name: "site_budget_usd", label: "Budjet, $", type: "number", min: 0.01, step: "0.01" },
 ];
 
+export const DEADLINE_AFTER_START = "Tugash muddati boshlanish sanasidan keyin bo'lishi kerak.";
+
+/** The deadline must come after the start (as ConstructionSite.clean()), checked in the browser too, so "Keyingi"
+ *  stops on step 2 instead of the server refusing the whole form at the end. Returns the check, to run it now. */
+export function watchSiteDates(inputs) {
+  const start = inputs.site_start_date.input;
+  const deadline = inputs.site_deadline.input;
+  const sync = () => deadline.setCustomValidity(
+    start.value && deadline.value && deadline.value <= start.value ? DEADLINE_AFTER_START : "");
+  for (const input of [start, deadline]) {
+    input.addEventListener("input", sync);
+    input.addEventListener("change", sync);
+  }
+  return sync;
+}
+
 export function checkFile(input, rules) {
   const file = input.files[0];
   let problem = "";

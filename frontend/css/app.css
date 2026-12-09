@@ -137,6 +137,10 @@ h1, h2, h3 { line-height: 1.25; margin: 0 0 .5em; }
 }
 .steps li.active { background: var(--green-soft); color: var(--green-dark); }
 .steps li.active span, .steps li.done span { background: var(--green); color: var(--white); }
+.steps li.has-error { color: var(--red); }
+.steps li.has-error .step-error-dot {   /* stronger than ".steps li.active span": red on the open step too */
+  width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--red);
+}
 .step { border: 0; padding: 0; margin: 0; min-width: 0; }
 .step legend { font-size: 18px; font-weight: 600; margin-bottom: 12px; padding: 0; }
 .field-wide { grid-column: 1 / -1; }
