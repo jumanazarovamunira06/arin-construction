@@ -49,14 +49,15 @@ arin-project/
 │   │   └── admin.py
 │   │
 │   ├── sites/                    Qurilish ob'ekti arizasi, admin tekshiruvi, kompaniyaning keyingi arizalari
-│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish; SiteReview — qarorlar tarixi
+│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish; SiteReview — qarorlar tarixi; SiteChange — tasdiqdan keyingi tahrirlar tarixi
 │   │   ├── application.py        Ob'ekt maydonlari va qoidalari (ro'yxatdan o'tish, yangi ob'ekt, qayta yuborish uchun bitta); NewSiteSerializer, resubmit_site
+│   │   ├── editing.py            Tasdiqlangan ob'ektni tahrirlash: SiteEditSerializer, edit_site (qulf, tarix, site_edited), details / changes javoblari
 │   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, hujjat turlari (5 ta), rad etish sababi
-│   │   ├── views.py              /api/admin/sites/... (faqat admin), /api/sites/ va /api/sites/{id}/application/ (kompaniya)
+│   │   ├── views.py              /api/admin/sites/... (faqat admin), /api/sites/, /api/sites/{id}/application/, /details/, /changes/ (kompaniya)
 │   │   ├── urls.py               /api/admin/... marshrutlari
-│   │   ├── company_urls.py       /api/sites/ (yangi ariza), /api/sites/{id}/application/ — management.urls'dan oldin
+│   │   ├── company_urls.py       /api/sites/ (yangi ariza), /api/sites/{id}/application/, /details/, /changes/ — management.urls'dan oldin
 │   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
-│   │   ├── signals.py            site_approved signali — boshqa ilovalar import qilmasdan javob beradi
+│   │   ├── signals.py            site_approved va site_edited signallari — boshqa ilovalar import qilmasdan javob beradi
 │   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
 │   │   └── admin.py
 │   │
@@ -76,7 +77,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1316 ta)
+│   └── tests/                    pytest testlari (1415 ta)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -109,7 +110,7 @@ arin-project/
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari
 │           ├── site-application.js   Kompaniya: yangi ob'ekt arizasi (#/my/new), bitta ariza va tarix, rad etilganini tuzatish (#/my/sites/{id})
-│           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza (qarorlar tarixi bilan)
+│           ├── admin-list.js, admin-detail.js                       Admin: arizalar ro'yxati va bitta ariza (qarorlar va tahrirlar tarixi bilan)
 │           ├── payroll.js            "Ish haqi": oy, sozlamalar, ishchilar summasi, oyni yopish, to'lovlar, oylik belgilash
 │           ├── site-nav.js           Ob'ekt sahifalarining umumiy tepasi (bo'limlar chap menyuda — session.js)
 │           ├── site.js               "Qavatlar": bino, qavat amallari, prognoz
@@ -117,6 +118,7 @@ arin-project/
 │           ├── workers.js            "Ishchilar"
 │           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
 │           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari (kirim narxi bilan)
+│           ├── site-details.js       "Ma'lumotlar": tasdiqlangan ob'ektni tahrirlash (sabab bilan), o'zgarishlar tarixi, o'zgarmaydigan ma'lumotlar
 │           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
 │           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
 │           └── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti
@@ -144,7 +146,7 @@ frontend (brauzer)
 ```
 
 - Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
-- `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi.
+- `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi; tahrirda qavatlar soni / boshlanish sanasi `site_edited` signali orqali `Floor.follow_site_edit` ga yetadi.
 - `core` (fayl saqlash va tekshiruv) — `companies`, `sites` va `management` (IFC: `validate_ifc`, `management/ifc.py` sxema regex'i) ishlatadi.
 - Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
 

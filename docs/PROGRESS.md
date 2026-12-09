@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** yo'q — Faza 12 tugadi (commit qilinmagan). Ochiq savol: yangi ariza / qayta yuborish uchun throttle
+**Hozirgi vazifa:** Faza 13 yakunlandi — commit kutilmoqda; keyingi faza hali tanlanmagan
 
 
 
@@ -27,6 +27,7 @@ Faza 9 — BIM (IFC) va 3D ko'rinish          TESTED AND PASSED
 Faza 10 — Ish haqi                          TESTED AND PASSED
 Faza 11 — Budjet nazorati                   TESTED AND PASSED
 Faza 12 — Ob'ektlarni boshqarish            TESTED AND PASSED
+Faza 13 — Tasdiqlangan ob'ektni tahrirlash  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -402,12 +403,46 @@ Kelishilgan qarorlar (2026-12-08):
 | 12.7 | Frontend: "Yangi ob'ekt" sahifasi (ro'yxatdan o'tishdagi ob'ekt formasi qayta ishlatiladi) va "Ariza holati"da tugma | Xatolar maydon ostida; yuborilgach "Ariza holati"da `Tekshiruvda`; 360 px | TESTED AND PASSED — `#/my/new`; ob'ekt formasi `js/site-form.js` ga ko'chirildi (ro'yxatdan o'tish ham undan foydalanadi); brauzer tekshiruvi `check_12_9.js` |
 | 12.8 | Frontend: rad etilgan arizani tahrirlash — maydonlar to'ldirilgan, joriy hujjatlar nomi, ixtiyoriy almashtirish, rad sabablari tarixi; admin sahifasida tarix | Faqat rad etilganda tugma; qayta yuborilgach `Tekshiruvda`; admin avvalgi sabablarni ko'radi | TESTED AND PASSED — `#/my/sites/{id}`; hujjat **nomi emas**, "Yuborilgan / Avval yuborilmagan" ko'rsatiladi (diskdagi nom tasodifiy, asl nom saqlanmaydi — 3-bosqich qarori); kompaniya tarixida admin nomi yo'q, admin sahifasida bor |
 | 12.9 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat UI: ro'yxatdan o'tish → admin rad etadi → kompaniya tuzatib qayta yuboradi → admin tarixni ko'rib tasdiqlaydi → menyuda ob'ekt; ikkinchi ob'ekt qo'shiladi va tasdiqlanadi; to'liq to'plam o'tadi | TESTED AND PASSED — `check_12_9.js` 33/33 (yangi ob'ekt → server xatosi → yuborildi → admin rad etdi → kompaniya tuzatdi, hujjat almashtirildi, eski fayl o'chdi → admin tarixni ko'rib tasdiqladi → menyuda; 360 px); ro'yxatdan o'tish UI'dan — `check_7a7` 13/13 va `check_8_7` (eskirgan ikki joyi tuzatildi); to'liq to'plam **1316 passed**. Tuzatish oqimi ikkinchi ob'ektda tekshirildi; ro'yxatdagi birinchi arizaning rad etilishi xuddi shu kod yo'lidan o'tadi, UI'da alohida tekshirilmadi |
+| 12.10 | Throttle: `POST /api/sites/` va `PUT /api/sites/{id}/application/` — bitta hisoblagich (`site_application`, 20/soat, foydalanuvchiga); GET cheklanmaydi; 429 xabari "Birozdan keyin…" | 21-so'rov 429; yangi + qayta yuborish umumiy; o'qish bepul; boshqa kompaniyaga ta'sir qilmaydi | TESTED AND PASSED — 3 ta yangi test, mutatsiya 5/5, `test_site_application_api` + `test_auth` 74 ta o'tdi (commit qilinmagan) |
 
 Bog'liqlik: 12.2 → 12.3 → 12.4, 12.5 → 12.6 → 12.7, 12.8 → 12.9 (`ConstructionSite.review`, ro'yxatdan o'tish
 serializeri, admin tekshiruvi sahifasiga tayanadi).
 
 Doiradan tashqarida: tasdiqlangan ob'ekt ma'lumotlarini (budjet, muddat, qavatlar) o'zgartirish, arizani o'chirish yoki
 qaytarib olish, kompaniya ma'lumotlarini (litsenziya) yangilash, adminga bildirishnoma (email / SMS).
+
+---
+
+## Faza 13 — Tasdiqlangan ob'ektni tahrirlash
+
+Nima uchun: ob'ekt tasdiqlangach uning budjeti, muddati va qavatlar sonini o'zgartirib bo'lmaydi. Ish davomida ular
+o'zgaradi (qo'shimcha mablag', muddat uzaytirilishi, loyiha o'zgarishi), budjet nazorati (Faza 11) va prognoz (7B) esa
+eski qiymatlar bilan ishlayveradi.
+
+Qarorlar (foydalanuvchi tanlovi, 2026-12-08):
+- **E1:** o'zgarish **darhol** kuchga kiradi, admin tasdig'i kerak emas; har saqlash tarixga yoziladi (eski → yangi
+  qiymatlar, kim, qachon, **sabab** majburiy); admin tarixni ko'radi.
+- **E2:** faqat ish maydonlari: nomi, budjet, tugash muddati, qavatlar soni, umumiy maydon; boshlanish sanasi — faqat
+  hali birorta qavat boshlanmagan bo'lsa. Ruxsatnoma, kadastr, manzil, koordinata, turi — o'zgarmaydi (admin tekshirgan).
+- **E3:** qavatlar soni ko'paytirilsa — yangi qavatlar "Reja" holatida qo'shiladi; kamaytirilsa — faqat olib
+  tashlanadigan yuqori qavatlar hali boshlanmagan (reja, 0%) bo'lsa, aks holda xato. Ish tarixi yo'qolmaydi.
+
+| ID | Vazifa | Qabul shartlari | Holat |
+|---|---|---|---|
+| 13.1 | Talablarni aniqlash | Qarorlar (E1–E3) yuqorida | TESTED AND PASSED |
+| 13.2 | `SiteChange` modeli (ob'ekt, o'zgarishlar `{maydon: [eski, yangi]}`, sabab, kim — PROTECT, vaqt) + migratsiya; admin panelida faqat ko'rish | Bo'sh o'zgarish va sababsiz yozuv bazada ham rad etiladi; ob'ekt o'chsa tarix ham o'chadi | TESTED AND PASSED — `sites.SiteChange`, migratsiya `0006`; `EDITABLE_FIELDS`, `MIN_CHANGE_REASON = 5`; `test_site_change.py` 22 ta, mutatsiya 12/12 |
+| 13.3 | `edit_site(company, site_id, data, user)` — qator qulfi; faqat o'z `approved` ob'ekti (begona 404, boshqa holat 409); faqat E2 maydonlari; model qoidalari (muddat > boshlanish, budjet > 0, qavatlar 1–200); hech narsa o'zgarmasa 400 | Bitta tranzaksiya: ob'ekt + qavatlar + tarix yoki hech narsa; parallel ikki tahrirda ikkinchisi birinchisining natijasini ko'radi | TESTED AND PASSED — `sites/editing.py` (`SiteEditSerializer`, `edit_site`), `SiteNotApproved`; hozircha nomi, budjet, tugash muddati, maydon (qavatlar va boshlanish sanasi — 13.4); ruxsat etilmagan maydon nomi bilan rad etiladi; `test_edit_site.py` 30 ta, mutatsiya 12/12 |
+| 13.4 | Qavatlar soni (E3) va boshlanish sanasi qoidasi; BIM modeli bilan munosabatni tekshirish (model qavatlari soni mos kelmay qolsa — ogohlantirish, model o'chmaydi) | Ko'payganda yangi `plan` qavatlar; kamayishda boshlangan qavat bo'lsa xato va hech narsa o'zgarmaydi; qavat boshlangan bo'lsa boshlanish sanasi o'zgarmaydi | TESTED AND PASSED — `sites` `site_edited` signali yuboradi (bog'liqlik bir tomonlama qoladi), `Floor.follow_site_edit` qavat qatorlarini qulflab qo'shadi / o'chiradi yoki rad etadi (butun tahrir bekor bo'ladi); BIM javobida `floors_match`; `test_edit_site_floors.py` 17 ta, mutatsiya 11/11, qavat / BIM / tahrir regressiyasi 174 ta o'tdi |
+| 13.5 | Ta'sirni tekshirish: budjet hisobi, jadval / prognoz, kechikish narxi va tavsiyalar yangi qiymatlardan hisoblanadi | Integratsiya testlari: budjet o'zgargach foiz va ogohlantirish, muddat o'zgargach prognoz va kechikish | TESTED AND PASSED — yangi kod kerak bo'lmadi (hisoblar har safar ob'ektning joriy qiymatlaridan); `test_edit_site_effects.py` 6 ta (budjet ↑ / ↓, yaqinroq muddat → kechikish va narx, boshlanish → reja, kamroq qavat → foiz, yangi nom); mutatsiya qilinmadi — sinaladigan yangi kod yo'q |
+| 13.6 | API: `GET/PATCH /api/sites/{id}/details/` (joriy qiymatlar + nima o'zgartirsa bo'ladi), `GET /api/sites/{id}/changes/` (tarix); admin ariza javobida `changes` | 401 / 403 / 404 / 409; xatolar maydon ostida; javobda faqat E2 maydonlari | TESTED AND PASSED — `SiteDetailsView` (GET qiymatlar + o'zgarmaydigan ma'lumotlar, PATCH tahrir), `SiteChangesView`; admin ariza javobida `changes` (muallif bilan). Rejadan farq: tasdiqlanmagan o'z ob'ekti **403** (loyihadagi `HasApprovedSite` qoidasi), 409 emas; javobda "nima qulflangan" berilmaydi (`sites` `management`ni import qilmaydi) — rad etish sababi server xatosida maydon ostida; `test_edit_site_api.py` 23 ta, mutatsiya 8/8 |
+| 13.7 | Frontend: ob'ekt menyusida "Ob'ekt ma'lumotlari" — forma (sabab bilan) va o'zgarishlar tarixi; admin sahifasida o'zgarishlar tarixi | Xatolar maydon ostida; saqlangach yangi qiymatlar va tarix; 360 px | TESTED AND PASSED — `pages/site-details.js` (menyuda "Ma'lumotlar", faqat o'zgargan maydonlar yuboriladi, saqlangach menyu ham yangilanadi), BIM sahifasida `.bim-mismatch` ogohlantirishi, admin sahifasida "Ob'ekt o'zgarishlari"; brauzerda 13.8 skripti bilan tekshirildi |
+| 13.8 | Uchidan-uchigacha tekshiruv (faqat UI), to'liq to'plam, hujjatlar | Budjet o'zgartiriladi → "Budjet" sahifasida yangi foiz; qavat qo'shiladi → "Qavatlar"da yangi qavat; muddat → prognoz; admin tarixni ko'radi; to'liq to'plam o'tadi | TESTED AND PASSED — brauzer (`check_13_8`, faqat UI) 19/19: sababsiz / boshlangan qavat / boshlanish sanasi / hech narsa o'zgarmagan — xato joyida va baza o'zgarmaydi; budjet + 7 qavat + muddat → tarix, "Budjet" 8 000 $, "Qavatlar" 7 ta, BIM ogohlantirishi; yangi nom menyuda; admin 2 ta tahrirni muallifi bilan ko'radi; 360 px. Regressiya: `check_12_9` 33/33 (birinchi urinishda bitta navigatsiya timeout — kompyuter pytest bilan band edi, qayta ishga tushirishda o'tdi). To'liq to'plam **1415 passed** (55 daq.) |
+
+Bog'liqlik: 13.2 → 13.3 → 13.4 → 13.5 → 13.6 → 13.7 → 13.8 (`Floor.create_plan`, `build_schedule`, `budget_of`,
+`save_bim` qavatlar tekshiruvi, admin ariza sahifasiga tayanadi).
+
+Doiradan tashqarida: ruxsatnoma / kadastr / manzilni o'zgartirish (qayta tekshiruv kerak bo'ladi), ob'ektni o'chirish yoki
+yopish, o'zgarishni bekor qilish (undo), bildirishnomalar.
 
 ---
 

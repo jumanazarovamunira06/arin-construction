@@ -47,6 +47,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-03 01:35 — 12-04 | Faza 10 | Ish haqi: oylik, oy sozlamalari va qatorlar, hisob funksiyasi, qoidalar va qulf, to'lovlar, API, "Ish haqi" sahifasi; kompaniya bo'limlari chap menyuga ko'chdi |
 | 2026-12-07 22:19 — 12-08 | Faza 11 | Budjet nazorati: oy kursi, kirim narxi, boshqa xarajatlar daftari, ish haqining ob'ektlar ulushi, budjet hisobi, API, "Budjet" sahifasi, budjet tavsiyalari |
 | 2026-12-08 00:58 — 15:20 | Faza 12 | Kompaniyaning keyingi arizalari: qarorlar tarixi (`SiteReview`), umumiy ob'ekt formasi va qoidalari, yangi ob'ekt arizasi, rad etilganini tuzatib qayta yuborish, API, "Yangi ob'ekt arizasi" va ariza sahifalari, admin sahifasida tarix |
+| 2026-12-08 20:56 — 2026-12-09 14:20 | Faza 13 | Tasdiqlangan ob'ektni tahrirlash: tahrirlar tarixi (`SiteChange`), `edit_site` (qulf, faqat ish maydonlari), qavatlar soni va boshlanish sanasi qoidalari (`site_edited` signali), API, "Ma'lumotlar" sahifasi, BIM ogohlantirishi, admin sahifasida tahrirlar tarixi; shuningdek 12.10 — ariza yuborishga throttle |
 
 ## Fayllar tarixi
 
@@ -242,6 +243,14 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F186 | `backend/tests/test_site_application_api.py` | 2026-12-08 01:40 | Faza 12 (12.6) | Write | MODIFIED |
 | F187 | `frontend/js/site-form.js` | 2026-12-08 15:11 | Faza 12 (12.7) | Write (kod `register.js` dan ko'chirildi) | ACTIVE |
 | F188 | `frontend/js/pages/site-application.js` | 2026-12-08 15:12 | Faza 12 (12.7–12.8) | Write | ACTIVE |
+| F189 | `backend/sites/migrations/0006_site_change.py` | 2026-12-08 20:56 | Faza 13 (13.2) | makemigrations | ACTIVE |
+| F190 | `backend/tests/test_site_change.py` | 2026-12-08 20:56 | Faza 13 (13.2) | Write | ACTIVE |
+| F191 | `backend/sites/editing.py` | 2026-12-09 08:20 | Faza 13 (13.3) | Write; 13.6 da `details_payload` / `changes_payload` qo'shildi | MODIFIED |
+| F192 | `backend/tests/test_edit_site.py` | 2026-12-09 08:21 | Faza 13 (13.3) | Write; 13.4 da qavatlar / sana holatlari olib tashlandi (F193 ga) | MODIFIED |
+| F193 | `backend/tests/test_edit_site_floors.py` | 2026-12-09 09:09 | Faza 13 (13.4) | Write | ACTIVE |
+| F194 | `backend/tests/test_edit_site_effects.py` | 2026-12-09 14:05 | Faza 13 (13.5) | Write | ACTIVE |
+| F195 | `backend/tests/test_edit_site_api.py` | 2026-12-09 14:07 | Faza 13 (13.6) | Write | ACTIVE |
+| F196 | `frontend/js/pages/site-details.js` | 2026-12-09 14:10 | Faza 13 (13.7) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -295,3 +304,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C037 | 2026-12-08 | 12.4–12.5 | `sites/application.py`, `sites/models.py` | `NewSiteSerializer`, `resubmit_site` (qator qulfi, `SiteNotRejected`, eski hujjat commit'dan keyin o'chadi); `check_site` yuborilmagan fayllarni tekshirmaydi | Saqlangan faylni tekshirish uni ochib qo'yadi — Windows'da keyin o'chirib bo'lmaydi |
 | C038 | 2026-12-08 | 12.6 | `sites/views.py`, `company_urls.py`, `serializers.py`, `config/urls.py` | `POST /api/sites/`, `GET/PUT /api/sites/{id}/application/`; admin javobida `reviews` | D25 |
 | C039 | 2026-12-08 | 12.7–12.8 | `frontend/js/site-form.js`, `pages/register.js`, `site-application.js`, `my-applications.js`, `admin-detail.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | Ob'ekt formasi umumiy modulga ko'chirildi; "Yangi ob'ekt arizasi" va ariza sahifalari; "Ariza holati"da tugmalar; admin sahifasida "Qarorlar tarixi"; menyuda "Ariza holati" ichki sahifalarda ham belgilanadi | D25 |
+| C040 | 2026-12-08 | 12.10 | `config/settings.py`, `sites/views.py`, `frontend/js/api.js` | `POST /api/sites/` va `PUT .../application/` — umumiy `site_application` throttle (20/soat); 429 xabari | D25 cheklovi |
+| C041 | 2026-12-08 | 13.2 | `sites/models.py`, `sites/admin.py` | `SiteChange` modeli (bazada bo'sh o'zgarish / sababsiz yozuv taqiqlangan), `EDITABLE_FIELDS`, `SiteNotApproved` | D26 |
+| C042 | 2026-12-09 | 13.4 | `sites/signals.py`, `management/models.py`, `management/signals.py`, `management/serializers.py` | `site_edited` signali; `Floor.follow_site_edit` (qavat qo'shish / o'chirish / rad etish); BIM javobida `floors_match` | D26 |
+| C043 | 2026-12-09 | 13.6 | `sites/views.py`, `company_urls.py`, `serializers.py` | `GET/PATCH /api/sites/{id}/details/`, `GET /api/sites/{id}/changes/`; admin javobida `changes` | D26 |
+| C044 | 2026-12-09 | 13.7 | `pages/site-details.js`, `site-bim.js`, `admin-detail.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | "Ma'lumotlar" sahifasi va menyu bandi; BIM ogohlantirishi; admin sahifasida tahrirlar tarixi | D26 |

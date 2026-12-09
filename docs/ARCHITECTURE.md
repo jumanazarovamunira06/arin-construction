@@ -47,7 +47,7 @@ backend/
 ├── core/                umumiy kod (Django ilovasi emas): fayl validatori, saqlash yo'li
 ├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
 ├── companies/           Company modeli
-├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, site_approved signali
+├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, tahrir (editing.py), site_approved va site_edited signallari
 ├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi), ish haqi (payroll.py), budjet (budget.py); kompaniya API
 └── tests/               pytest-django testlari (PostgreSQL test-bazasida)
 ```
@@ -62,13 +62,16 @@ backend/
 | `/api/auth/logout/` | POST | refresh egasi | Refresh qora ro'yxatga |
 | `/api/auth/me/` | GET | tizimga kirgan | Rol, kompaniya, o'z arizalari holati |
 | `/api/admin/sites/` | GET | admin | Arizalar: filtr, qidiruv, sahifa (20) |
-| `/api/admin/sites/{id}/` | GET | admin | `reviews` — barcha qarorlar (admin nomi, vaqt, sabab); to'liq ariza (litsenziya raqami va muddati bilan) + hujjat havolalari (yuborilmagan hujjat — `null`) + sun'iy yo'ldosh |
+| `/api/admin/sites/{id}/` | GET | admin | `reviews` — barcha qarorlar (admin nomi, vaqt, sabab); `changes` — tasdiqdan keyingi tahrirlar (D26, yangisi birinchi, muallifi bilan); to'liq ariza (litsenziya raqami va muddati bilan) + hujjat havolalari (yuborilmagan hujjat — `null`) + sun'iy yo'ldosh |
 | `/api/admin/sites/{id}/documents/{permit\|cadastre\|certificate\|license\|project}/` | GET | admin | Hujjatni yuklab olish (yagona yo'l); yuborilmagan hujjat — 404 |
 | `/api/admin/sites/{id}/approve/` | POST | admin | `pending` → `approved` (qator qulfi bilan) |
 | `/api/admin/sites/{id}/reject/` | POST | admin | `pending` → `rejected`, sabab ≥ 10 belgi |
-| `/api/sites/` | POST (multipart) | kompaniya | Yangi ob'ekt arizasi: ro'yxatdan o'tishdagi `site_*` maydonlar va qoidalar → 201 `{id, name, status, rejection_reason}`, holat `pending`; xatolar `site_*` ostida (400); so'rov > 100 MB → 413 |
+| `/api/sites/` | POST (multipart) | kompaniya (20/soat, qayta yuborish bilan umumiy) | Yangi ob'ekt arizasi: ro'yxatdan o'tishdagi `site_*` maydonlar va qoidalar → 201 `{id, name, status, rejection_reason}`, holat `pending`; xatolar `site_*` ostida (400); so'rov > 100 MB → 413 |
 | `/api/sites/{id}/application/` | GET | kompaniya, faqat o'z arizasi (har qanday holatda) | `fields` (forma nomlari bilan), `documents` (faqat bor / yo'q — yo'l emas), `history` (qarorlar, eskisi birinchi; admin nomisiz), `can_resubmit` |
-| `/api/sites/{id}/application/` | PUT (multipart) | kompaniya | Rad etilgan arizani tuzatib qayta yuborish → 200, holat `pending`; hujjatlar ixtiyoriy (yuborilmasa eskisi qoladi, almashtirilsa eskisi commit'dan keyin o'chadi); `pending` / `approved` → 409; begona → 404 |
+| `/api/sites/{id}/application/` | PUT (multipart) | kompaniya (20/soat, yangi ariza bilan umumiy) | Rad etilgan arizani tuzatib qayta yuborish → 200, holat `pending`; hujjatlar ixtiyoriy (yuborilmasa eskisi qoladi, almashtirilsa eskisi commit'dan keyin o'chadi); `pending` / `approved` → 409; begona → 404 |
+| `/api/sites/{id}/details/` | GET | ob'ekt egasi, faqat `approved` (boshqa holat 403, begona 404) | `values` — tahrirlanadigan maydonlar (nomi, budjet, boshlanish, muddat, qavatlar, maydon), `fixed` — o'zgarmaydiganlari (ruxsatnoma, kadastr, turi, hudud, manzil) |
+| `/api/sites/{id}/details/` | PATCH | ob'ekt egasi, faqat `approved` | Faqat o'zgargan maydonlar + `reason` (5–1000) → 200 yangi qiymatlar; darhol kuchga kiradi, `SiteChange` ga yoziladi (D26); boshqa maydon nomi, hech narsa o'zgarmasa, boshlangan qavatni olib tashlash yoki ish boshlangach boshlanish sanasi → 400 maydon ostida |
+| `/api/sites/{id}/changes/` | GET | ob'ekt egasi, faqat `approved` | Tahrirlar tarixi, yangisi birinchi: `{changes: {maydon: [eski, yangi]}, reason, changed_at, changed_by}` |
 | `/api/sites/{id}/floors/` | GET | ob'ekt egasi, faqat `approved` | Qavatlar (har birida `actions`, reja sanalari, rejadan farq); umumiy holat va foiz; `schedule` — muddat va prognoz |
 | `/api/sites/{id}/floors/{n}/` | PATCH | ob'ekt egasi | `{"progress": 0–99}` — faqat jarayondagi qavat |
 | `/api/sites/{id}/floors/{n}/{start\|accept\|stop\|resume}/` | POST | ob'ekt egasi | Holat o'zgarishi (`stop`: `{"reason"}` 5–1000 belgi); 409 — qoidaga zid |
@@ -84,7 +87,7 @@ backend/
 | `/api/sites/{id}/movements/{id}/` | DELETE | ob'ekt egasi | Xato yozuvni o'chirish (qoldiq hech bir kunda manfiy bo'lmasa) → yangilangan daftar |
 | `/api/sites/{id}/overview/` | GET | ob'ekt egasi, faqat `approved` | Kechikish narxi (holat, kunlar, qismlar 1 kunga va jami, `missing`), kunlik o'rtacha ish soati, narxlar, bugungi tavsiyalar (muhimi birinchi) |
 | `/api/sites/{id}/cost-rates/` | GET, PUT | ob'ekt egasi | Narxlar: ishchi soati, texnika / kun, jarima / kun (USD, `null` = kiritilmagan); PUT — to'liq almashtirish → yangilangan overview |
-| `/api/sites/{id}/bim/` | GET | ob'ekt egasi, faqat `approved` | `{"model": null}` yoki model: sxema, bino nomi, yuklangan vaqt, qavatlar (raqam, nomi, balandlik, elementlar soni turlari bo'yicha); fayl yo'li berilmaydi |
+| `/api/sites/{id}/bim/` | GET | ob'ekt egasi, faqat `approved` | `{"model": null}` yoki model: sxema, bino nomi, yuklangan vaqt, qavatlar (raqam, nomi, balandlik, elementlar soni turlari bo'yicha); fayl yo'li berilmaydi; `floors_match` — model qavatlari soni ob'ektnikiga tengmi (tahrirdan keyin farq qilishi mumkin) |
 | `/api/sites/{id}/bim/` | PUT (multipart) | ob'ekt egasi | `file` (.ifc, IFC2X3/IFC4, ≤ 50 MB), ixtiyoriy `building`; yuklash yoki almashtirish → `{"model"}`; faylda bir nechta bino va tanlanmagan → 400 `building` + `buildings` [{key, name, storeys}]; qavatlar soni ob'ektdagidan farq qilsa → 400 `file` |
 | `/api/sites/{id}/bim/file/` | GET | ob'ekt egasi | Saqlangan IFC: `bim-{id}.ifc`, `nosniff`, `no-store`; model yo'q → 404 |
 | `/api/workers/{id}/salary/` | GET, PUT | kompaniya | Oylik tarixi (yangisi birinchi); `{"month": "YYYY-MM", "monthly_uzs"}` — o'sha oydan boshlab; yopilgan oyga yoki undan oldingisiga → 409 |
@@ -111,6 +114,7 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | `companies` | `Company` | Nomi, tashkiliy shakli, STIR, manzil, rahbar, telefon, email, guvohnoma fayli; ixtiyoriy litsenziya (raqam — takrorlanmas, hujjat, amal qilish muddati; raqam va hujjat faqat birga). Har bir kompaniyaga bitta `User` |
 | `sites` | `ConstructionSite` | Ob'ekt: turi, viloyat/tuman/manzil, kadastr, ruxsatnoma, koordinatalar, qavatlar, maydon, muddatlar, budjet, ixtiyoriy loyiha chizmalari (bitta PDF ≤ 50 MB), **holat** (`pending` / `approved` / `rejected`), rad etish sababi (faqat oxirgi qaror) |
 | `sites` | `SiteReview` | Admin qarorlari tarixi (D25): ob'ekt, qaror (`approved` / `rejected`), sabab (faqat rad etishda), admin (PROTECT), vaqt; bitta ob'ektda bitta tasdiq. Faqat `ConstructionSite.review()` yozadi |
+| `sites` | `SiteChange` | Tasdiqlangan ob'ekt tahrirlari tarixi (D26): ob'ekt (CASCADE), `changes` `{maydon: [eski, yangi]}` (bo'sh emas — bazada ham), sabab (bo'sh emas — bazada ham), muallif (PROTECT), vaqt. Faqat `edit_site()` yozadi; admin panelida faqat ko'rish |
 | `management` | `Floor` | Qavat: raqam, holat (`plan` / `active` / `stopped` / `done`), foiz, to'xtatish sababi, boshlangan va qabul qilingan vaqt |
 | `management` | `Worker` | Kompaniya ishchisi: F.I.Sh., kasb, ixtiyoriy telefon, faol/arxiv (o'chirilmaydi) |
 | `management` | `Attendance` | Ishchi + ob'ekt + kun: holat (keldi/kelmadi/kasal/ta'tilda) va soat; bir ishchi bir kunda bitta yozuv |
@@ -133,6 +137,8 @@ management ──► sites ──► companies ──► accounts ──► Post
 
 Har bir ilova faqat o'ng tomondagilarga tayanadi — aylanma bog'liqlik yo'q. `sites` tasdiqlash paytida
 qavatlar yaratilishi kerakligini `management` ni import qilmasdan, **signal** (`site_approved`) orqali bildiradi.
+Tahrirda ham shunday: `site_edited` signali tranzaksiya ichida yuboriladi, `Floor.follow_site_edit` qavatlarni
+qo'shadi / o'chiradi yoki `ValidationError` bilan butun tahrirni bekor qiladi.
 
 ### Qavat holatlari (4D ranglar)
 
@@ -293,6 +299,18 @@ resubmit_site:
 Admin qarori (review) → ConstructionSite (oxirgi qaror) + SiteReview (tarix)
 ```
 
+### Tasdiqlangan ob'ektni tahrirlash (`sites/editing.py`, Faza 13)
+
+```
+PATCH /api/sites/{id}/details/ → SiteEditSerializer (faqat E2 maydonlari + sabab)
+  → edit_site: tranzaksiya, qator qulfi → o'z ob'ekti (404) → approved (403)
+  → faqat farq qilgan maydonlar (yo'q bo'lsa 400) → full_clean → save(update_fields)
+  → site_edited signali → Floor.follow_site_edit (qavatlar qulfi; qo'shish / o'chirish yoki rad etish)
+  → SiteChange (eski → yangi, sabab, muallif)
+Budjet, jadval / prognoz, kechikish narxi va tavsiyalar saqlanmaydi — har so'rovda joriy qiymatlardan hisoblanadi,
+shuning uchun tahrirdan keyin o'zi yangilanadi.
+```
+
 ---
 
 ## 3. Muhim qarorlar
@@ -322,5 +340,6 @@ Admin qarori (review) → ConstructionSite (oxirgi qaror) + SiteReview (tarix)
 | D22 | Ish haqi: ishchiga **oylik** (tarix bilan, oy boshidan kuchga kiradi); hisob davomatdan, kunlarga mutanosib; ortiqcha ish — faqat kuniga 8 soatdan oshgani, koeffitsient kompaniyada (1–5); hisob — sof funksiya (`payroll.py`); oy **yopilganda** summalar `PayrollLine` ga yoziladi va oy qulflanadi (davomat, oylik, sozlama → 409); to'lov faqat yopilgan oyga, jami ≤ hisoblangan; qoldiq saqlanmaydi | Foydalanuvchi tanlovi (P1–P6, `PROGRESS.md`). Yopilgan summalar saqlanmasa, keyingi tahrir to'langan pulni o'zgartirib yuborar edi. Qoldiqni hisoblash — eskirib qolmaydi. Qulf `PayrollMonth` qatorida, chunki tekshiruv ("oy yopilganmi") va yozuv bitta tranzaksiyada bo'lishi kerak. **Cheklov:** soliq va ushlanmalar yo'q; xato to'lovni o'chirish yo'q; ob'ektlar bo'yicha taqsimot saqlanmaydi (yopilgan oy o'zgarmagani uchun qayta hisoblanadi — Faza 11) |
 | D23 | Kompaniya bo'limlari **chap menyuda** (telefonda tepada, bitta qator); "Ariza holati" va "Ish haqi" (butun kompaniya) — ob'ekt bo'limlaridan oldin; menyu `/api/auth/me/` dagi tasdiqlangan ob'ektlardan chiziladi | Foydalanuvchi so'rovi: barcha bo'limlar doim ko'rinsin. Ish haqi bitta ob'ektga tegishli emas, shuning uchun ob'ekt tablari ichiga sig'maydi |
 | D24 | Budjet nazorati: budjet **USD** da qoladi, so'mdagi xarajatlar **kompaniya kiritgan oy kursi** bilan o'tadi (tashqi servis yo'q); material xarajati — **kirim paytidagi narx** (mavjud kirimlarga migratsiyada joriy narx yozildi); boshqa xarajatlar — oddiy daftar (so'm); ish haqi — faqat **yopilgan** oylar jamiga kiradi, ochiq oy — taxmin; ish haqi yopilgan oyning kursi qulflanadi (409); ob'ektlar ulushi saqlanmaydi, yopilgan qatordan qayta bo'linadi | Foydalanuvchi tanlovi (B1–B5, `PROGRESS.md`). Kirim narxi saqlanmasa, material narxi o'zgarganda o'tgan xarajat ham o'zgarardi. Yopilgan oyning davomati va summasi o'zgarmagani uchun bo'linish har safar bir xil — alohida jadval keraksiz. **Cheklov:** ob'ekt butunlay o'chirilsa, uning davomati ham o'chadi va yopilgan ulushi qolgan ob'ektlarga o'tadi; boshqa xarajatlar yopilgan oy bilan qulflanmaydi; foiz chegaralari (80 / 100 / 10) o'zgarmas |
-| D25 | Kompaniya keyingi ob'ektlarni o'zi qo'shadi (`POST /api/sites/`); rad etilgan ariza **o'chirilmaydi va yangisi ochilmaydi** — o'sha qator tuzatilib `pending` ga qaytadi; qarorlar `SiteReview` da saqlanadi, `ConstructionSite` faqat oxirgisini ko'rsatadi; hujjatni almashtirish ixtiyoriy, eskisi commit'dan keyin o'chadi; ob'ekt maydonlari va qoidalari uchala oqimda bitta (`sites/application.py`) | Foydalanuvchi tanlovi (R1–R4, `PROGRESS.md`). Bitta qator — bitta ruxsatnoma raqami (takrorlanmas) va admin ro'yxatida bitta ariza. Eski faylni commit'dan oldin o'chirsak, saqlash muvaffaqiyatsiz bo'lganda ariza hujjatsiz qolardi. **Cheklov:** tasdiqlangan ob'ektni tahrirlash, arizani o'chirish, kompaniya ma'lumotlarini yangilash va bildirishnomalar — yo'q; yangi ariza va qayta yuborishda so'rovlar soni cheklanmagan (throttle — ochiq savol) |
+| D25 | Kompaniya keyingi ob'ektlarni o'zi qo'shadi (`POST /api/sites/`); rad etilgan ariza **o'chirilmaydi va yangisi ochilmaydi** — o'sha qator tuzatilib `pending` ga qaytadi; qarorlar `SiteReview` da saqlanadi, `ConstructionSite` faqat oxirgisini ko'rsatadi; hujjatni almashtirish ixtiyoriy, eskisi commit'dan keyin o'chadi; ob'ekt maydonlari va qoidalari uchala oqimda bitta (`sites/application.py`) | Foydalanuvchi tanlovi (R1–R4, `PROGRESS.md`). Bitta qator — bitta ruxsatnoma raqami (takrorlanmas) va admin ro'yxatida bitta ariza. Eski faylni commit'dan oldin o'chirsak, saqlash muvaffaqiyatsiz bo'lganda ariza hujjatsiz qolardi. **Cheklov:** arizani o'chirish, kompaniya ma'lumotlarini yangilash va bildirishnomalar — yo'q; yangi ariza va qayta yuborish — bitta foydalanuvchiga soatiga 20 ta (har biri fayl yuklashi mumkin), arizani ko'rish cheklanmaydi |
+| D26 | Tasdiqlangan ob'ektni kompaniya **o'zi** tahrirlaydi, o'zgarish **darhol** kuchga kiradi (admin tasdig'isiz), har saqlash `SiteChange` ga yoziladi (eski → yangi, majburiy sabab, muallif); faqat ish maydonlari (nomi, budjet, boshlanish, muddat, qavatlar, maydon); qavatlar kamaytirilsa — faqat boshlanmagan yuqori qavatlar olib tashlanadi; ish boshlangach boshlanish sanasi o'zgarmaydi; BIM modeli o'chmaydi, faqat ogohlantirish | Foydalanuvchi tanlovi (E1–E3, `PROGRESS.md`). Budjet va muddat ish davomida o'zgaradi; hisoblar saqlanmagani uchun yangi qiymatlar darhol hamma joyga yetadi. Ruxsatnoma, kadastr, manzil, turi — admin tekshirgan, o'zgarsa qayta tekshiruv kerak bo'ladi. **Cheklov:** shu maydonlarni o'zgartirish, o'zgarishni bekor qilish (undo), admin'ga bildirishnoma — yo'q; tahrir cheklanmagan (throttle yo'q); "nima qulflangan" oldindan ko'rsatilmaydi — rad etish sababi saqlashda maydon ostida chiqadi |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

@@ -8,6 +8,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali 
 qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi), **Fixed** (tuzatildi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
+## 2026-12-09
+
+### Added
+- **Tasdiqlangan ob'ektni tahrirlash (Faza 13).**
+  - Ob'ekt menyusida "Ma'lumotlar": nomi, budjet, boshlanish sanasi, tugash muddati, qavatlar soni va umumiy maydonni kompaniya o'zi o'zgartiradi; sabab majburiy, o'zgarish darhol kuchga kiradi.
+  - Har saqlash tarixga yoziladi (`SiteChange`: eski → yangi, sabab, kim, qachon); tarixni kompaniya "Ma'lumotlar"da, admin ariza tafsilotida ko'radi.
+  - Qavatlar ko'paytirilsa yangi qavatlar "Reja" holatida qo'shiladi; kamaytirishda boshlangan qavat olib tashlanmaydi; ish boshlangach boshlanish sanasi o'zgarmaydi — xato maydon ostida, hech narsa saqlanmaydi.
+  - Budjet foizi, prognoz, kechikish narxi va tavsiyalar yangi qiymatlardan hisoblanadi.
+  - BIM sahifasida ogohlantirish: model qavatlari soni ob'ektnikidan farq qilsa (model o'chmaydi).
+  - API: `GET/PATCH /api/sites/{id}/details/`, `GET /api/sites/{id}/changes/`; admin javobida `changes`, BIM javobida `floors_match` (D26).
+
 ## 2026-12-08
 
 ### Added
@@ -31,6 +42,9 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ### Fixed
 - Yashirin (`hidden`) forma maydoni CSS'dagi `display: flex` tufayli ko'rinib qolardi.
+
+### Security
+- Yangi ob'ekt arizasi va qayta yuborish: bitta foydalanuvchiga soatiga 20 ta so'rov (umumiy), keyin 429 — fayl yuklash orqali diskni to'ldirishning oldi olinadi.
 
 ## 2026-12-04
 
