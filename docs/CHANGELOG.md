@@ -10,6 +10,21 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-09
 
+### Fixed (Faza 14 — brauzer testidan keyin)
+- Qavatni 0% da qabul qilish mumkin edi va prognoz buzilardi: endi faqat bajarilish 100% bo'lganda (server 400, tugma ungacha o'chiq va izohli); foizni 100 gacha yozish mumkin.
+- Davomatni ob'ekt boshlanishidan oldingi kunga yozib bo'lmaydi (server; sana maydonida `min`).
+- Ishchi F.I.Sh.da `<` va `>` belgilari rad etiladi.
+- Ro'yxatdan o'tish: 2-qadamda tugash muddati boshlanishdan oldin bo'lsa "Keyingi" o'tkazmaydi; 3-qadamda 8 belgidan qisqa parol yuborilmaydi; server bir nechta qadamda xato qaytarsa, hammasi qadam ko'rsatkichida qizil nuqta bilan belgilanadi.
+- 404 javobida DRF'ning inglizcha matni o'rniga o'zbekcha xabar ("Ob'ekt topilmadi.").
+- Ishchilar sahifasida yangi xato chiqqanda eski "Qo'shildi" xabari qolmaydi; qavat panelida eski xato boshqa amalda o'chadi.
+- Brauzerning inglizcha validatsiya xabarlari ("Please fill out this field") o'zbekchaga almashtirildi (umumiy helper).
+
+### Changed
+- Testlar ~16 marta tezroq (to'liq to'plam 53 daq → 3 daq): testlarda tez parol hasheri; parol saqlanishini tekshiruvchi test haqiqiy PBKDF2 da qoladi. Production sozlamasi o'zgarmagan.
+
+### Security
+- Django admin manzili `DJANGO_ADMIN_URL` orqali o'zgartiriladi (standart `admin`); production'da kutilmagan manzil berish tavsiya etiladi. `DEBUG` standarti `False` — production `.env` da yoqilmasin.
+
 ### Added
 - **Tasdiqlangan ob'ektni tahrirlash (Faza 13).**
   - Ob'ekt menyusida "Ma'lumotlar": nomi, budjet, boshlanish sanasi, tugash muddati, qavatlar soni va umumiy maydonni kompaniya o'zi o'zgartiradi; sabab majburiy, o'zgarish darhol kuchga kiradi.

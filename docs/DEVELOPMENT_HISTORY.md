@@ -48,6 +48,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-07 22:19 — 12-08 | Faza 11 | Budjet nazorati: oy kursi, kirim narxi, boshqa xarajatlar daftari, ish haqining ob'ektlar ulushi, budjet hisobi, API, "Budjet" sahifasi, budjet tavsiyalari |
 | 2026-12-08 00:58 — 15:20 | Faza 12 | Kompaniyaning keyingi arizalari: qarorlar tarixi (`SiteReview`), umumiy ob'ekt formasi va qoidalari, yangi ob'ekt arizasi, rad etilganini tuzatib qayta yuborish, API, "Yangi ob'ekt arizasi" va ariza sahifalari, admin sahifasida tarix |
 | 2026-12-08 20:56 — 2026-12-09 14:20 | Faza 13 | Tasdiqlangan ob'ektni tahrirlash: tahrirlar tarixi (`SiteChange`), `edit_site` (qulf, faqat ish maydonlari), qavatlar soni va boshlanish sanasi qoidalari (`site_edited` signali), API, "Ma'lumotlar" sahifasi, BIM ogohlantirishi, admin sahifasida tahrirlar tarixi; shuningdek 12.10 — ariza yuborishga throttle |
+| 2026-12-09 15:00 — 19:30 | Faza 14 | Brauzer testidan keyingi tuzatishlar: qavat faqat 100% da qabul, admin manzili `.env` dan, davomat boshlanishdan oldin emas, ishchi ismida `<` `>` yo'q, ro'yxatdan o'tish formasi, o'zbekcha 404 va validatsiya xabarlari |
 
 ## Fayllar tarixi
 
@@ -251,6 +252,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F194 | `backend/tests/test_edit_site_effects.py` | 2026-12-09 14:05 | Faza 13 (13.5) | Write | ACTIVE |
 | F195 | `backend/tests/test_edit_site_api.py` | 2026-12-09 14:07 | Faza 13 (13.6) | Write | ACTIVE |
 | F196 | `frontend/js/pages/site-details.js` | 2026-12-09 14:10 | Faza 13 (13.7) | Write | ACTIVE |
+| F197 | `backend/tests/test_admin_url.py` | 2026-12-09 15:53 | Faza 14 (14.3) | Write | ACTIVE |
+| F198 | `frontend/js/validation.js` | 2026-12-09 19:16 | Faza 14 (14.7) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -309,3 +312,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C042 | 2026-12-09 | 13.4 | `sites/signals.py`, `management/models.py`, `management/signals.py`, `management/serializers.py` | `site_edited` signali; `Floor.follow_site_edit` (qavat qo'shish / o'chirish / rad etish); BIM javobida `floors_match` | D26 |
 | C043 | 2026-12-09 | 13.6 | `sites/views.py`, `company_urls.py`, `serializers.py` | `GET/PATCH /api/sites/{id}/details/`, `GET /api/sites/{id}/changes/`; admin javobida `changes` | D26 |
 | C044 | 2026-12-09 | 13.7 | `pages/site-details.js`, `site-bim.js`, `admin-detail.js`, `router.js`, `app.js`, `session.js`, `css/app.css` | "Ma'lumotlar" sahifasi va menyu bandi; BIM ogohlantirishi; admin sahifasida tahrirlar tarixi | D26 |
+| C045 | 2026-12-09 | 14.1 | `management/models.py`, `pages/site.js` | Qabul faqat 100% da (`ACCEPT_NEEDS_FULL_PROGRESS`), foiz 0–100, `actions()`; tugma o'chiq + izoh | D27 |
+| C046 | 2026-12-09 | 14.3 | `config/settings.py`, `config/urls.py`, `.env.example` | `DJANGO_ADMIN_URL` (`admin_url()`) | D27 |
+| C047 | 2026-12-09 | 14.4–14.5 | `management/models.py`, `management/serializers.py`, `pages/attendance.js` | Davomat boshlanishdan oldin emas; varaqda `start_date`; ishchi ismida `<` `>` yo'q | D27 |
+| C048 | 2026-12-09 | 14.6–14.7 | `site-form.js`, `pages/register.js`, `site-application.js`, `workers.js`, `site.js`, `api.js`, `app.js`, `validation.js`, `css/app.css` | Forma tekshiruvlari, qadam belgilari, o'zbekcha 404 va validatsiya xabarlari, eski xabar / xatolarni tozalash | D27 |
+| C049 | 2026-12-09 | 14.9 | `tests/conftest.py`, `pytest.ini`, `tests/test_accounts.py` | Testlarda `MD5PasswordHasher` (`real_password_hasher` belgisi bilan istisno); to'liq to'plam 53 → 3 daq | Tezlik |

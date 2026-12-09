@@ -77,13 +77,13 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1415 ta)
+│   └── tests/                    pytest testlari (1446 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
 │       ├── test_companies.py, test_sites.py, test_storage.py, test_validators.py   Modellar va fayllar
 │       ├── test_registration_serializer.py, test_register_api.py                   Ro'yxatdan o'tish
-│       ├── test_admin_review.py, test_admin_panel.py, test_satellite.py             Admin tekshiruvi
+│       ├── test_admin_review.py, test_admin_panel.py, test_admin_url.py, test_satellite.py   Admin tekshiruvi, admin manzili
 │       ├── test_floors.py, test_floor_rules.py, test_floors_api.py, test_schedule.py   7A–7B
 │       ├── test_workers.py, test_workforce.py, test_workforce_api.py                7C
 │       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
@@ -105,7 +105,8 @@ arin-project/
 │       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi
 │       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
 │       ├── format.js             Sana va son formatlari
-│       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish)
+│       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish); muddat > boshlanish tekshiruvi
+│       ├── validation.js         Brauzerning o'z validatsiya xabarlari o'zbekcha (butun ilova uchun bitta, app.js o'rnatadi)
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy va kompaniya sahifalari

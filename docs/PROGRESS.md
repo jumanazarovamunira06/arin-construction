@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 13 yakunlandi — commit kutilmoqda; keyingi faza hali tanlanmagan
+**Hozirgi vazifa:** Faza 14 yakunlandi — commit kutilmoqda; keyingisi Faza 15 (dizayn) rejasi
 
 
 
@@ -28,6 +28,8 @@ Faza 10 — Ish haqi                          TESTED AND PASSED
 Faza 11 — Budjet nazorati                   TESTED AND PASSED
 Faza 12 — Ob'ektlarni boshqarish            TESTED AND PASSED
 Faza 13 — Tasdiqlangan ob'ektni tahrirlash  TESTED AND PASSED
+Faza 14 — Brauzer testidan keyingi tuzatishlar  TESTED AND PASSED
+Faza 15 — Dizaynni yangilash (faqat ko'rinish)  PLANNED (reja tasdiqlanmagan)
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -443,6 +445,31 @@ Bog'liqlik: 13.2 → 13.3 → 13.4 → 13.5 → 13.6 → 13.7 → 13.8 (`Floor.c
 
 Doiradan tashqarida: ruxsatnoma / kadastr / manzilni o'zgartirish (qayta tekshiruv kerak bo'ladi), ob'ektni o'chirish yoki
 yopish, o'zgarishni bekor qilish (undo), bildirishnomalar.
+
+---
+
+## Faza 14 — Brauzer testidan keyingi tuzatishlar
+
+Nima uchun: foydalanuvchi brauzerda test qilib, xatolar ro'yxatini berdi (qavat 0% da qabul qilinadi, admin manzili,
+ro'yxatdan o'tish formasi, davomat sanasi, kichik UI xatolari).
+
+Qarorlar (foydalanuvchi tanlovi, 2026-12-09):
+- **Q1:** foiz 0–100 yoziladi; qavat faqat foiz 100 bo'lganda qabul qilinadi (server 400, tugma ungacha o'chiq).
+- **Q2:** boshlash va qabul orasida minimal muddat **yo'q**; prognozda qavat kamida 1 kun deb olinadi (bu D16 da bor edi).
+- **Q3:** qabul qilishda dalolatnoma / foto — keyinga qoldirildi (alohida faza).
+
+| ID | Vazifa | Qabul shartlari | Holat |
+|---|---|---|---|
+| 14.1 | Qabul qilish faqat 100% da: `Floor.accept` qator qulfi ostida foizni tekshiradi (400 `{"progress": [...]}`), `set_progress` 0–100, `actions()` "accept"ni faqat 100% da beradi; frontendda tugma o'chiq + izoh | 0 / 1 / 99% da rad, baza o'zgarmaydi; 100% da qabul; API 400 | TESTED AND PASSED — `ACCEPT_NEEDS_FULL_PROGRESS`; testlar: 6 fayl 100% ga moslandi, yangi rad etish testlari; 162 ta o'tdi, mutatsiya 7/7, brauzer (`check_14_1`) 10/10 |
+| 14.2 | Prognozda 1 kundan qisqa qavat — 1 kun | Bir zumda qabul katta xulosa bermaydi | TESTED AND PASSED — yangi kod kerak bo'lmadi: `days_per_floor` allaqachon kamida 1 kun (D16, `test_schedule_moves_with_every_action`); asl sabab 0% da qabul edi — 14.1 yopdi; minimal muddat Q2 bo'yicha qo'yilmadi |
+| 14.3 | Admin manzili `DJANGO_ADMIN_URL` orqali (standart `admin/`); `.env.example`; DEBUG — kod allaqachon `DJANGO_DEBUG` dan o'qiydi (standart False), deploy eslatmasi | Boshqa qiymatda `/admin/` 404, yangi manzil ishlaydi | TESTED AND PASSED — `settings.admin_url()` (bo'sh yoki `/api/` ostidagi qiymat — ImproperlyConfigured), `ADMIN_URL`, `config/urls.py`; admin testlari manzilni sozlamadan oladi; `test_admin_url.py` 12 ta (alohida jarayonda `DJANGO_ADMIN_URL=boshqaruv-sinov` → `/admin/` 404, yangi manzil 302 login); admin testlari boshqa manzil bilan ham o'tdi (28 ta); mutatsiya 5/5. DEBUG — kod o'zgarmadi: lokal `.env` da `True` (dev), production `.env` da `DJANGO_DEBUG=False` bo'lishi shart |
+| 14.4 | Davomat sanasi ob'ekt boshlanishidan oldin emas (server + `min`) | Oldingi kun 400; boshlanish kuni o'tadi | TESTED AND PASSED — `save_day` va `Attendance.clean()` (`before_start`), varaq javobida `site.start_date`; frontendda `min`, "◀" boshlanish kunida o'chiq, oraliqdan tashqari kun yozilsa maydon qaytadi; GET (ko'rish) cheklanmadi. 4 ta yangi test; 8 ta eski test o'tgan kunlarga davomat yozardi (ob'ekt bugun boshlanadi) — ularda ob'ekt avvalroq boshlangan qilindi (tekshiruv mazmuni o'zgarmadi); 13 fayl regressiyasi + qayta ishga tushirish 216 passed; mutatsiya 4/4; brauzer (`check_14_4`) 4/4. **Cheklov:** boshlanish sanasi keyinroqqa surilsa (Faza 13, ish boshlanmagan bo'lsa), undan oldingi eski davomat qoladi |
+| 14.5 | Ishchi F.I.Sh.da `<` `>` taqiqlanadi (server) | `<img…>` 400; oddiy ism o'tadi | TESTED AND PASSED — `Worker.clean()` (qo'shish va tahrirlash, API 400 `full_name`); migratsiya kerak emas (DB CHECK qo'shilmadi — admin paneli ham `clean()` dan o'tadi); sahifalar baribir escape qiladi; 10 ta yangi test (apostrof, tire, kirill ismlar o'tadi), worker testlari 90 passed, mutatsiya 3/3 |
+| 14.6 | Ro'yxatdan o'tish: 2-qadamda sana tekshiruvi, 3-qadamda parol ≥ 8, server xatolari qadam ko'rsatkichida belgilanadi | Brauzerda uch holat | TESTED AND PASSED — `site-form.js` `watchSiteDates` (ro'yxatdan o'tish va yangi ob'ekt / tuzatish formalarida); parolga `setCustomValidity` (brauzer `minlength`ni skript / avto-to'ldirishda tekshirmaydi); `markSteps` — xatoli qadamlar `has-error` + qizil nuqta; brauzer (`check_14_8`) |
+| 14.7 | UI: `#/my/sites/<id>` 404 → "Ob'ekt topilmadi."; ishchilar sahifasida eski xabar tozalanadi; qavat panelida eski xato tozalanadi; native validatsiya xabarlari o'zbekcha (umumiy helper) | Brauzerda har biri | TESTED AND PASSED — `api.js`: 404 da server (DRF inglizcha) matni ko'rsatilmaydi; `site-application.js` 404 → "Ob'ekt topilmadi." (qayta urinishsiz); `workers.js` `onStart` → eski xabar o'chadi; `site.js` har tugmada paneldagi eski xatolar o'chadi; `validation.js` (`invalid` hodisasi, sahifaning o'z xabarlariga tegmaydi); brauzer (`check_14_8`) |
+| 14.8 | Uchidan-uchigacha tekshiruv, "buzmaslik kerak" regressiyasi, to'liq to'plam, hujjatlar | Hammasi o'tadi | TESTED AND PASSED — brauzer: `check_14_8` 18/18, `check_14_1` 10/10, `check_14_4` 4/4; regressiya `check_13_8` 19/19, `check_12_9` 33/33 (bitta qadam yangilandi: muddat xatosini endi brauzer to'xtatadi); to'liq to'plam **1446 passed**. `check_7a7` (Faza 7A) qavatni 0% da qabul qiladi — 14.1 dan keyin eskirgan, ishga tushirilmadi |
+| 14.9 | Testlarni tezlashtirish (foydalanuvchi so'rovi): testlarda tez parol hasheri (`MD5PasswordHasher`, faqat `tests/conftest.py`), parol saqlanishini tekshiruvchi test `real_password_hasher` belgisi bilan haqiqiy PBKDF2 da | Barcha testlar o'tadi; production sozlamasi o'zgarmaydi | TESTED AND PASSED — to'liq to'plam 52 daq 51 s → **3 daq 11 s** (1446 passed); 4 fayl namunasi 419 s → ~50 s |
+
 
 ---
 
