@@ -21,6 +21,7 @@ const ROUTES = [
   { pattern: /^\/sites\/(\d+)\/materials\/(\d+)$/, access: "company", page: "material" },
   { pattern: /^\/sites\/(\d+)\/budget$/, access: "company", page: "budget" },
   { pattern: /^\/sites\/(\d+)\/bim$/, access: "company", page: "bim" },
+  { pattern: /^\/sites\/(\d+)\/details$/, access: "company", page: "siteDetails" },
   { pattern: /^\/admin$/, access: "admin", page: "adminList" },
   { pattern: /^\/admin\/sites\/(\d+)$/, access: "admin", page: "adminDetail" },
 ];

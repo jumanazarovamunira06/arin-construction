@@ -54,7 +54,8 @@ export function renderUserBar(el) {
 
 // Sections of an approved site, in the order the company works through them.
 const SITE_SECTIONS = [["", "Qavatlar"], ["/workers", "Ishchilar"], ["/attendance", "Davomat"],
-                       ["/materials", "Materiallar"], ["/budget", "Budjet"], ["/bim", "BIM"]];
+                       ["/materials", "Materiallar"], ["/budget", "Budjet"], ["/bim", "BIM"],
+                       ["/details", "Ma'lumotlar"]];
 let sideNavEl = null;
 
 function navLink(href, label, exact) {

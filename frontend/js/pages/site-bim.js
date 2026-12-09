@@ -166,6 +166,12 @@ function draw(view, id, data, model, notice) {
   mount(view,
     ...siteHeader(id, data.site.name, "/bim", `${data.site.floors} qavatli ob'ekt`),
     notice ? h("p", { class: "notice notice-success", role: "status" }, notice) : null,
+    // the site's floors were edited after the upload (phase 13): the model stays, but no longer lines up
+    model && model.floors_match === false
+      ? h("p", { class: "notice notice-warn bim-mismatch" },
+        `Modelda ${model.storeys.length} ta qavat, ob'ektda esa ${data.site.floors} ta — qavatlar soni o'zgargan. `
+        + "Mos modelni qayta yuklang.")
+      : null,
     h("div", { class: "bim-grid" }, modelCard(id, model), uploadCard(id, data.site, model, onSaved)),
     model ? building3dCard(data.floors) : null,
     model ? storeysCard(data.floors) : null,

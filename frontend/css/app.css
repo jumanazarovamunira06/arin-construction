@@ -114,6 +114,15 @@ h1, h2, h3 { line-height: 1.25; margin: 0 0 .5em; }
 .review-history li[data-decision="rejected"] b { color: var(--red); }
 .review-history li[data-decision="approved"] b { color: var(--green-dark); }
 .review-reason { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
+
+/* ---- edits of an approved site (phase 13) ---- */
+.change-history { list-style: none; padding: 0; margin: 0; }
+.change-history > li { padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.change-history > li:last-child { border-bottom: 0; }
+.change-lines { list-style: none; padding: 0; margin: 4px 0 0; }
+.change-lines li { overflow-wrap: anywhere; }
+.sd-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.sd-form-fields .field:last-child { grid-column: 1 / -1; }
 .rejection-reason { white-space: pre-wrap; margin: 0; }
 
 /* ---- multi-step form ---- */
@@ -454,6 +463,7 @@ a.seg { text-decoration: none; }
 
 /* ---- phones ---- */
 @media (max-width: 640px) {
+  .sd-form-fields { grid-template-columns: 1fr; }
   .page-head:has(.page-head-actions) { flex-wrap: wrap; }
   .page-head-actions { justify-content: flex-start; }
   .topbar { padding: 10px 16px; }

@@ -4,6 +4,7 @@ import { LEGAL_FORMS, REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { dateTime, day, number } from "../format.js";
 import { statusBadge } from "./my-applications.js";
+import { historyList } from "./site-details.js";
 
 const MIN_REASON = 10;    // sites.models.MIN_REJECTION_REASON
 const MAX_REASON = 2000;  // sites.serializers.RejectSerializer
@@ -221,6 +222,9 @@ function renderSite(view, site) {
     ),
     site.status === "pending" ? decisionSection(site, view) : reviewedSection(site),
     historySection(site.reviews),
+    site.changes?.length
+      ? h("section", { class: "card admin-changes" }, h("h2", {}, "Ob'ekt o'zgarishlari (kompaniya)"), historyList(site.changes, true))
+      : null,
     h("div", { class: "detail-grid" },
       h("div", {}, siteSection(site), companySection(site.company), documentsSection(site)),
       h("div", {}, satelliteSection(site.satellite)),

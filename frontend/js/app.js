@@ -4,6 +4,7 @@ import { renderAttendanceWeekPage } from "./pages/attendance-week.js";
 import { renderAttendancePage } from "./pages/attendance.js";
 import { renderBudgetPage } from "./pages/budget.js";
 import { renderBimPage } from "./pages/site-bim.js";
+import { renderSiteDetailsPage } from "./pages/site-details.js";
 import { renderAdminDetail } from "./pages/admin-detail.js";
 import { renderAdminList } from "./pages/admin-list.js";
 import { renderHome } from "./pages/home.js";
@@ -52,6 +53,7 @@ const pages = {
   material: renderMaterialPage,
   budget: renderBudgetPage,
   bim: renderBimPage,
+  siteDetails: renderSiteDetailsPage,
   adminList: renderAdminList,
   adminDetail: renderAdminDetail,
 };
