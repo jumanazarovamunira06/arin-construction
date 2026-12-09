@@ -2,6 +2,9 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.conf import settings as django_settings
+
+ADMIN = "/" + django_settings.ADMIN_URL   # DJANGO_ADMIN_URL (14.3)
 
 User = get_user_model()
 
@@ -13,6 +16,7 @@ def test_user_is_saved_to_database():
 
 
 @pytest.mark.django_db
+@pytest.mark.real_password_hasher
 def test_password_is_hashed_not_plain_text():
     user = User.objects.create_user(username="goldenhouse", password="Str0ngPass!")
     user.refresh_from_db()
@@ -56,7 +60,7 @@ def test_admin_panel_lists_users_with_role(client):
     admin = User.objects.create_superuser(username="platform_admin", password="Str0ngPass!")
     User.objects.create_user(username="goldenhouse", password="Str0ngPass!")
     client.force_login(admin)
-    response = client.get("/admin/accounts/user/")
+    response = client.get(f"{ADMIN}accounts/user/")
     assert response.status_code == 200
     assert b"goldenhouse" in response.content
     assert b"Qurilish kompaniyasi" in response.content
