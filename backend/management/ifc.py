@@ -1,6 +1,6 @@
 """Read an IFC (STEP) file into buildings -> storeys -> element counts — a pure function, no database.
 
-Only what the site pages need is read: no geometry. An IFC file is a list of entities:
+Only what the site pages need is read: no geometry, though each element gets a fingerprint of it (21.1). An IFC file is a list of entities:
 
     #116=IFCBUILDINGSTOREY('guid',$,'1-qavat',$,$,#115,$,$,.ELEMENT.,0.0);
     #497=IFCRELAGGREGATES('guid',$,$,$,#108,(#116,#160));          building #108 has storeys #116, #160
@@ -9,6 +9,7 @@ Only what the site pages need is read: no geometry. An IFC file is a list of ent
 Every pattern below is possessive (*+, ++): a broken file (an unclosed string) is rejected in linear time
 instead of making the regex engine try every way to split it.
 """
+import hashlib
 import re
 from dataclasses import dataclass, field
 
@@ -24,6 +25,9 @@ class Element:
     key: str            # IFC GlobalId: how the element is found again in a later version of the model (20.1)
     ifc_type: str       # e.g. "IFCWALL"
     name: str
+    # what the element is, apart from its GlobalId, owner history and name: its own attributes and everything
+    # they refer to (placement, shape, profile...) — the same however the file numbers its entities (21.1)
+    fingerprint: str = ""
 
 
 @dataclass
@@ -86,7 +90,8 @@ def read_ifc(data: bytes) -> IfcModel:
     schema = schema_match.group(1).decode("ascii", "replace").strip().upper()
 
     text, types, starts, needed = _entities(text, start.end())
-    buildings = _buildings(types, needed, lambda entity: _body(text, starts[entity]))
+    body = lambda entity: _body(text, starts[entity])   # noqa: E731
+    buildings = _buildings(types, needed, body, _Fingerprints(types, body))
     if not buildings:
         raise IfcError("Faylda birorta ham qavat (IfcBuildingStorey) topilmadi.")
     return IfcModel(schema=schema, buildings=buildings)
@@ -126,7 +131,7 @@ def _blank_comment(match: re.Match) -> str:
     return match.group(1) or "\n" * match.group(0).count("\n") or " "
 
 
-def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]], body) -> list[Building]:
+def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]], body, fingerprints) -> list[Building]:
     attrs = {i: _args(raw) for i, (_, raw) in needed.items()}
     of_type = {t: [i for i, (kind, _) in needed.items() if kind == t] for t in _NEEDED}
 
@@ -161,7 +166,7 @@ def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]], body) 
             if isinstance(element, _Ref) and element in types:
                 category = _category(types[element])
                 counts[category] = counts.get(category, 0) + 1
-                _collect(element, types, parts_of, body, storeys[storey].items, set())
+                _collect(element, types, parts_of, body, fingerprints, storeys[storey].items, set())
 
     building_ids = of_type["IFCBUILDING"]
     by_building: dict[int | None, list[int]] = {}
@@ -186,7 +191,7 @@ def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]], body) 
     return result
 
 
-def _collect(entity: int, types, parts_of, body, items: list[Element], seen: set) -> None:
+def _collect(entity: int, types, parts_of, body, fingerprints, items: list[Element], seen: set) -> None:
     """The element and, under it, its parts. One without a GlobalId cannot be tracked and is left out."""
     if entity in seen or entity not in types:
         return
@@ -194,9 +199,74 @@ def _collect(entity: int, types, parts_of, body, items: list[Element], seen: set
     args = _args(body(entity))
     key = _text(_at(args, 0))
     if key:
-        items.append(Element(key=key, ifc_type=types[entity], name=_text(_at(args, 2))))
+        items.append(Element(key=key, ifc_type=types[entity], name=_text(_at(args, 2)),
+                             fingerprint=fingerprints.of_element(entity, args)))
     for part in parts_of.get(entity, ()):
-        _collect(part, types, parts_of, body, items, seen)
+        _collect(part, types, parts_of, body, fingerprints, items, seen)
+
+
+class _Fingerprints:
+    """Merkle hashes: an entity's hash covers its type, its values and the hashes of what it refers to, so #n numbers
+    drop out. Each entity is hashed once (shared placements, contexts) and the walk uses its own stack, as a placement
+    or boolean chain can be deeper than Python's recursion limit. Numbers are rounded to 6 decimals: an exporter
+    writing 0.30000000000000004 instead of 0.3 has not moved anything. A reference back into the chain being hashed
+    (not valid STEP, but possible in a broken file) counts as a fixed token instead of looping."""
+
+    SKIPPED = {"IFCOWNERHISTORY"}   # who / when exported it: changes on every save, the element does not
+
+    def __init__(self, types: dict[int, str], body):
+        self.types, self.body = types, body
+        self.done: dict[int, str] = {}
+
+    def of_element(self, entity: int, args: list) -> str:
+        own = args[3:]   # without GlobalId (the key), OwnerHistory (export noise) and Name (compared by itself)
+        for ref in _refs(own):
+            self._hash(ref)
+        return self._digest(self.types[entity], own)
+
+    def _hash(self, root: int) -> None:
+        stack, parsed = [(root, False)], {}
+        while stack:
+            entity, ready = stack.pop()
+            if entity in self.done:
+                continue
+            if not ready:
+                if entity in parsed:
+                    continue   # already being hashed further up this chain
+                parsed[entity] = args = (_args(self.body(entity))
+                                         if entity in self.types and self.types[entity] not in self.SKIPPED else None)
+                stack.append((entity, True))
+                stack.extend((ref, False) for ref in _refs(args or ()) if ref not in self.done and ref not in parsed)
+            else:
+                args = parsed[entity]
+                self.done[entity] = "-" if args is None else self._digest(self.types[entity], args)
+
+    def _digest(self, entity_type: str, args: list) -> str:
+        text = entity_type + _canonical(args, self.done)
+        return hashlib.blake2b(text.encode("utf-8"), digest_size=8).hexdigest()
+
+
+def _refs(value):
+    if isinstance(value, _Ref):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from _refs(item)
+
+
+def _canonical(value, done: dict[int, str]) -> str:
+    if isinstance(value, _Ref):
+        return "#" + done.get(value, "?")   # "?": a loop back into the chain or a missing entity
+    if isinstance(value, list):
+        return "(" + ",".join(_canonical(item, done) for item in value) + ")"
+    if value is None:
+        return "$"
+    if isinstance(value, _Enum):
+        return "." + value + "."
+    if isinstance(value, str):
+        return repr(value)
+    number = round(float(value), 6)
+    return repr(number + 0.0 if number else 0.0)   # 9 and 9. are one number; -0.0 is 0.0
 
 
 def _storey_name(args: list, entity_id: int) -> str:

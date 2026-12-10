@@ -92,6 +92,8 @@ def routes(site):
         ("GET", f"{s}/bim/", EVERYONE), ("PUT", f"{s}/bim/", OWNER), ("GET", f"{s}/bim/file/", EVERYONE),
         ("GET", f"{s}/bim/elements/", EVERYONE), ("GET", f"{s}/bim/elements/NOPE/", EVERYONE),
         ("POST", f"{s}/bim/inspections/", SITE_STAFF), ("GET", f"{s}/bim/evidence/{NONE}/", EVERYONE),
+        ("GET", f"{s}/bim/versions/", EVERYONE), ("GET", f"{s}/bim/versions/{NONE}/file/", EVERYONE),
+        ("POST", f"{s}/bim/versions/{NONE}/restore/", OWNER), ("GET", f"{s}/bim/compare/", EVERYONE),
         ("GET", f"{s}/budget/", OFFICE), ("GET", f"{s}/expenses/", OFFICE), ("POST", f"{s}/expenses/", OFFICE),
         ("DELETE", f"{s}/expenses/{NONE}/", OFFICE),
         ("GET", "/api/workers/", EVERYONE), ("POST", "/api/workers/", OFFICE),

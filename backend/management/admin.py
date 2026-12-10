@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (
-    Attendance, BimElement, BimInspection, BimModel, ExchangeRate, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment,
+    Attendance, BimElement, BimInspection, BimModel, BimVersion, ExchangeRate, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment,
     PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, WorkerSalary,
 )
 
@@ -86,6 +86,13 @@ class BimModelAdmin(ReadOnlyAdmin):
     @admin.display(description="IFC fayl")
     def ifc_file(self, bim):
         return bim.file.name
+
+
+@admin.register(BimVersion)
+class BimVersionAdmin(ReadOnlyAdmin):
+    list_display = ["bim", "number", "building_name", "uploaded_by", "uploaded_at", "restored_from"]
+    search_fields = ["bim__site__name", "note"]
+    exclude = ["file", "elements"]   # no file link (/media/ is not served); the element list is long
 
 
 @admin.register(BimElement)

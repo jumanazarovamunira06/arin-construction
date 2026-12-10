@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.core.files.base import ContentFile
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, models, transaction
 from django.db.models import F, Min, Q, Sum
@@ -1219,13 +1220,16 @@ class BimBuildingChoice(Exception):
         self.buildings = buildings
 
 
-def save_bim(site, upload, building_key=None) -> BimModel:
-    """Upload or replace the site's IFC model.
+def save_bim(site, upload, building_key=None, *, author=None, note="", restored_from=None) -> BimModel:
+    """Upload or replace the site's IFC model; every accepted file becomes the model's next version (21.2).
 
     The model's storeys must match the site's floors one to one (storey n = floor n), so a model with another
-    number of storeys is refused rather than half-matched. The old file is removed only after the new model
-    is committed; if anything fails, the file this request wrote is removed and the old model stays.
+    number of storeys is refused rather than half-matched. Earlier files are kept: they belong to earlier versions.
+    If anything fails, the file this request wrote is removed and the model stays as it was.
     """
+    note = (note or "").strip()
+    if len(note) > MAX_VERSION_NOTE:
+        raise ValidationError({"note": [f"Izoh {MAX_VERSION_NOTE} belgidan oshmasin."]})
     if site.status != ConstructionSite.Status.APPROVED:
         raise ValidationError({"site": ["BIM model faqat tasdiqlangan ob'ekt uchun yuklanadi."]})
     if not upload:
@@ -1256,14 +1260,17 @@ def save_bim(site, upload, building_key=None) -> BimModel:
                        for s in building.storeys]
         try:
             bim.save()
-            sync_elements(bim, building)
+            snapshot = element_snapshot(building)
+            sync_elements(bim, snapshot)
+            last = bim.versions.aggregate(last=models.Max("number"))["last"] or 0
+            BimVersion.objects.create(   # the same stored file as the model: one copy on disk
+                bim=bim, number=last + 1, file=bim.file.name, schema=bim.schema, building_key=bim.building_key,
+                building_name=bim.building_name, storeys=bim.storeys, elements=snapshot, note=note,
+                uploaded_by=author, restored_from=restored_from)
         except Exception:
             if bim.file._committed and bim.file.name != old_name:   # _committed: this request wrote it to disk
                 bim.file.storage.delete(bim.file.name)   # the database rolls back, the disk does not
             raise
-        if old_name:
-            storage = bim.file.storage
-            transaction.on_commit(lambda: storage.delete(old_name))   # only once the new model is really saved
     return bim
 
 
@@ -1276,6 +1283,99 @@ def _chosen_building(buildings, building_key):
     if len(buildings) == 1:
         return buildings[0]
     raise BimBuildingChoice(buildings)
+
+
+# --- BIM model versions (Faza 21) -------------------------------------------------------------------
+#
+# Every accepted upload is kept as a numbered version: its file, what was read from it and its elements with their
+# fingerprints, so any two versions can be compared later. The model (BimModel) is always the latest version;
+# going back to an old one uploads its file again as a new version, so the history only grows.
+
+MAX_VERSION_NOTE = 500
+
+
+class BimVersion(models.Model):
+    bim = models.ForeignKey(BimModel, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveIntegerField()
+    # the latest version shares its stored file with BimModel.file; nothing removes a version's file
+    file = models.FileField("IFC fayl", upload_to=DocumentUploadPath("bim"), validators=[validate_ifc])
+    schema = models.CharField("IFC sxemasi", max_length=10)
+    building_key = models.CharField(max_length=64, blank=True)
+    building_name = models.CharField("bino", max_length=255)
+    storeys = models.JSONField(default=list)
+    elements = models.JSONField(default=dict)   # see element_snapshot
+    note = models.CharField("izoh", max_length=MAX_VERSION_NOTE, blank=True)
+    # empty only for the version made from a model uploaded before Faza 21, whose uploader was not recorded.
+    # RESTRICT: the uploader cannot be deleted while on record, unless the versions go too in the same deletion
+    # (the whole company: user -> company -> site -> model -> versions)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, null=True, blank=True,
+                                    related_name="bim_versions")
+    restored_from = models.PositiveIntegerField(null=True, blank=True)   # the version whose file this is again
+    uploaded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "BIM model versiyasi"
+        verbose_name_plural = "BIM model versiyalari"
+        ordering = ["bim", "number"]
+        constraints = [
+            models.UniqueConstraint(fields=["bim", "number"], name="bim_version_number_unique"),
+            models.CheckConstraint(condition=Q(number__gte=1), name="bim_version_number_positive"),
+            models.CheckConstraint(condition=Q(restored_from__isnull=True) | Q(restored_from__lt=F("number")),
+                                   name="bim_version_restored_from_earlier"),
+        ]
+
+    def __str__(self):
+        return f"{self.bim} — v{self.number}"
+
+
+def compare_versions(old: BimVersion, new: BimVersion) -> dict:
+    """What changed from one version to another, element by element (matched by GlobalId).
+
+    "shape" means the fingerprint differs — geometry, placement or another attribute; a version made before
+    fingerprints existed has none, so its shapes are not compared. Nothing is changed here: an element whose work is
+    under review or accepted and whose shape, type or floor changed (or which was removed) only gets
+    "attention": True, for a person to look at."""
+    statuses = dict(BimElement.objects.filter(bim=old.bim).values_list("global_id", "status"))
+    watched = {BimElement.Status.UNDER_REVIEW, BimElement.Status.COMPLETED}
+
+    def row(key, data, changes=()):
+        status = statuses.get(key, BimElement.Status.NOT_STARTED)
+        serious = not changes or set(changes) - {"name"}   # removed, or more than a new name
+        return {"global_id": key, "ifc_type": data[0], "name": data[1], "floor": data[2], "status": status,
+                "changes": list(changes), "attention": bool(serious) and status in watched}
+
+    added, changed = [], []
+    for key, now in new.elements.items():
+        before = old.elements.get(key)
+        if before is None:
+            added.append({**row(key, now), "attention": False})
+            continue
+        changes = [field for field, index in (("shape", 3), ("type", 0), ("floor", 2), ("name", 1))
+                   if before[index] != now[index] and (field != "shape" or (before[3] and now[3]))]
+        if changes:
+            changed.append({**row(key, now, changes), "before": {"ifc_type": before[0], "name": before[1],
+                                                                 "floor": before[2]}})
+    removed = [row(key, data) for key, data in old.elements.items() if key not in new.elements]
+    order = lambda r: (r["floor"], r["ifc_type"], r["name"], r["global_id"])   # noqa: E731
+    return {"from": old.number, "to": new.number,
+            "added": sorted(added, key=order), "removed": sorted(removed, key=order),
+            "changed": sorted(changed, key=order),
+            "unchanged": len(new.elements) - len(added) - len(changed)}
+
+
+def restore_bim_version(version: BimVersion, author, note="") -> BimModel:
+    """Make an old version current again: its file is uploaded anew as the next version (with the same building),
+    so nothing in the history is rewritten. The usual checks apply, e.g. the site's floor count."""
+    latest = version.bim.versions.order_by("-number").first()
+    if version.pk == latest.pk:
+        raise BimStateError("Bu versiya allaqachon joriy.")
+    try:
+        with version.file.open("rb") as handle:
+            data = handle.read()
+    except OSError:
+        raise ValidationError({"file": [f"{version.number}-versiya fayli topilmadi."]}) from None
+    return save_bim(version.bim.site, ContentFile(data, name="model.ifc"), version.building_key or None,
+                    author=author, note=note or f"{version.number}-versiya tiklandi", restored_from=version.number)
 
 
 # --- BIM elements, inspections and evidence (Faza 20) ----------------------------------------------
@@ -1374,18 +1474,24 @@ class BimEvidence(models.Model):
         ordering = ["id"]
 
 
-def sync_elements(bim: BimModel, building) -> None:
-    """The model's elements as rows (called inside save_bim's transaction). Matched by GlobalId: a known element
-    keeps its status and history (its type, name and floor follow the file); a new one starts "not started"; one
-    no longer in the file is kept and marked in_model=False. A GlobalId repeated in a broken file counts once."""
-    seen: dict[str, tuple] = {}
+def element_snapshot(building) -> dict[str, list]:
+    """GlobalId -> [ifc_type, name, floor, fingerprint] for the chosen building: what a version keeps of its
+    elements and what the rows follow. A GlobalId repeated in a broken file counts once (its first place)."""
+    seen: dict[str, list] = {}
     for number, storey in enumerate(building.storeys, start=1):
         for item in storey.items:
             if len(item.key) <= 64:
-                seen.setdefault(item.key, (item.ifc_type[:64], item.name[:255], number))
+                seen.setdefault(item.key, [item.ifc_type[:64], item.name[:255], number, item.fingerprint])
+    return seen
+
+
+def sync_elements(bim: BimModel, snapshot: dict[str, list]) -> None:
+    """The model's elements as rows (called inside save_bim's transaction). Matched by GlobalId: a known element
+    keeps its status and history (its type, name and floor follow the file); a new one starts "not started"; one
+    no longer in the file is kept and marked in_model=False."""
     existing = {e.global_id: e for e in BimElement.objects.filter(bim=bim)}
     changed, new = [], []
-    for key, (ifc_type, name, number) in seen.items():
+    for key, (ifc_type, name, number, _) in snapshot.items():
         element = existing.get(key)
         if element is None:
             new.append(BimElement(bim=bim, global_id=key, ifc_type=ifc_type, name=name, floor=number))
@@ -1393,7 +1499,7 @@ def sync_elements(bim: BimModel, building) -> None:
             element.ifc_type, element.name, element.floor, element.in_model = ifc_type, name, number, True
             changed.append(element)
     for key, element in existing.items():
-        if key not in seen and element.in_model:
+        if key not in snapshot and element.in_model:
             element.in_model = False
             changed.append(element)
     BimElement.objects.bulk_create(new, batch_size=1000)

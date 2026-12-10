@@ -146,21 +146,16 @@ def test_single_building_file_needs_no_choice_but_accepts_its_own_key(admin):
 
 # --- replacing a model ---------------------------------------------------------------------------
 
-def test_replacing_keeps_one_row_and_removes_the_old_file_after_commit(admin, tmp_path,
-                                                                       django_capture_on_commit_callbacks):
+def test_replacing_keeps_one_row_and_the_old_file_for_the_old_version(admin, tmp_path):
     site = make_site(admin)
     first = save_bim(site, upload())
     old_name = first.file.name
     renamed = NAMUNA.replace(b"'Blok A'", b"'Blok A (2-versiya)'")
-    with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        second = save_bim(site, upload(renamed))
-        assert (tmp_path / old_name).exists()          # not before the new model is committed
-    for callback in callbacks:
-        callback()
+    second = save_bim(site, upload(renamed))
     assert BimModel.objects.count() == 1 and second.pk == first.pk
     assert BimModel.objects.get().building_name == "Blok A (2-versiya)"
-    assert not (tmp_path / old_name).exists()
-    assert bim_files(tmp_path) == [Path(second.file.name).name]
+    assert (tmp_path / old_name).exists()             # 21.2: earlier files belong to earlier versions
+    assert sorted(bim_files(tmp_path)) == sorted([Path(old_name).name, Path(second.file.name).name])
 
 
 def test_refused_replacement_keeps_the_old_model_and_file(admin, tmp_path):

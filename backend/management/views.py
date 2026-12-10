@@ -20,16 +20,16 @@ from sites.permissions import (
 )
 
 from .models import (
-    BimBuildingChoice, BimElement, BimEvidence, BimModel, BimStateError, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
+    BimBuildingChoice, BimElement, BimEvidence, BimModel, BimStateError, BimVersion, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
     PayrollClosedError, PayrollLine, PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, add_expense,
     add_material, add_payment, allowed_targets, add_supplier, add_worker, cancel_order, close_month, delete_expense, delete_material,
     delete_movement, edit_material, edit_supplier, edit_worker, parse_month, place_order, receive_order,
-    record_inspection, record_movement, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
+    compare_versions, record_inspection, record_movement, restore_bim_version, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
     set_supplier_active, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    SupplierSerializer, WorkerSerializer, attendance_sheet, bim_element_payload, bim_element_row, bim_payload, budget_payload, building_choice_payload, expenses_payload,
+    SupplierSerializer, WorkerSerializer, attendance_sheet, bim_element_payload, bim_element_row, bim_payload, bim_version_row, budget_payload, building_choice_payload, expenses_payload,
     floors_payload, line_payments_payload, material_history, materials_payload, order_row, orders_payload,
     payroll_payload, rate_payload,
     salary_history_payload, single_material, week_payload,
@@ -341,8 +341,9 @@ class CostRatesView(_OwnSiteView):
 
 class BimView(_OwnSiteView):
     """GET /api/sites/{id}/bim/  -> {"model": {...} | null}
-    PUT /api/sites/{id}/bim/  multipart: file (.ifc), building (key, only when the file has several buildings)
-    -> {"model": {...}}; 400 with "buildings" when a building must be chosen (send the file again with it)"""
+    PUT /api/sites/{id}/bim/  multipart: file (.ifc), building (key, only when the file has several buildings),
+    note (optional, what changed) -> {"model": {...}}, the next version; 400 with "buildings" when a building must
+    be chosen (send the file again with it)"""
     roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
@@ -351,7 +352,8 @@ class BimView(_OwnSiteView):
     def put(self, request, pk):
         site = self.get_site(pk)
         try:
-            bim = save_bim(site, request.FILES.get("file"), request.data.get("building"))
+            bim = save_bim(site, request.FILES.get("file"), request.data.get("building"), author=request.user,
+                           note=request.data.get("note", ""))
         except BimBuildingChoice as choice:
             return Response(building_choice_payload(choice.buildings), status=status.HTTP_400_BAD_REQUEST)
         except ValidationError as exc:
@@ -365,13 +367,19 @@ class BimFileView(_OwnSiteView):
 
     def get(self, request, pk):
         bim = BimModel.objects.filter(site=self.get_site(pk)).first()
-        if bim is None or not bim.file.storage.exists(bim.file.name):
+        if bim is None:
             raise Http404
-        response = FileResponse(bim.file.open("rb"), as_attachment=True, filename=f"bim-{pk}.ifc",
-                                content_type="application/octet-stream")
-        response["X-Content-Type-Options"] = "nosniff"
-        response["Cache-Control"] = "private, no-store"
-        return response
+        return _ifc_response(bim.file, f"bim-{pk}.ifc")
+
+
+def _ifc_response(field_file, filename):
+    if not field_file.storage.exists(field_file.name):
+        raise Http404
+    response = FileResponse(field_file.open("rb"), as_attachment=True, filename=filename,
+                            content_type="application/octet-stream")
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 
@@ -383,6 +391,66 @@ class _SiteBimView(_OwnSiteView):
         if bim is None:
             raise Http404
         return bim
+
+
+class _BimVersionView(_SiteBimView):
+    def get_version(self, pk, number) -> BimVersion:
+        return generics.get_object_or_404(BimVersion, bim=self.get_bim(pk), number=number)
+
+
+class BimVersionListView(_SiteBimView):
+    """GET /api/sites/{id}/bim/versions/  -> {"versions": [...]} newest first; 404 before the first upload"""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk):
+        versions = list(BimVersion.objects.filter(bim=self.get_bim(pk)).select_related(
+            "uploaded_by__membership").order_by("-number"))
+        current = versions[0].number if versions else None
+        return Response({"versions": [bim_version_row(v, current) for v in versions]})
+
+
+class BimVersionFileView(_BimVersionView):
+    """GET /api/sites/{id}/bim/versions/{n}/file/  -- that version's IFC file (to open it in the 3D view)"""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk, number):
+        return _ifc_response(self.get_version(pk, number).file, f"bim-{pk}-v{number}.ifc")
+
+
+class BimVersionRestoreView(_BimVersionView):
+    """POST /api/sites/{id}/bim/versions/{n}/restore/  {"note": "..."} (optional) -> {"model": {...}}: the old file
+    becomes the next version. Owner only, as is uploading; 409 for the current version itself."""
+
+    def post(self, request, pk, number):
+        version = self.get_version(pk, number)
+        try:
+            bim = restore_bim_version(version, request.user, request.data.get("note", ""))
+        except ValidationError as exc:
+            return invalid(exc)
+        except BimStateError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response(bim_payload(bim))
+
+
+class BimCompareView(_BimVersionView):
+    """GET /api/sites/{id}/bim/compare/?from=1&to=2  -> {"from", "to", "added", "removed", "changed", "unchanged"};
+    "to" defaults to the current version. Nothing changes: elements to look at only carry "attention": true."""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk):
+        numbers = {}
+        for key in ("from", "to"):
+            raw = request.query_params.get(key, "")
+            if raw == "" and key == "to":
+                continue
+            if not raw.isdigit() or not 0 < int(raw) < 2 ** 31:
+                return Response({key: ["Versiya raqamini kiriting."]}, status=status.HTTP_400_BAD_REQUEST)
+            numbers[key] = int(raw)
+        bim = self.get_bim(pk)
+        old = self.get_version(pk, numbers["from"])
+        new = (self.get_version(pk, numbers["to"]) if "to" in numbers
+               else bim.versions.order_by("-number").first())
+        return Response(compare_versions(old, new))
 
 
 class BimElementListView(_SiteBimView):

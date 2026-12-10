@@ -3,7 +3,7 @@ the BIM model."""
 from dataclasses import asdict
 from decimal import Decimal
 
-from django.db.models import F, Q
+from django.db.models import F, Max, Q
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -235,6 +235,7 @@ def bim_payload(bim) -> dict:
         "schema": bim.schema,
         "building_name": bim.building_name,
         "uploaded_at": bim.uploaded_at.isoformat(),
+        "version": bim.versions.aggregate(last=Max("number"))["last"],   # the current one is always the latest
         "storeys": [{"number": n, **storey} for n, storey in enumerate(bim.storeys, start=1)],
         # the site's floors may have been edited since the upload (13.4): the model stays, the page warns
         "floors_match": len(bim.storeys) == bim.site.floors,
@@ -259,6 +260,21 @@ def _author(user) -> dict:
     if member is not None:
         return {"name": member.full_name, "role": member.get_role_display()}
     return {"name": user.username, "role": "Ob'ekt egasi"}
+
+
+def bim_version_row(version, current: int) -> dict:
+    """One version of the model (21.4); the file is fetched by number (.../bim/versions/{n}/file/), never by path."""
+    return {
+        "number": version.number,
+        "current": version.number == current,
+        "building_name": version.building_name,
+        "elements": len(version.elements),
+        "storeys": version.storeys,   # the 3D view matches an old file's storeys to floors by these step ids
+        "note": version.note,
+        "restored_from": version.restored_from,
+        "uploaded_by": _author(version.uploaded_by) if version.uploaded_by else None,   # None: before Faza 21
+        "uploaded_at": version.uploaded_at.isoformat(),
+    }
 
 
 def bim_inspection_row(entry) -> dict:
