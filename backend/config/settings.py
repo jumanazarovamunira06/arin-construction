@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'companies',
     'sites',
     'management',
+    'activity',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

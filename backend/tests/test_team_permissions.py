@@ -108,6 +108,7 @@ def routes(site):
         ("POST", "/api/sites/", OWNER),
         ("GET", f"{s}/application/", OWNER), ("PUT", f"{s}/application/", OWNER),
         ("GET", f"{s}/details/", OFFICE), ("PATCH", f"{s}/details/", OWNER), ("GET", f"{s}/changes/", OFFICE),
+        ("GET", "/api/activity/", EVERYONE),
         ("GET", "/api/team/", OWNER), ("POST", "/api/team/", OWNER), ("PATCH", f"/api/team/{NONE}/", OWNER),
         ("POST", f"/api/team/{NONE}/archive/", OWNER), ("POST", f"/api/team/{NONE}/reset-password/", OWNER),
     ]

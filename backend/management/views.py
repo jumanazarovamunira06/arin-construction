@@ -14,6 +14,7 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from activity.models import logged
 from sites.models import ConstructionSite
 from sites.permissions import (
     EVERYONE, OFFICE, OWNER, SITE_STAFF, CompanyRole, HasApprovedSite, company_of, role_of, sites_of,
@@ -21,12 +22,13 @@ from sites.permissions import (
 
 from .models import (
     BimBuildingChoice, BimElement, BimEvidence, BimModel, BimStateError, BimVersion, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
-    PayrollClosedError, PayrollLine, PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, add_expense,
+    ExchangeRate, PayrollClosedError, PayrollLine, PayrollMonth, PurchaseOrder, WorkerSalary, SiteCostRates, SiteExpense, Supplier, Worker, add_expense,
     add_material, add_payment, allowed_targets, add_supplier, add_worker, cancel_order, close_month, delete_expense, delete_material,
     delete_movement, edit_material, edit_supplier, edit_worker, parse_month, place_order, receive_order,
     compare_versions, record_inspection, record_movement, restore_bim_version, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
     set_supplier_active, set_worker_active,
 )
+from . import journal
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
     SupplierSerializer, WorkerSerializer, attendance_sheet, bim_element_payload, bim_element_row, bim_payload, bim_version_row, budget_payload, building_choice_payload, expenses_payload,
@@ -35,11 +37,11 @@ from .serializers import (
     salary_history_payload, single_material, week_payload,
 )
 
-ACTIONS = {
-    "start": lambda site_id, n, data: Floor.start(site_id, n),
-    "accept": lambda site_id, n, data: Floor.accept(site_id, n),
-    "stop": lambda site_id, n, data: Floor.stop(site_id, n, data.get("reason")),
-    "resume": lambda site_id, n, data: Floor.resume(site_id, n),
+ACTIONS = {   # action -> (change, journal code)
+    "start": (lambda site_id, n, data: Floor.start(site_id, n), journal.FLOOR_STARTED),
+    "accept": (lambda site_id, n, data: Floor.accept(site_id, n), journal.FLOOR_ACCEPTED),
+    "stop": (lambda site_id, n, data: Floor.stop(site_id, n, data.get("reason")), journal.FLOOR_STOPPED),
+    "resume": (lambda site_id, n, data: Floor.resume(site_id, n), journal.FLOOR_RESUMED),
 }
 
 
@@ -87,7 +89,13 @@ class FloorProgressView(_SiteFloorsView):
 
     def patch(self, request, pk, number):
         site = self.get_site(pk)
-        return self.run(site, lambda: Floor.set_progress(site.id, number, body(request).get("progress")))
+
+        def change():   # the progress before, read inside the change's transaction
+            before = Floor.objects.filter(site=site, number=number).values_list("progress", flat=True).first()
+            return Floor.set_progress(site.id, number, body(request).get("progress")), before
+        return self.run(site, lambda: logged(request, journal.FLOOR_PROGRESS, change,
+                                             lambda done: journal.floor_changed(journal.FLOOR_PROGRESS, done[1])(done[0]),
+                                             site))
 
 
 class FloorActionView(_SiteFloorsView):
@@ -98,7 +106,9 @@ class FloorActionView(_SiteFloorsView):
         if action not in ACTIONS:
             raise Http404
         site = self.get_site(pk)
-        return self.run(site, lambda: ACTIONS[action](site.id, number, body(request)))
+        change, code = ACTIONS[action]
+        return self.run(site, lambda: logged(request, code, lambda: change(site.id, number, body(request)),
+                                             journal.floor_changed(code), site))
 
 
 # --- workers (7C.3) -------------------------------------------------------------------------
@@ -128,7 +138,8 @@ class WorkerListView(APIView):
 
     def post(self, request):
         try:
-            worker = add_worker(company_of(request.user), request.data)
+            worker = logged(request, journal.WORKER_ADDED, lambda: add_worker(company_of(request.user), request.data),
+                            journal.worker_added)
         except ValidationError as exc:
             return invalid(exc)
         return Response(WorkerSerializer(worker).data, status=status.HTTP_201_CREATED)
@@ -141,8 +152,11 @@ class WorkerDetailView(APIView):
     permission_classes = [CompanyRole]
 
     def patch(self, request, worker_id):
+        current = generics.get_object_or_404(Worker, pk=worker_id, company=company_of(request.user))
         try:
-            worker = edit_worker(company_of(request.user), worker_id, request.data)
+            worker = logged(request, journal.WORKER_EDITED,
+                            lambda: edit_worker(company_of(request.user), worker_id, request.data),
+                            journal.worker_edited(journal.worker_state(current)))
         except Worker.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -159,8 +173,12 @@ class WorkerActiveView(APIView):
     def post(self, request, worker_id, action):
         if action not in ("archive", "restore"):
             raise Http404
+        current = generics.get_object_or_404(Worker, pk=worker_id, company=company_of(request.user))
+        code = journal.WORKER_RESTORED if action == "restore" else journal.WORKER_ARCHIVED
         try:
-            worker = set_worker_active(company_of(request.user), worker_id, action == "restore")
+            worker = logged(request, code,
+                            lambda: set_worker_active(company_of(request.user), worker_id, action == "restore"),
+                            journal.worker_active(current.is_active))
         except Worker.DoesNotExist:
             raise Http404
         return Response(WorkerSerializer(worker).data)
@@ -200,9 +218,15 @@ class AttendanceView(_OwnSiteView):
 
     def put(self, request, pk):
         site = self.get_site(pk)
+
+        def change():   # the sheet before, read inside the change's transaction
+            before = journal.attendance_state(site, day)
+            save_day(site, day, body(request).get("rows"))
+            return before
         try:
             day = requested_day(request)
-            save_day(site, day, body(request).get("rows"))
+            logged(request, journal.ATTENDANCE_SAVED, change, lambda before: journal.attendance_saved(site, day, before),
+                   site)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -237,7 +261,8 @@ class MaterialListView(_OwnSiteView):
     def post(self, request, pk):
         site = self.get_site(pk)
         try:
-            material = add_material(site, request.data)
+            material = logged(request, journal.MATERIAL_ADDED, lambda: add_material(site, request.data),
+                              journal.material_added, site)
         except ValidationError as exc:
             return invalid(exc)
         return Response(single_material(site, material.pk), status=status.HTTP_201_CREATED)
@@ -250,8 +275,10 @@ class MaterialDetailView(_OwnSiteView):
 
     def patch(self, request, pk, material_id):
         site = self.get_site(pk)
+        current = generics.get_object_or_404(Material, pk=material_id, site=site)
         try:
-            edit_material(site, material_id, request.data)
+            logged(request, journal.MATERIAL_EDITED, lambda: edit_material(site, material_id, request.data),
+                   journal.material_edited(journal.material_state(current)), site)
         except Material.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -260,8 +287,10 @@ class MaterialDetailView(_OwnSiteView):
 
     def delete(self, request, pk, material_id):
         site = self.get_site(pk)
+        current = generics.get_object_or_404(Material, pk=material_id, site=site)
         try:
-            delete_material(site, material_id)
+            logged(request, journal.MATERIAL_DELETED, lambda: delete_material(site, material_id),
+                   lambda _: journal.material_deleted(current), site)
         except Material.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -285,7 +314,8 @@ class MaterialMovementsView(_OwnSiteView):
     def post(self, request, pk, material_id):
         site = self.get_site(pk)
         try:
-            record_movement(site, material_id, request.data)
+            logged(request, journal.MOVEMENT_ADDED, lambda: record_movement(site, material_id, request.data),
+                   journal.movement_added, site)
         except Material.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -299,10 +329,12 @@ class MovementDetailView(_OwnSiteView):
 
     def delete(self, request, pk, movement_id):
         site = self.get_site(pk)
-        material_id = MaterialMovement.objects.filter(pk=movement_id, material__site=site) \
-            .values_list("material_id", flat=True).first()
+        movement = generics.get_object_or_404(MaterialMovement.objects.select_related("material"),
+                                              pk=movement_id, material__site=site)
+        material_id = movement.material_id
         try:
-            delete_movement(site, movement_id)
+            logged(request, journal.MOVEMENT_DELETED, lambda: delete_movement(site, movement_id),
+                   lambda _: journal.movement_deleted(movement), site)
         except MaterialMovement.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -332,8 +364,10 @@ class CostRatesView(_OwnSiteView):
 
     def put(self, request, pk):
         site = self.get_site(pk)
+        before = journal.cost_rates_state(SiteCostRates.objects.filter(site=site).first())
         try:
-            save_cost_rates(site, request.data)
+            logged(request, journal.COST_RATES_SET, lambda: save_cost_rates(site, request.data),
+                   journal.cost_rates_set(before), site)
         except ValidationError as exc:
             return invalid(exc)
         return Response(overview_payload(site))
@@ -531,8 +565,17 @@ class WorkerSalaryView(APIView):
 
     def put(self, request, worker_id):
         worker = self.get_worker(request, worker_id)
+
+        def change():   # that month's salary before, if the month can be read (set_salary reports it otherwise)
+            try:
+                month = parse_month(body(request).get("month"))
+            except ValidationError:
+                month = None
+            before = WorkerSalary.objects.filter(worker=worker, month=month).values_list("monthly_uzs", flat=True).first()
+            return set_salary(company_of(request.user), worker.pk, request.data), before
         try:
-            set_salary(company_of(request.user), worker.pk, request.data)
+            logged(request, journal.SALARY_SET, change,
+                   lambda done: journal.salary_set(journal.plain(done[1]))(done[0]))
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -555,9 +598,15 @@ class PayrollMonthView(APIView):
         return Response(payroll_payload(company_of(request.user), day))
 
     def put(self, request, month):
+        company = company_of(request.user)
+
+        def change():   # the month's settings before, read inside the change's transaction
+            current = PayrollMonth.objects.filter(company=company, month=day).first()
+            return save_month_settings(company, day, request.data), current and journal.payroll_state(current)
         try:
             day = parse_month(month)
-            save_month_settings(company_of(request.user), day, request.data)
+            logged(request, journal.PAYROLL_SETTINGS, change,
+                   lambda done: journal.payroll_settings(done[1])(done[0]))
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -574,7 +623,8 @@ class PayrollCloseView(APIView):
     def post(self, request, month):
         try:
             day = parse_month(month)
-            close_month(company_of(request.user), day)
+            logged(request, journal.PAYROLL_CLOSED, lambda: close_month(company_of(request.user), day),
+                   journal.payroll_closed)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -602,7 +652,8 @@ class PayrollPaymentsView(APIView):
     def post(self, request, line_id):
         line = self.get_line(request, line_id)
         try:
-            add_payment(company_of(request.user), line.pk, request.data)
+            logged(request, journal.PAYMENT_ADDED, lambda: add_payment(company_of(request.user), line.pk, request.data),
+                   journal.payment_added)
         except ValidationError as exc:
             return invalid(exc)
         return Response(line_payments_payload(line), status=status.HTTP_201_CREATED)
@@ -633,9 +684,14 @@ class RateView(APIView):
         return Response(rate_payload(company_of(request.user), day))
 
     def put(self, request, month):
+        company = company_of(request.user)
+
+        def change():   # the month's rate before, read inside the change's transaction
+            before = ExchangeRate.objects.filter(company=company, month=day).values_list("uzs_per_usd", flat=True).first()
+            return set_rate(company, day, request.data), journal.plain(before)
         try:
             day = parse_month(month)
-            set_rate(company_of(request.user), day, request.data)
+            logged(request, journal.RATE_SET, change, lambda done: journal.rate_set(done[1])(done[0]))
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -654,7 +710,7 @@ class ExpenseListView(_OwnSiteView):
     def post(self, request, pk):
         site = self.get_site(pk)
         try:
-            add_expense(site, request.data)
+            logged(request, journal.EXPENSE_ADDED, lambda: add_expense(site, request.data), journal.expense_added, site)
         except ValidationError as exc:
             return invalid(exc)
         return Response(expenses_payload(site), status=status.HTTP_201_CREATED)
@@ -666,8 +722,10 @@ class ExpenseDetailView(_OwnSiteView):
 
     def delete(self, request, pk, expense_id):
         site = self.get_site(pk)
+        expense = generics.get_object_or_404(SiteExpense, pk=expense_id, site=site)
         try:
-            delete_expense(site, expense_id)
+            logged(request, journal.EXPENSE_DELETED, lambda: delete_expense(site, expense_id),
+                   lambda _: journal.expense_deleted(expense), site)
         except SiteExpense.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -693,7 +751,8 @@ class SupplierListView(APIView):
 
     def post(self, request):
         try:
-            supplier = add_supplier(company_of(request.user), request.data)
+            supplier = logged(request, journal.SUPPLIER_ADDED, lambda: add_supplier(company_of(request.user), request.data),
+                              journal.supplier_added)
         except ValidationError as exc:
             return invalid(exc)
         return Response(SupplierSerializer(supplier).data, status=status.HTTP_201_CREATED)
@@ -706,8 +765,11 @@ class SupplierDetailView(APIView):
     permission_classes = [CompanyRole]
 
     def patch(self, request, supplier_id):
+        current = generics.get_object_or_404(Supplier, pk=supplier_id, company=company_of(request.user))
         try:
-            supplier = edit_supplier(company_of(request.user), supplier_id, request.data)
+            supplier = logged(request, journal.SUPPLIER_EDITED,
+                              lambda: edit_supplier(company_of(request.user), supplier_id, request.data),
+                              journal.supplier_edited(journal.supplier_state(current)))
         except Supplier.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -724,8 +786,12 @@ class SupplierActiveView(APIView):
     def post(self, request, supplier_id, action):
         if action not in ("archive", "restore"):
             raise Http404
+        current = generics.get_object_or_404(Supplier, pk=supplier_id, company=company_of(request.user))
+        code = journal.SUPPLIER_RESTORED if action == "restore" else journal.SUPPLIER_ARCHIVED
         try:
-            supplier = set_supplier_active(company_of(request.user), supplier_id, action == "restore")
+            supplier = logged(request, code,
+                              lambda: set_supplier_active(company_of(request.user), supplier_id, action == "restore"),
+                              journal.supplier_active(current.is_active))
         except Supplier.DoesNotExist:
             raise Http404
         return Response(SupplierSerializer(supplier).data)
@@ -748,7 +814,8 @@ class MaterialOrdersView(_OwnSiteView):
     def post(self, request, pk, material_id):
         site = self.get_site(pk)
         try:
-            order = place_order(site, material_id, request.data)
+            order = logged(request, journal.ORDER_PLACED, lambda: place_order(site, material_id, request.data),
+                           journal.order_placed, site)
         except Material.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -756,9 +823,11 @@ class MaterialOrdersView(_OwnSiteView):
         return Response(order_row(order), status=status.HTTP_201_CREATED)
 
 
-ORDER_ACTIONS = {
-    "receive": lambda site, order_id, data: receive_order(site, order_id, data),
-    "cancel": lambda site, order_id, data: cancel_order(site, order_id),
+ORDER_ACTIONS = {   # action -> (change, journal code, journal words)
+    "receive": (lambda site, order_id, data: receive_order(site, order_id, data), journal.ORDER_RECEIVED,
+                journal.order_received),
+    "cancel": (lambda site, order_id, data: cancel_order(site, order_id), journal.ORDER_CANCELLED,
+               journal.order_cancelled),
 }
 
 
@@ -774,8 +843,9 @@ class OrderActionView(_OwnSiteView):
         if action not in ORDER_ACTIONS:
             raise Http404
         site = self.get_site(pk)
+        change, code, describe = ORDER_ACTIONS[action]
         try:
-            order = ORDER_ACTIONS[action](site, order_id, body(request))
+            order = logged(request, code, lambda: change(site, order_id, body(request)), describe, site)
         except PurchaseOrder.DoesNotExist:
             raise Http404
         except OrderStateError as exc:

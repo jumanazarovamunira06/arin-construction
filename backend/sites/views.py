@@ -13,7 +13,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.permissions import IsPlatformAdmin
+from activity.models import logged
 
+from . import journal
 from .application import NewSiteSerializer, application_payload, resubmit_site
 from .editing import changes_payload, details_payload, edit_site
 from .models import (CompanyMember, ConstructionSite, SiteAlreadyReviewed, SiteNotApproved, SiteNotRejected, add_member,
@@ -202,7 +204,8 @@ class TeamListView(APIView):
 
     def post(self, request):
         try:
-            member, password = add_member(company_of(request.user), request.data)
+            member, password = logged(request, journal.MEMBER_ADDED, lambda: add_member(company_of(request.user), request.data),
+                                      lambda done: journal.member_added(done[0]))
         except DjangoValidationError as exc:
             return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
         return Response(member_row(member) | {"temporary_password": password}, status=status.HTTP_201_CREATED)
@@ -214,8 +217,11 @@ class TeamMemberView(APIView):
     permission_classes = [CompanyRole]
 
     def patch(self, request, member_id):
+        current = generics.get_object_or_404(CompanyMember, pk=member_id, company=company_of(request.user))
         try:
-            member = edit_member(company_of(request.user), member_id, request.data)
+            member = logged(request, journal.MEMBER_EDITED,
+                            lambda: edit_member(company_of(request.user), member_id, request.data),
+                            journal.member_edited(journal.member_state(current)))
         except CompanyMember.DoesNotExist:
             raise Http404
         except DjangoValidationError as exc:
@@ -230,12 +236,15 @@ class TeamActionView(APIView):
 
     def post(self, request, member_id, action):
         company = company_of(request.user)
-        try:
-            if action in ("archive", "restore"):
-                return Response(member_row(set_member_active(company, member_id, action == "restore")))
-            if action == "reset-password":
-                member, password = reset_member_password(company, member_id)
-                return Response(member_row(member) | {"temporary_password": password})
-        except CompanyMember.DoesNotExist:
-            pass
+        current = generics.get_object_or_404(CompanyMember.objects.select_related("user"), pk=member_id, company=company)
+        if action in ("archive", "restore"):
+            code = journal.MEMBER_RESTORED if action == "restore" else journal.MEMBER_ARCHIVED
+            member = logged(request, code, lambda: set_member_active(company, member_id, action == "restore"),
+                            journal.member_active(current.user.is_active))
+            return Response(member_row(member))
+        if action == "reset-password":
+            member, password = logged(request, journal.MEMBER_PASSWORD_RESET,
+                                      lambda: reset_member_password(company, member_id),
+                                      lambda done: journal.password_reset(done[0]))
+            return Response(member_row(member) | {"temporary_password": password})
         raise Http404

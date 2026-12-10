@@ -27,5 +27,6 @@ urlpatterns = [
     path('api/admin/', include('sites.urls')),
     path('api/sites/', include('sites.company_urls')),   # new / resubmitted applications
     path('api/team/', include('sites.team_urls')),       # the owner's staff accounts (phase 18)
+    path('api/activity/', include('activity.urls')),     # who entered what (phase 22)
     path('api/', include('management.urls')),   # sites/{id}/floors|attendance/, workers/
 ]
