@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 19 tugadi (commit kutilmoqda) — keyingi faza: 20 (BIM elementlari va inspeksiyalar, backend) yoki "kim kiritdi" jurnali
+**Hozirgi vazifa:** Faza 20 tugadi (commit kutilmoqda) — keyingi faza nomzodlari: 21 (BIM model versiyalari va solishtirish) yoki "kim kiritdi" jurnali
 
 
 
@@ -34,6 +34,7 @@ Faza 16 — Material buyurtmalari va yetkazib beruvchilar  TESTED AND PASSED
 Faza 17 — Haqiqiy IFC geometriyasi (3D)      TESTED AND PASSED
 Faza 18 — Kompaniya jamoasi (rollar)         TESTED AND PASSED
 Faza 19 — BIM inspeksiya ko'ruvchisi (frontend)  TESTED AND PASSED
+Faza 20 — BIM elementlari: holat, tekshiruv, dalil  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -611,6 +612,33 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
 | 19.8 | Joylashuv, tekshiruv, hujjatlar: kamera tugmalari (boshlang'ich, ekranga sig'dirish, to'liq ekran), "Ko'rinishni tiklash" hammasini qaytaradi; ≥1400 px — daraxt / 3D / inspektor bir qatorda, undan torda 3D tepada, telefonda ustma-ust | Faqat interfeys orqali (`check_19.js`, 40 ta): yuqoridagilarning hammasi + "Ko'rinishni tiklash" (110, ajratish 0, kesim yo'q, o'lchash o'chiq, tanlov yo'q, holat satri tiklangan) + 1600 / 1280 px joylashuv + 360 / 320 px siljish 0 + sahifadan chiqqanda canvas qolmaydi + JS / CSP xatosi yo'q. Regressiya brauzerda: 17 (18), 15 BIM (6), 18 (34) — FAIL yo'q; 9.8 — 10 ta OK, keyin Faza 15 dan beri eskirgan `.tabs` selektorida to'xtaydi (oldin ham shunday). To'liq to'plam **1596 passed** (backend o'zgarmadi) | TESTED AND PASSED |
 
 Ma'lum cheklovlar (19): katta modelda har geometriya alohida mesh — minglab elementda sekinlashishi mumkin (Fragments kabi birlashtirish — kerak bo'lsa alohida qaror, yangi qaramlik); hisoblangan o'lcham — o'qlarga parallel quti (qiya element uchun kattaroq chiqadi); tashqi element faqat `IsExternal` bo'yicha (bu belgisiz faylda aniqlanmaydi, sahifa shuni aytadi); qavatga emas, binoga yoki uchastkaga biriktirilgan elementlar (masalan tom) chizilmaydi va daraxtda yo'q (Faza 17 dagi kabi); kesimda kesilgan yuza yopilmaydi (ichi ko'rinadi); telefonda asboblar paneli uzun — 3D undan pastda; elementlar holati (Not started / In progress …), inspeksiya va dalillar — Faza 20.
+
+---
+
+## Faza 20 — BIM elementlari: holat, tekshiruv va dalillar
+
+Nima uchun: Faza 19 ko'ruvchisi faqat ko'rsatardi. Prorab har bir element (ustun, devor, plita) ustidagi ishni
+belgilashi, rasm biriktirishi, egasi esa tekshirib qabul qilishi yoki rad etishi kerak — har qadam kim / qachon bilan.
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
+- **Q1:** element bazada **GlobalId** bilan; yangi model yuklansa holat va tarix saqlanadi; yangi faylda yo'q element o'chirilmaydi — `in_model = False`.
+- **Q2:** elementlarni serverdagi mavjud IFC o'quvchi yozadi (yangi kutubxona yo'q).
+- **Q3:** holatlar: Boshlanmagan → Jarayonda → Tekshiruvda → Tugagan / Rad etilgan; prorab va egasi ishni olib boradi, **Tugagan / Rad etilgan va qayta ochish — faqat egasi**, rad etish va qayta ochish sababsiz bo'lmaydi; hisobchi faqat ko'radi; avtomatik qaror yo'q.
+- **Q4:** qavat foiziga ta'sir qilmaydi (u qo'lda qoladi).
+- **Q5:** dalil — JPG / PNG / PDF, 10 MB, 5 tagacha, `validate_document`; faqat API orqali beriladi; o'chirish yo'q.
+- **Q6:** guruh bo'yicha belgilash bor (daraxtdagi qavat · tur).
+- **Q7:** model versiyalari va solishtirish — Faza 21.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 20.1 | IFC o'quvchi har qavat elementlarini GlobalId, tur va nom bilan beradi (yig'ma elementning qismlari ham, masalan zina → marshlar; GlobalId'siz element o'tkazib yuboriladi); `BimElement` (migratsiya `0016`), `sync_elements` — `save_bim` tranzaksiyasi ichida; `0017` — oldin yuklangan modellar elementlari fayldan | O'quvchi faqat elementlar boshlanish o'rnini eslaydi (katta fayl ikki marta saqlanmaydi); qavat sanoqlari o'zgarmadi; namunada 110 qator, har qavatda 22; qayta yuklash: holat va tarix saqlanadi, nom fayldan yangilanadi, yo'qolgan element belgilanadi va qaytsa tiklanadi; rad etilgan yuklash qatorlarga tegmaydi; migratsiya to'ldiradi / takrorlanmaydi / fayl yo'q bo'lsa o'tkazadi / orqaga qaytadi; dev bazadagi bitta modelga 193 element yozildi | TESTED AND PASSED |
+| 20.2 | `BimInspection` (oldingi va yangi holat, izoh, muallif — `PROTECT`, vaqt), `BimEvidence` (fayl, asl nom, hajm); `record_inspection` (bitta yoki guruh, hammasi yoki hech narsa), `allowed_targets`, `TRANSITIONS` | Qadam tashlab o'tish 409; faqat egasi qaror qiladi; sababsiz rad / qayta ochish 400 (bazada ham CHECK); izohsiz va faylsiz "izoh" yozuvi 400; guruhda allaqachon shu holatdagi element — butun so'rov rad; boshqa ob'ekt elementi alohida; noto'g'ri / soxta / 6 ta fayl — 400, diskka hech narsa yozilmaydi; saqlash yiqilsa yozilgan fayl o'chiriladi; muallifni o'chirib bo'lmaydi (`tests/test_bim_elements.py`, 30 ta, migratsiya orqaga-oldinga bilan) | TESTED AND PASSED |
+| 20.3 | API: `GET /bim/elements/` (ro'yxat + holatlar soni), `GET /bim/elements/{GlobalId}/` (tarix, mualliflar, chaqiruvchining amallari), `POST /bim/inspections/` (JSON yoki multipart: `global_ids`, `status`, `note`, `files`), `GET /bim/evidence/{id}/` (fayl: `attachment`, `nosniff`, `no-store`); admin panelda faqat ko'rish | Rollar jadvaliga 4 ta yo'l qo'shildi (o'qish — hammaga, o'zgartirish — egasi va prorab); javobda fayl yo'li yo'q; boshqa ob'ekt / raqib dalili 404; biriktirilmagan prorab 404 (`tests/test_bim_elements_api.py`, 11 ta; `test_team_permissions.py`) | TESTED AND PASSED |
+| 20.4 | 3D: "Rang: qavat holati / element holati" (afsona almashadi), har chizilgan element GlobalId bilan server qatoriga bog'lanadi; daraxtda holat nuqtasi; tur guruhida "Holat" | Ranglar va nuqtalar server holatiga mos; "Ko'rinishni tiklash" qavat rangiga qaytaradi | TESTED AND PASSED |
+| 20.5 | Inspektorda "Holat va tekshiruvlar" (`js/bim/status.js`): holat, tugmalar faqat server bergan `actions` bo'yicha (qoidalar frontendda takrorlanmaydi), izoh, dalil (bitta elementga), tarix (yangisi tepada, muallif va rol), dalilni yuklab olish; guruh paneli (holatlar soni, bir xil holatda bo'lsa amal) | Topildi va tuzatildi: tor daraxtda tur nomlari harflarga bo'linardi → tugmalar keyingi qatorga; tugagan elementni qayta ochish "Ishni boshlash" deb yozilardi → "Qayta ochish"; inspektor sarlavhasidagi qavat holati element holati bilan adashardi → "1-qavat: …" | TESTED AND PASSED |
+| 20.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali, uch alohida sessiya (`check_20.js`, 26 ta): prorab — faqat "Ishni boshlash", bo'sh izoh xatosi, Jarayonda, izoh + foto bilan Tekshiruvga, guruh (2-qavat ustunlari, 12 ta) → hisobchi — faqat tarix, dalil yuklab olindi (baytlar bir xil) → egasi — sababsiz rad etish xatosi, rad etish → prorab qayta → egasi qabul qiladi, tarixda 6 yozuv, "Qayta ochish" → rang rejimi va afsona → tiklash → 360 px siljish 0 → JS / CSP xatosi yo'q. Regressiya: 19 (40), 17 (18), 18 (34), 16 (34), 15 BIM (6) — FAIL yo'q (`check_19` ikki joyda yangilandi: daraxtdagi yangi "Holat" tugmasi va inspektor endi tarmoqdan holat ham olgani uchun kutish sharti). To'liq to'plam **1637 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (20): model versiyalari saqlanmaydi (yangi fayl eskisini almashtiradi) — solishtirish Faza 21 da; element holati qavat foiziga ta'sir qilmaydi (ataylab); dalil fayllari ob'ekt yoki kompaniya o'chirilganda diskdan o'chmaydi (boshqa hujjatlar kabi); guruh amali faqat bir xil holatdagi elementlarga; chizilmaydigan elementlar (qavatga emas, binoga biriktirilgan) ro'yxatda bor, lekin 3D da yo'q; muallifni (foydalanuvchini) o'chirib bo'lmaydi — arxivlanadi.
 
 ---
 

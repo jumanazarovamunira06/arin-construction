@@ -10,6 +10,15 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 20 — BIM elementlari: holat, tekshiruv, dalil)
+- Model yuklanganda har bir element (GlobalId bilan) ro'yxatga yoziladi; yangi model yuklansa holat va tarix saqlanadi.
+- Element holati: Boshlanmagan → Jarayonda → Tekshiruvda → Tugagan / Rad etilgan. Prorab ishni boshlaydi va tekshiruvga yuboradi; qabul qilish, rad etish (sabab bilan) va qayta ochish — faqat ob'ekt egasi.
+- Inspektorda "Holat va tekshiruvlar": tarix (kim, qachon, izoh), dalil fayllari (JPG / PNG / PDF) yuklash va yuklab olish; daraxtdan bir qavatdagi bir turdagi elementlarga birdan holat berish.
+- 3D da "Rang: element holati" rejimi va daraxtda holat belgisi.
+
+### Security
+- Holat o'tishlari va "faqat egasi" qoidasi serverda; dalil fayllari tur va mazmun bo'yicha tekshiriladi, tasodifiy nom bilan saqlanadi va faqat ruxsatli API orqali beriladi; tekshiruv yozuvlari o'chirilmaydi.
+
 ### Added (Faza 19 — BIM inspeksiya ko'ruvchisi)
 - "Haqiqiy 3D model"da model daraxti: bino → qavatlar → element turlari → elementlar; daraxt va 3D dagi tanlash bir-biriga ulangan.
 - Element inspektori: IFC turi, nomi, GlobalId, qavati va ARIN holati, IFC o'lchamlari, material, property set'lar; faylda yo'q qiymat — "Mavjud emas"; geometriyadan hisoblangan o'lcham alohida belgilangan.

@@ -78,7 +78,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1596 ta; testlarda tez parol hasheri — conftest.py)
+│   └── tests/                    pytest testlari (1637 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -91,6 +91,7 @@ arin-project/
 │       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
 │       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
 │       ├── test_bim_step_ids.py                   Faza 17: qavat STEP id'lari va migratsiya 0015
+│       ├── test_bim_elements.py, test_bim_elements_api.py   Faza 20: elementlar (GlobalId), holat qoidalari, dalillar, API
 │       ├── test_company_member.py, test_team_permissions.py, test_team_api.py, test_password_change.py   Faza 18 (jamoa)
 │       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
@@ -122,7 +123,8 @@ arin-project/
 │       ├── bim/                  BIM inspeksiya ko'ruvchisi (Faza 19; faqat site-bim-viewer.js ishlatadi)
 │       │   ├── engine.js         three.js + web-ifc yuklash, IFC → mesh'lar, kamera, tanlash, ko'rinish holati (yashirish, izolyatsiya, shaffof)
 │       │   ├── ifc-data.js       Element ma'lumoti IFC dan: GlobalId, property set'lar, o'lchamlar (birlik bilan), materiallar, IsExternal
-│       │   ├── tree.js           Model daraxti: qavat → tur → element, ko'rsatish belgisi, "Faqat shu"
+│       │   ├── status.js         Faza 20: inspektordagi "Holat va tekshiruvlar" va guruh holati (tugmalar — server actions)
+│       │   ├── tree.js           Model daraxti: qavat → tur → element, ko'rsatish belgisi, "Faqat shu", holat nuqtasi, guruh "Holat"
 │       │   ├── inspector.js      Inspektor paneli: IFC qiymatlari, "Mavjud emas", hisoblangan o'lcham alohida
 │       │   └── tools.js          Ajratish, kesim tekisligi, o'lchash
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
