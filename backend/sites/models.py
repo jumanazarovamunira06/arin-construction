@@ -1,9 +1,11 @@
+import secrets
 from decimal import Decimal
 
 from django.conf import settings
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
@@ -258,3 +260,173 @@ class SiteChange(models.Model):
     def __str__(self):
         return f"{self.site.name} — {', '.join(self.changes)} ({self.changed_at:%d.%m.%Y})"
 
+
+
+class CompanyMember(models.Model):
+    """A staff account of a company (phase 18). The owner is `Company.user`, not a member: one owner per company is
+    then guaranteed by that OneToOne, and nothing about existing companies had to be copied."""
+
+    class Role(models.TextChoices):
+        FOREMAN = "foreman", "Prorab"
+        ACCOUNTANT = "accountant", "Hisobchi"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="membership")
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="members")
+    full_name = models.CharField("F.I.Sh.", max_length=150)
+    role = models.CharField(max_length=20, choices=Role.choices)
+    # A foreman works only on these sites; an accountant sees every site of the company and has none here.
+    sites = models.ManyToManyField(ConstructionSite, blank=True, related_name="foremen")
+    # Set while the owner-given temporary password is still in use (18.5).
+    must_change_password = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "kompaniya xodimi"
+        verbose_name_plural = "kompaniya xodimlari"
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(role__in=["foreman", "accountant"]), name="company_member_role_valid"),
+            models.CheckConstraint(condition=Q(full_name__regex=r"\S"), name="company_member_has_name"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} — {self.get_role_display()} ({self.company.name})"
+
+
+# --- the company's team (18.4): only the owner calls these (views check it) ---------------------------------------
+
+TEMP_PASSWORD_BYTES = 9            # secrets.token_urlsafe(9) -> 12 characters
+FULL_NAME_MAX = 150
+DUPLICATE_USERNAME = "Bu login band — boshqasini tanlang."
+CHOOSE_SITES = "Ob'ektlarni ro'yxatdan tanlang."
+
+
+def _temporary_password() -> str:
+    """Made by the server, not typed by the owner, so it is never a weak one; shown once, changed at first login."""
+    return secrets.token_urlsafe(TEMP_PASSWORD_BYTES)
+
+
+def _member_text(data, errors) -> dict:
+    values = {}
+    for field in ("username", "full_name", "role"):
+        if field in data:
+            if isinstance(data[field], str):
+                values[field] = data[field].strip()
+            else:
+                errors[field] = ["Matn ko'rinishida yozing."]
+    if "full_name" in values:
+        name = values["full_name"]
+        if not name:
+            errors["full_name"] = ["F.I.Sh. ni yozing."]
+        elif len(name) > FULL_NAME_MAX:
+            errors["full_name"] = [f"F.I.Sh. {FULL_NAME_MAX} belgidan oshmasin."]
+        elif "<" in name or ">" in name:
+            errors["full_name"] = ["F.I.Sh. da < va > belgilari bo'lmasin."]
+    if "role" in values and values["role"] not in CompanyMember.Role.values:
+        errors["role"] = ["Rolni tanlang: prorab yoki hisobchi."]
+    return values
+
+
+def _member_sites(company, role, raw, errors) -> list:
+    """A foreman: one or more approved sites of this company. An accountant: none (they see every site)."""
+    if role == CompanyMember.Role.ACCOUNTANT:
+        if raw:
+            errors["sites"] = ["Hisobchi barcha ob'ektlarni ko'radi — ob'ekt tanlanmaydi."]
+        return []
+    if not isinstance(raw, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in raw):
+        errors["sites"] = [CHOOSE_SITES]
+        return []
+    if not raw:
+        errors["sites"] = ["Prorabga kamida bitta ob'ekt biriktiring."]
+        return []
+    sites = list(company.sites.filter(pk__in=raw, status=ConstructionSite.Status.APPROVED))
+    if len(sites) != len(set(raw)):            # another company's id gets the same answer as a wrong one
+        errors["sites"] = [CHOOSE_SITES]
+    return sites
+
+
+def add_member(company, data) -> tuple["CompanyMember", str]:
+    """data: {"username", "full_name", "role", "sites": [ids]}. Returns the member and its temporary password.
+    All field errors are returned at once."""
+    from django.contrib.auth import get_user_model   # not at the top: models load before the user model is ready
+    User = get_user_model()
+    if not isinstance(data, dict):
+        raise ValidationError({"member": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    errors = {}
+    values = _member_text(data, errors)
+    for field, message in (("username", "Login yozing."), ("full_name", "F.I.Sh. ni yozing."),
+                           ("role", "Rolni tanlang: prorab yoki hisobchi.")):
+        if not values.get(field) and field not in errors:
+            errors[field] = [message]
+    username = values.get("username", "")
+    if username and "username" not in errors:
+        try:
+            UnicodeUsernameValidator()(username)
+            if len(username) > 150:
+                raise ValidationError("long")
+        except ValidationError:
+            errors["username"] = ["Login faqat harf, raqam va @ . + - _ belgilaridan iborat bo'lsin (150 gacha)."]
+        else:
+            if User.objects.filter(username__iexact=username).exists():
+                errors["username"] = [DUPLICATE_USERNAME]
+    sites = _member_sites(company, values.get("role"), data.get("sites", []), errors) if "role" not in errors else []
+    if errors:
+        raise ValidationError(errors)
+    password = _temporary_password()
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=username, password=password)
+            member = CompanyMember.objects.create(user=user, company=company, full_name=values["full_name"],
+                                                  role=values["role"])
+            member.sites.set(sites)
+    except IntegrityError:                     # the same login taken a moment ago by someone else
+        raise ValidationError({"username": [DUPLICATE_USERNAME]})
+    return member, password
+
+
+def edit_member(company, member_id: int, data) -> "CompanyMember":
+    """Only the fields sent change. A member of another company raises CompanyMember.DoesNotExist (404).
+    Becoming an accountant drops the sites; becoming a foreman needs them."""
+    if not isinstance(data, dict):
+        raise ValidationError({"member": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    errors = {}
+    values = _member_text({k: v for k, v in data.items() if k in ("full_name", "role")}, errors)
+    with transaction.atomic():
+        member = CompanyMember.objects.select_for_update().get(pk=member_id, company=company)
+        role = values.get("role", member.role)
+        sites = None
+        if "role" not in errors and ("sites" in data or role != member.role):
+            kept = [] if role == CompanyMember.Role.ACCOUNTANT else list(member.sites.values_list("pk", flat=True))
+            raw = data.get("sites", kept)
+            sites = _member_sites(company, role, raw, errors)
+        if errors:
+            raise ValidationError(errors)
+        member.full_name = values.get("full_name", member.full_name)
+        member.role = role
+        member.save(update_fields=["full_name", "role"])
+        if sites is not None:
+            member.sites.set(sites)
+    return member
+
+
+def set_member_active(company, member_id: int, active: bool) -> "CompanyMember":
+    """Archive (False): the account is locked out at once, its history stays. Restore (True): it can log in again."""
+    member = CompanyMember.objects.select_related("user").get(pk=member_id, company=company)
+    member.user.is_active = active
+    member.user.save(update_fields=["is_active"])
+    if not active:
+        member.user.end_sessions()
+    return member
+
+
+def reset_member_password(company, member_id: int) -> tuple["CompanyMember", str]:
+    """A forgotten password: a new temporary one, to be changed at the next login; open sessions end."""
+    member = CompanyMember.objects.select_related("user").get(pk=member_id, company=company)
+    password = _temporary_password()
+    with transaction.atomic():
+        member.user.set_password(password)
+        member.user.save(update_fields=["password"])
+        member.must_change_password = True
+        member.save(update_fields=["must_change_password"])
+    member.user.end_sessions()
+    return member, password

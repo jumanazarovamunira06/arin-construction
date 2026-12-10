@@ -6,7 +6,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from .serializers import LoginSerializer, MeSerializer, RegistrationSerializer
+from .serializers import LoginSerializer, MeSerializer, PasswordChangeSerializer, RegistrationSerializer
 
 
 class RegisterView(APIView):
@@ -38,3 +38,16 @@ class MeView(APIView):
 
     def get(self, request):
         return Response(MeSerializer(request.user).data)
+
+
+class PasswordChangeView(APIView):
+    """POST /api/auth/password/ {"old_password", "new_password", "new_password_confirm"} -> new {"access", "refresh"}.
+    Throttled: the current password must not be guessable through it."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_change"
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.save())

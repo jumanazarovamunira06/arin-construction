@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ConstructionSite, SiteChange, SiteReview
+from .models import CompanyMember, ConstructionSite, SiteChange, SiteReview
 
 
 @admin.register(ConstructionSite)
@@ -59,3 +59,20 @@ class SiteChangeAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+
+
+@admin.register(CompanyMember)
+class CompanyMemberAdmin(admin.ModelAdmin):
+    """Staff accounts are managed by the company owner through the team API (18.4); here they are only viewed."""
+    list_display = ("user", "company", "role", "must_change_password", "created_at")
+    list_filter = ("role",)
+    search_fields = ("user__username", "company__name", "company__tin")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

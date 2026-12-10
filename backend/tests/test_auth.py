@@ -273,7 +273,7 @@ def test_rejected_site_shows_reason(client, two_companies, admin_user):
 
 def test_admin_has_no_company(client, admin_user):
     body = me(client, "platform_admin", PASSWORD).json()
-    assert body == {"username": "platform_admin", "role": "admin", "company": None, "sites": []}
+    assert body == {"username": "platform_admin", "role": "admin", "team_role": None, "must_change_credentials": False, "company": None, "sites": []}
 
 
 def test_me_hides_sensitive_data(client, two_companies):

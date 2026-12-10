@@ -13,9 +13,8 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCompany
 from sites.models import ConstructionSite
-from sites.permissions import HasApprovedSite
+from sites.permissions import EVERYONE, OFFICE, SITE_STAFF, CompanyRole, HasApprovedSite, company_of, sites_of
 
 from .models import (
     BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
@@ -50,9 +49,10 @@ class _OwnSiteView(APIView):
     permission_classes = [HasApprovedSite]
 
     def get_site(self, pk) -> ConstructionSite:
-        # Searched only among the caller's own sites: another company's site is a plain 404,
+        # Searched only among the sites the caller may open (sites_of): another company's site, or one not
+        # assigned to a foreman, is a plain 404,
         # so its existence is not revealed. An own site that is not approved yet gets 403.
-        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=self.request.user.company)
+        site = generics.get_object_or_404(sites_of(self.request.user), pk=pk)
         self.check_object_permissions(self.request, site)
         return site
 
@@ -72,6 +72,7 @@ class _SiteFloorsView(_OwnSiteView):
 
 class FloorListView(_SiteFloorsView):
     """GET /api/sites/{id}/floors/"""
+    roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
         return Response(floors_payload(self.get_site(pk)))
@@ -79,6 +80,7 @@ class FloorListView(_SiteFloorsView):
 
 class FloorProgressView(_SiteFloorsView):
     """PATCH /api/sites/{id}/floors/{n}/  {"progress": 60}"""
+    roles = {"PATCH": SITE_STAFF}
 
     def patch(self, request, pk, number):
         site = self.get_site(pk)
@@ -87,6 +89,7 @@ class FloorProgressView(_SiteFloorsView):
 
 class FloorActionView(_SiteFloorsView):
     """POST /api/sites/{id}/floors/{n}/{start|accept|stop|resume}/   (stop: {"reason": "..."})"""
+    roles = {"POST": SITE_STAFF}
 
     def post(self, request, pk, number, action):
         if action not in ACTIONS:
@@ -109,10 +112,12 @@ def closed(exc: PayrollClosedError) -> Response:
 class WorkerListView(APIView):
     """GET /api/workers/[?active=1|0]  -- the company's roster (not paged: the attendance sheet needs all of it)
     POST /api/workers/  {"full_name", "trade", "phone"}  -> 201"""
-    permission_classes = [IsCompany]
+    roles = {"GET": EVERYONE, "POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get(self, request):
-        workers = Worker.objects.filter(company=request.user.company)
+        workers = Worker.objects.filter(company=company_of(request.user))
         active = request.query_params.get("active")
         if active in ("1", "0"):
             workers = workers.filter(is_active=active == "1")
@@ -120,7 +125,7 @@ class WorkerListView(APIView):
 
     def post(self, request):
         try:
-            worker = add_worker(request.user.company, request.data)
+            worker = add_worker(company_of(request.user), request.data)
         except ValidationError as exc:
             return invalid(exc)
         return Response(WorkerSerializer(worker).data, status=status.HTTP_201_CREATED)
@@ -128,11 +133,13 @@ class WorkerListView(APIView):
 
 class WorkerDetailView(APIView):
     """PATCH /api/workers/{id}/  -- only the fields sent are changed"""
-    permission_classes = [IsCompany]
+    roles = {"PATCH": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def patch(self, request, worker_id):
         try:
-            worker = edit_worker(request.user.company, worker_id, request.data)
+            worker = edit_worker(company_of(request.user), worker_id, request.data)
         except Worker.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -142,13 +149,15 @@ class WorkerDetailView(APIView):
 
 class WorkerActiveView(APIView):
     """POST /api/workers/{id}/archive/  |  /api/workers/{id}/restore/"""
-    permission_classes = [IsCompany]
+    roles = {"POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def post(self, request, worker_id, action):
         if action not in ("archive", "restore"):
             raise Http404
         try:
-            worker = set_worker_active(request.user.company, worker_id, action == "restore")
+            worker = set_worker_active(company_of(request.user), worker_id, action == "restore")
         except Worker.DoesNotExist:
             raise Http404
         return Response(WorkerSerializer(worker).data)
@@ -174,6 +183,7 @@ class AttendanceView(_OwnSiteView):
     """GET /api/sites/{id}/attendance/?date=  -- the day's sheet
     PUT /api/sites/{id}/attendance/?date=  {"rows": [{"worker": 5, "status": "present", "hours": 8}, ...]}
     The rows are the whole sheet: a worker left out loses the day's mark on this site."""
+    roles = {"GET": EVERYONE, "PUT": SITE_STAFF}
 
     def get(self, request, pk):
         site = self.get_site(pk)
@@ -199,6 +209,7 @@ class AttendanceView(_OwnSiteView):
 
 class AttendanceWeekView(_OwnSiteView):
     """GET /api/sites/{id}/attendance/week/?date=  -- hours of the Mon-Sun week containing the date"""
+    roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
         site = self.get_site(pk)
@@ -215,6 +226,7 @@ class AttendanceWeekView(_OwnSiteView):
 class MaterialListView(_OwnSiteView):
     """GET /api/sites/{id}/materials/  -- every material with stock and days left
     POST /api/sites/{id}/materials/  {"name", "unit", "price_usd"}  -> 201"""
+    roles = {"GET": EVERYONE, "POST": SITE_STAFF}
 
     def get(self, request, pk):
         return Response(materials_payload(self.get_site(pk)))
@@ -231,6 +243,7 @@ class MaterialListView(_OwnSiteView):
 class MaterialDetailView(_OwnSiteView):
     """PATCH /api/sites/{id}/materials/{mid}/  -- only the fields sent are changed
     DELETE /api/sites/{id}/materials/{mid}/  -- only a material with no entries -> 204"""
+    roles = {"PATCH": SITE_STAFF, "DELETE": SITE_STAFF}
 
     def patch(self, request, pk, material_id):
         site = self.get_site(pk)
@@ -257,6 +270,7 @@ class MaterialMovementsView(_OwnSiteView):
     """GET /api/sites/{id}/materials/{mid}/movements/  -- the material and its book
     POST ... {"kind": "receipt"|"usage", "quantity", "date" (default today), "note",
               "price_usd" (receipts only; left out: the material's price, null: unknown)}  -> 201, the updated book"""
+    roles = {"GET": EVERYONE, "POST": SITE_STAFF}
 
     def get(self, request, pk, material_id):
         site = self.get_site(pk)
@@ -278,6 +292,7 @@ class MaterialMovementsView(_OwnSiteView):
 
 class MovementDetailView(_OwnSiteView):
     """DELETE /api/sites/{id}/movements/{movement_id}/  -> the updated book of its material"""
+    roles = {"DELETE": SITE_STAFF}
 
     def delete(self, request, pk, movement_id):
         site = self.get_site(pk)
@@ -296,6 +311,7 @@ class MovementDetailView(_OwnSiteView):
 
 class OverviewView(_OwnSiteView):
     """GET /api/sites/{id}/overview/  -- the delay cost and today's tips"""
+    roles = {"GET": OFFICE}
 
     def get(self, request, pk):
         return Response(overview_payload(self.get_site(pk)))
@@ -305,6 +321,7 @@ class CostRatesView(_OwnSiteView):
     """GET /api/sites/{id}/cost-rates/
     PUT /api/sites/{id}/cost-rates/  {"labor_usd_hour", "machinery_usd_day", "penalty_usd_day"} (null = not known)
     -> the updated overview, so the page shows the new cost at once"""
+    roles = {"GET": OFFICE, "PUT": OFFICE}
 
     def get(self, request, pk):
         site = self.get_site(pk)
@@ -323,6 +340,7 @@ class BimView(_OwnSiteView):
     """GET /api/sites/{id}/bim/  -> {"model": {...} | null}
     PUT /api/sites/{id}/bim/  multipart: file (.ifc), building (key, only when the file has several buildings)
     -> {"model": {...}}; 400 with "buildings" when a building must be chosen (send the file again with it)"""
+    roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
         return Response(bim_payload(BimModel.objects.filter(site=self.get_site(pk)).first()))
@@ -340,6 +358,7 @@ class BimView(_OwnSiteView):
 
 class BimFileView(_OwnSiteView):
     """GET /api/sites/{id}/bim/file/  -- the uploaded IFC file itself"""
+    roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
         bim = BimModel.objects.filter(site=self.get_site(pk)).first()
@@ -357,11 +376,13 @@ class BimFileView(_OwnSiteView):
 class WorkerSalaryView(APIView):
     """GET /api/workers/{id}/salary/  -- salary history, newest first
     PUT /api/workers/{id}/salary/  {"month": "2026-01", "monthly_uzs": 6000000}  -- from that month on; 409 if closed"""
-    permission_classes = [IsCompany]
+    roles = {"GET": OFFICE, "PUT": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get_worker(self, request, worker_id):
         try:
-            return Worker.objects.get(pk=worker_id, company=request.user.company)
+            return Worker.objects.get(pk=worker_id, company=company_of(request.user))
         except Worker.DoesNotExist:
             raise Http404
 
@@ -371,7 +392,7 @@ class WorkerSalaryView(APIView):
     def put(self, request, worker_id):
         worker = self.get_worker(request, worker_id)
         try:
-            set_salary(request.user.company, worker.pk, request.data)
+            set_salary(company_of(request.user), worker.pk, request.data)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
@@ -382,50 +403,56 @@ class WorkerSalaryView(APIView):
 class PayrollMonthView(APIView):
     """GET /api/payroll/{YYYY-MM}/  -- the month: live amounts while open, stored lines and balances once closed
     PUT /api/payroll/{YYYY-MM}/  {"work_days": 26, "overtime_coefficient": 1.5}  -- 409 if closed"""
-    permission_classes = [IsCompany]
+    roles = {"GET": OFFICE, "PUT": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get(self, request, month):
         try:
             day = parse_month(month)
         except ValidationError as exc:
             return invalid(exc)
-        return Response(payroll_payload(request.user.company, day))
+        return Response(payroll_payload(company_of(request.user), day))
 
     def put(self, request, month):
         try:
             day = parse_month(month)
-            save_month_settings(request.user.company, day, request.data)
+            save_month_settings(company_of(request.user), day, request.data)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
             return closed(exc)
-        return Response(payroll_payload(request.user.company, day))
+        return Response(payroll_payload(company_of(request.user), day))
 
 
 class PayrollCloseView(APIView):
     """POST /api/payroll/{YYYY-MM}/close/  -- store the lines and lock the month; 409 if already closed"""
-    permission_classes = [IsCompany]
+    roles = {"POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def post(self, request, month):
         try:
             day = parse_month(month)
-            close_month(request.user.company, day)
+            close_month(company_of(request.user), day)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
             return closed(exc)
-        return Response(payroll_payload(request.user.company, day))
+        return Response(payroll_payload(company_of(request.user), day))
 
 
 class PayrollPaymentsView(APIView):
     """GET /api/payroll/lines/{id}/payments/  -- the line, its balance and payments
     POST /api/payroll/lines/{id}/payments/  {"amount_uzs": 500000, "paid_on": "2026-02-05"}  -> 201"""
-    permission_classes = [IsCompany]
+    roles = {"GET": OFFICE, "POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get_line(self, request, line_id):
         try:
             return PayrollLine.objects.select_related("payroll_month").get(
-                pk=line_id, payroll_month__company=request.user.company)
+                pk=line_id, payroll_month__company=company_of(request.user))
         except PayrollLine.DoesNotExist:
             raise Http404
 
@@ -435,7 +462,7 @@ class PayrollPaymentsView(APIView):
     def post(self, request, line_id):
         line = self.get_line(request, line_id)
         try:
-            add_payment(request.user.company, line.pk, request.data)
+            add_payment(company_of(request.user), line.pk, request.data)
         except ValidationError as exc:
             return invalid(exc)
         return Response(line_payments_payload(line), status=status.HTTP_201_CREATED)
@@ -445,6 +472,7 @@ class PayrollPaymentsView(APIView):
 
 class BudgetView(_OwnSiteView):
     """GET /api/sites/{id}/budget/  -- spent vs budget in USD, by kind and month; estimates and gaps listed apart"""
+    roles = {"GET": OFFICE}
 
     def get(self, request, pk):
         return Response(budget_payload(self.get_site(pk)))
@@ -453,29 +481,32 @@ class BudgetView(_OwnSiteView):
 class RateView(APIView):
     """GET /api/rates/{YYYY-MM}/  -- {"month", "uzs_per_usd" (null: not entered), "locked"}
     PUT /api/rates/{YYYY-MM}/  {"uzs_per_usd": 12800}  -- 409 once the month's payroll is closed"""
-    permission_classes = [IsCompany]
+    roles = {"GET": OFFICE, "PUT": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get(self, request, month):
         try:
             day = parse_month(month)
         except ValidationError as exc:
             return invalid(exc)
-        return Response(rate_payload(request.user.company, day))
+        return Response(rate_payload(company_of(request.user), day))
 
     def put(self, request, month):
         try:
             day = parse_month(month)
-            set_rate(request.user.company, day, request.data)
+            set_rate(company_of(request.user), day, request.data)
         except ValidationError as exc:
             return invalid(exc)
         except PayrollClosedError as exc:
             return closed(exc)
-        return Response(rate_payload(request.user.company, day))
+        return Response(rate_payload(company_of(request.user), day))
 
 
 class ExpenseListView(_OwnSiteView):
     """GET /api/sites/{id}/expenses/  -- the book, newest first
     POST /api/sites/{id}/expenses/  {"kind", "amount_uzs", "date" (default today), "note"}  -> 201, the updated book"""
+    roles = {"GET": OFFICE, "POST": OFFICE}
 
     def get(self, request, pk):
         return Response(expenses_payload(self.get_site(pk)))
@@ -491,6 +522,7 @@ class ExpenseListView(_OwnSiteView):
 
 class ExpenseDetailView(_OwnSiteView):
     """DELETE /api/sites/{id}/expenses/{eid}/  -- a wrong entry -> the updated book"""
+    roles = {"DELETE": OFFICE}
 
     def delete(self, request, pk, expense_id):
         site = self.get_site(pk)
@@ -508,10 +540,12 @@ class ExpenseDetailView(_OwnSiteView):
 class SupplierListView(APIView):
     """GET /api/suppliers/[?active=1|0]  -- the company's suppliers
     POST /api/suppliers/  {"name", "phone", "note"}  -> 201"""
-    permission_classes = [IsCompany]
+    roles = {"GET": OFFICE, "POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def get(self, request):
-        suppliers = Supplier.objects.filter(company=request.user.company)
+        suppliers = Supplier.objects.filter(company=company_of(request.user))
         active = request.query_params.get("active")
         if active in ("1", "0"):
             suppliers = suppliers.filter(is_active=active == "1")
@@ -519,7 +553,7 @@ class SupplierListView(APIView):
 
     def post(self, request):
         try:
-            supplier = add_supplier(request.user.company, request.data)
+            supplier = add_supplier(company_of(request.user), request.data)
         except ValidationError as exc:
             return invalid(exc)
         return Response(SupplierSerializer(supplier).data, status=status.HTTP_201_CREATED)
@@ -527,11 +561,13 @@ class SupplierListView(APIView):
 
 class SupplierDetailView(APIView):
     """PATCH /api/suppliers/{id}/  -- only the fields sent are changed"""
-    permission_classes = [IsCompany]
+    roles = {"PATCH": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def patch(self, request, supplier_id):
         try:
-            supplier = edit_supplier(request.user.company, supplier_id, request.data)
+            supplier = edit_supplier(company_of(request.user), supplier_id, request.data)
         except Supplier.DoesNotExist:
             raise Http404
         except ValidationError as exc:
@@ -541,13 +577,15 @@ class SupplierDetailView(APIView):
 
 class SupplierActiveView(APIView):
     """POST /api/suppliers/{id}/archive/  |  /api/suppliers/{id}/restore/"""
-    permission_classes = [IsCompany]
+    roles = {"POST": OFFICE}
+
+    permission_classes = [CompanyRole]
 
     def post(self, request, supplier_id, action):
         if action not in ("archive", "restore"):
             raise Http404
         try:
-            supplier = set_supplier_active(request.user.company, supplier_id, action == "restore")
+            supplier = set_supplier_active(company_of(request.user), supplier_id, action == "restore")
         except Supplier.DoesNotExist:
             raise Http404
         return Response(SupplierSerializer(supplier).data)
@@ -555,6 +593,7 @@ class SupplierActiveView(APIView):
 
 class OrderListView(_OwnSiteView):
     """GET /api/sites/{id}/orders/[?status=ordered|received|cancelled]  -- newest first"""
+    roles = {"GET": EVERYONE}
 
     def get(self, request, pk):
         wanted = request.query_params.get("status")
@@ -564,6 +603,7 @@ class OrderListView(_OwnSiteView):
 class MaterialOrdersView(_OwnSiteView):
     """POST /api/sites/{id}/materials/{mid}/orders/  {"supplier", "quantity", "price_usd", "expected_date", "note"}
     -> 201, the order"""
+    roles = {"POST": OFFICE}
 
     def post(self, request, pk, material_id):
         site = self.get_site(pk)
@@ -585,6 +625,10 @@ ORDER_ACTIONS = {
 class OrderActionView(_OwnSiteView):
     """POST /api/sites/{id}/orders/{oid}/receive/  {"date"} (default today)  |  .../cancel/
     -> the order; 409 if it already arrived or was cancelled"""
+
+    def allowed_roles(self, request):
+        # the foreman is the one who sees the delivery arrive; cancelling an order is the office's decision
+        return EVERYONE if self.kwargs.get("action") == "receive" else OFFICE
 
     def post(self, request, pk, order_id, action):
         if action not in ORDER_ACTIONS:

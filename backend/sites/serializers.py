@@ -77,3 +77,18 @@ class AdminSiteDetailSerializer(serializers.ModelSerializer):
 
 class RejectSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=MIN_REJECTION_REASON, max_length=2000)
+
+
+def member_row(member) -> dict:
+    """One staff account as the owner sees it on the team page (18.4). Never the password or its hash."""
+    return {
+        "id": member.pk,
+        "username": member.user.username,
+        "full_name": member.full_name,
+        "role": member.role,
+        "role_label": member.get_role_display(),
+        "sites": [{"id": s.pk, "name": s.name} for s in member.sites.order_by("name", "pk")],
+        "is_active": member.user.is_active,
+        "must_change_password": member.must_change_password,
+        "created_at": member.created_at.isoformat(),
+    }

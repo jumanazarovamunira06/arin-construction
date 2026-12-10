@@ -30,3 +30,9 @@ class User(AbstractUser):
     @property
     def is_platform_admin(self) -> bool:
         return self.role == self.Role.ADMIN
+
+    def end_sessions(self):
+        """Every refresh token of this account stops working at once (archive, password reset or change)."""
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+        for token in OutstandingToken.objects.filter(user=self):
+            BlacklistedToken.objects.get_or_create(token=token)

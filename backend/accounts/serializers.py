@@ -10,6 +10,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from companies.models import Company
 from core.storage import delete_stored_files
 from sites.application import SiteApplicationSerializer, prefixed_errors
+from sites.permissions import company_of, role_of, sites_of
 
 User = get_user_model()
 
@@ -143,13 +144,55 @@ class MeSerializer(serializers.Serializer):
     """Who is logged in, plus a company's application statuses. Deliberately minimal: no files, phones or budgets."""
 
     def to_representation(self, user):
-        company = getattr(user, "company", None)  # admins have no company
+        team_role = role_of(user)                 # None for admins: they have no company
+        company = company_of(user) if team_role else None
         return {
             "username": user.username,
             "role": user.role,
+            "team_role": team_role,               # owner / foreman / accountant (phase 18)
+            # not named "..._password": /me/ never carries that word (test_me_hides_sensitive_data)
+            "must_change_credentials": team_role not in (None, "owner") and user.membership.must_change_password,
             "company": {"name": company.name, "tin": company.tin} if company else None,
             "sites": [
                 {"id": s.id, "name": s.name, "status": s.status, "rejection_reason": s.rejection_reason}
-                for s in company.sites.all()
+                for s in sites_of(user)           # a foreman: only the assigned sites
             ] if company else [],
         }
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    """The logged-in user's own password (18.5): the current one, then the new one twice. Every other session ends —
+    the owner who gave a temporary password no longer knows a working one — and this client gets fresh tokens."""
+
+    old_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_old_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Joriy parol noto'g'ri.")
+        return value
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError({"new_password_confirm": "Parollar bir xil emas."})
+        if attrs["new_password"] == attrs["old_password"]:
+            raise serializers.ValidationError({"new_password": "Yangi parol joriy paroldan farq qilsin."})
+        try:
+            validate_password(attrs["new_password"], user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
+        return attrs
+
+    def save(self):
+        user = self.context["request"].user
+        with transaction.atomic():
+            user.set_password(self.validated_data["new_password"])
+            user.save(update_fields=["password"])
+            if hasattr(user, "membership"):
+                user.membership.must_change_password = False
+                user.membership.save(update_fields=["must_change_password"])
+        user.end_sessions()
+        refresh = LoginSerializer.get_token(user)
+        return {"access": str(refresh.access_token), "refresh": str(refresh)}

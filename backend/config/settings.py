@@ -211,4 +211,6 @@ REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'register': '10/hour',
     # a company's new / resubmitted site applications: each may upload files (disk), per user
     'site_application': '20/hour',
+    # changing one's own password checks the current one: the same guard as the login
+    'password_change': '5/min',
 }

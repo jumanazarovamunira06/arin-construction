@@ -3,6 +3,7 @@ applications (/api/sites/..., role == company)."""
 import mimetypes
 from pathlib import PurePath
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from rest_framework import generics, status
@@ -11,13 +12,15 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCompany, IsPlatformAdmin
+from accounts.permissions import IsPlatformAdmin
 
 from .application import NewSiteSerializer, application_payload, resubmit_site
 from .editing import changes_payload, details_payload, edit_site
-from .models import ConstructionSite, SiteAlreadyReviewed, SiteNotApproved, SiteNotRejected
-from .permissions import HasApprovedSite
-from .serializers import DOCUMENT_KINDS, AdminSiteDetailSerializer, AdminSiteListSerializer, RejectSerializer
+from .models import (CompanyMember, ConstructionSite, SiteAlreadyReviewed, SiteNotApproved, SiteNotRejected, add_member,
+                     edit_member, reset_member_password, set_member_active)
+from .permissions import OFFICE, CompanyRole, HasApprovedSite, company_of, sites_of
+from .serializers import (DOCUMENT_KINDS, AdminSiteDetailSerializer, AdminSiteListSerializer, RejectSerializer,
+                          member_row)
 
 
 class AdminSiteListView(generics.ListAPIView):
@@ -109,7 +112,7 @@ class AdminSiteRejectView(_ReviewView):
 class SiteApplicationCreateView(APIView):
     """POST /api/sites/ (multipart) — the company applies for another site; it waits for the admin as pending."""
 
-    permission_classes = [IsCompany]
+    permission_classes = [CompanyRole]
     parser_classes = [MultiPartParser, FormParser]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "site_application"     # shared with resubmission: one budget of uploads per user
@@ -117,7 +120,7 @@ class SiteApplicationCreateView(APIView):
     def post(self, request):
         serializer = NewSiteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(company=request.user.company)
+        serializer.save(company=company_of(request.user))
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -125,7 +128,7 @@ class SiteApplicationView(APIView):
     """GET /api/sites/{id}/application/ — the company's own application in any state, with its decisions.
     PUT (multipart) — fix a rejected one and send it again; documents not sent stay as they are."""
 
-    permission_classes = [IsCompany]
+    permission_classes = [CompanyRole]
     parser_classes = [MultiPartParser, FormParser]
     throttle_scope = "site_application"
 
@@ -134,12 +137,12 @@ class SiteApplicationView(APIView):
         return [ScopedRateThrottle()] if self.request.method == "PUT" else []
 
     def get(self, request, pk):
-        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=request.user.company)
+        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=company_of(request.user))
         return Response(application_payload(site))
 
     def put(self, request, pk):
         try:
-            site = resubmit_site(request.user.company, pk, request.data)
+            site = resubmit_site(company_of(request.user), pk, request.data)
         except SiteNotRejected as exc:
             label = ConstructionSite.Status(exc.status).label
             return Response({"detail": f"Faqat rad etilgan arizani tuzatib yuborish mumkin (holati: {label})."},
@@ -154,7 +157,7 @@ class _ApprovedOwnSiteView(APIView):
     permission_classes = [HasApprovedSite]
 
     def get_site(self, pk) -> ConstructionSite:
-        site = generics.get_object_or_404(ConstructionSite, pk=pk, company=self.request.user.company)
+        site = generics.get_object_or_404(sites_of(self.request.user), pk=pk)
         self.check_object_permissions(self.request, site)
         return site
 
@@ -163,6 +166,7 @@ class SiteDetailsView(_ApprovedOwnSiteView):
     """GET /api/sites/{id}/details/ — the editable values and what stays fixed.
     PATCH {"budget_usd"?, "deadline"?, "start_date"?, "floors"?, "total_area_m2"?, "name"?, "reason"} — takes effect at
     once and is recorded (phase 13); the answer is the fresh GET."""
+    roles = {"GET": OFFICE}
 
     def get(self, request, pk):
         return Response(details_payload(self.get_site(pk)))
@@ -170,7 +174,7 @@ class SiteDetailsView(_ApprovedOwnSiteView):
     def patch(self, request, pk):
         # edit_site checks the owner (404) and the status under the row lock, so no separate get_site() here
         try:
-            site, _ = edit_site(request.user.company, pk, request.data, request.user)
+            site, _ = edit_site(company_of(request.user), pk, request.data, request.user)
         except SiteNotApproved:   # an own site that is not approved: the same 403 as GET
             return Response({"detail": HasApprovedSite.message}, status=status.HTTP_403_FORBIDDEN)
         return Response(details_payload(site))
@@ -178,7 +182,60 @@ class SiteDetailsView(_ApprovedOwnSiteView):
 
 class SiteChangesView(_ApprovedOwnSiteView):
     """GET /api/sites/{id}/changes/ — the site's edits, newest first."""
+    roles = {"GET": OFFICE}
 
     def get(self, request, pk):
         return Response(changes_payload(self.get_site(pk)))
 
+
+
+class TeamListView(APIView):
+    """GET /api/team/ — the company's staff accounts (owner only, like everything below).
+    POST {"username", "full_name", "role": "foreman"|"accountant", "sites": [ids]} -> 201 + "temporary_password",
+    shown this once."""
+
+    permission_classes = [CompanyRole]
+
+    def get(self, request):
+        members = CompanyMember.objects.filter(company=company_of(request.user)).select_related("user")
+        return Response([member_row(m) for m in members.prefetch_related("sites")])
+
+    def post(self, request):
+        try:
+            member, password = add_member(company_of(request.user), request.data)
+        except DjangoValidationError as exc:
+            return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        return Response(member_row(member) | {"temporary_password": password}, status=status.HTTP_201_CREATED)
+
+
+class TeamMemberView(APIView):
+    """PATCH /api/team/{id}/ {"full_name"?, "role"?, "sites"?} — only the fields sent change."""
+
+    permission_classes = [CompanyRole]
+
+    def patch(self, request, member_id):
+        try:
+            member = edit_member(company_of(request.user), member_id, request.data)
+        except CompanyMember.DoesNotExist:
+            raise Http404
+        except DjangoValidationError as exc:
+            return Response(exc.message_dict, status=status.HTTP_400_BAD_REQUEST)
+        return Response(member_row(member))
+
+
+class TeamActionView(APIView):
+    """POST /api/team/{id}/archive/ | restore/ | reset-password/ (the last answers with a new "temporary_password")."""
+
+    permission_classes = [CompanyRole]
+
+    def post(self, request, member_id, action):
+        company = company_of(request.user)
+        try:
+            if action in ("archive", "restore"):
+                return Response(member_row(set_member_active(company, member_id, action == "restore")))
+            if action == "reset-password":
+                member, password = reset_member_password(company, member_id)
+                return Response(member_row(member) | {"temporary_password": password})
+        except CompanyMember.DoesNotExist:
+            pass
+        raise Http404
