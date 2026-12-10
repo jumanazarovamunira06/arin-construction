@@ -7,6 +7,7 @@ and asking for it by id is a plain 404 — its existence is not revealed.
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
+from django.db.models import Count
 from django.http import FileResponse, Http404
 from django.utils import timezone
 from rest_framework import generics, status
@@ -14,19 +15,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from sites.models import ConstructionSite
-from sites.permissions import EVERYONE, OFFICE, SITE_STAFF, CompanyRole, HasApprovedSite, company_of, sites_of
+from sites.permissions import (
+    EVERYONE, OFFICE, OWNER, SITE_STAFF, CompanyRole, HasApprovedSite, company_of, role_of, sites_of,
+)
 
 from .models import (
-    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
+    BimBuildingChoice, BimElement, BimEvidence, BimModel, BimStateError, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
     PayrollClosedError, PayrollLine, PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, add_expense,
-    add_material, add_payment, add_supplier, add_worker, cancel_order, close_month, delete_expense, delete_material,
+    add_material, add_payment, allowed_targets, add_supplier, add_worker, cancel_order, close_month, delete_expense, delete_material,
     delete_movement, edit_material, edit_supplier, edit_worker, parse_month, place_order, receive_order,
-    record_movement, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
+    record_inspection, record_movement, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
     set_supplier_active, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    SupplierSerializer, WorkerSerializer, attendance_sheet, bim_payload, budget_payload, building_choice_payload, expenses_payload,
+    SupplierSerializer, WorkerSerializer, attendance_sheet, bim_element_payload, bim_element_row, bim_payload, budget_payload, building_choice_payload, expenses_payload,
     floors_payload, line_payments_payload, material_history, materials_payload, order_row, orders_payload,
     payroll_payload, rate_payload,
     salary_history_payload, single_material, week_payload,
@@ -366,6 +369,75 @@ class BimFileView(_OwnSiteView):
             raise Http404
         response = FileResponse(bim.file.open("rb"), as_attachment=True, filename=f"bim-{pk}.ifc",
                                 content_type="application/octet-stream")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+
+# --- BIM elements and inspections (Faza 20) ----------------------------------------------------
+
+class _SiteBimView(_OwnSiteView):
+    def get_bim(self, pk) -> BimModel:
+        bim = BimModel.objects.filter(site=self.get_site(pk)).first()
+        if bim is None:
+            raise Http404
+        return bim
+
+
+class BimElementListView(_SiteBimView):
+    """GET /api/sites/{id}/bim/elements/  -> {"elements": [{global_id, ifc_type, name, floor, status, in_model}],
+    "summary": {status: count}} (elements in the current model only); 404 before the first upload"""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk):
+        elements = BimElement.objects.filter(bim=self.get_bim(pk))
+        summary = {s: 0 for s in BimElement.Status.values}
+        for row in elements.filter(in_model=True).values("status").annotate(n=Count("id")):
+            summary[row["status"]] = row["n"]
+        return Response({"elements": [bim_element_row(e) for e in elements], "summary": summary})
+
+
+class BimElementDetailView(_SiteBimView):
+    """GET /api/sites/{id}/bim/elements/{global_id}/  -> the element, its history and the caller's actions"""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk, global_id):
+        element = generics.get_object_or_404(BimElement, bim=self.get_bim(pk), global_id=global_id)
+        role = role_of(request.user)
+        targets = allowed_targets(element, role == OWNER) if role in SITE_STAFF else []
+        return Response(bim_element_payload(element, targets, role in SITE_STAFF))
+
+
+class BimInspectionView(_SiteBimView):
+    """POST /api/sites/{id}/bim/inspections/  global_ids (one or more), status, note, files (one element only)
+    -> 201 {"elements": [...]} — the changed elements; 409 when the status cannot change so. Completed / rejected
+    and reopening are the site owner's decision only."""
+    roles = {"POST": SITE_STAFF}
+
+    def post(self, request, pk):
+        bim = self.get_bim(pk)
+        data = request.data
+        ids = data.getlist("global_ids") if hasattr(data, "getlist") else data.get("global_ids")
+        try:
+            entries = record_inspection(bim, ids, request.user, data.get("status"), data.get("note", ""),
+                                        request.FILES.getlist("files"), may_decide=role_of(request.user) == OWNER)
+        except ValidationError as exc:
+            return invalid(exc)
+        except BimStateError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        return Response({"elements": [bim_element_row(e.element) for e in entries]}, status=status.HTTP_201_CREATED)
+
+
+class BimEvidenceFileView(_SiteBimView):
+    """GET /api/sites/{id}/bim/evidence/{evidence_id}/  -- an evidence file of this site's model"""
+    roles = {"GET": EVERYONE}
+
+    def get(self, request, pk, evidence_id):
+        evidence = generics.get_object_or_404(BimEvidence, pk=evidence_id, inspection__element__bim=self.get_bim(pk))
+        if not evidence.file.storage.exists(evidence.file.name):
+            raise Http404
+        response = FileResponse(evidence.file.open("rb"), as_attachment=True, filename=evidence.name)
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response

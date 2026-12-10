@@ -1,7 +1,8 @@
 from django.urls import path
 
 from .views import (
-    AttendanceView, AttendanceWeekView, BimFileView, BimView, BudgetView, CostRatesView, ExpenseDetailView,
+    AttendanceView, AttendanceWeekView, BimElementDetailView, BimElementListView, BimEvidenceFileView, BimFileView,
+    BimInspectionView, BimView, BudgetView, CostRatesView, ExpenseDetailView,
     ExpenseListView, FloorActionView, FloorListView, FloorProgressView, MaterialDetailView, MaterialListView,
     MaterialMovementsView, MaterialOrdersView, MovementDetailView, OrderActionView, OrderListView, OverviewView, PayrollCloseView, PayrollMonthView, PayrollPaymentsView,
     RateView, SupplierActiveView, SupplierDetailView, SupplierListView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
@@ -27,6 +28,10 @@ urlpatterns = [
     path("sites/<int:pk>/cost-rates/", CostRatesView.as_view(), name="site-cost-rates"),
     path("sites/<int:pk>/bim/", BimView.as_view(), name="site-bim"),
     path("sites/<int:pk>/bim/file/", BimFileView.as_view(), name="site-bim-file"),
+    path("sites/<int:pk>/bim/elements/", BimElementListView.as_view(), name="site-bim-elements"),
+    path("sites/<int:pk>/bim/elements/<str:global_id>/", BimElementDetailView.as_view(), name="site-bim-element"),
+    path("sites/<int:pk>/bim/inspections/", BimInspectionView.as_view(), name="site-bim-inspections"),
+    path("sites/<int:pk>/bim/evidence/<int:evidence_id>/", BimEvidenceFileView.as_view(), name="site-bim-evidence"),
     path("sites/<int:pk>/budget/", BudgetView.as_view(), name="site-budget"),
     path("sites/<int:pk>/expenses/", ExpenseListView.as_view(), name="site-expenses"),
     path("sites/<int:pk>/expenses/<int:expense_id>/", ExpenseDetailView.as_view(), name="site-expense"),

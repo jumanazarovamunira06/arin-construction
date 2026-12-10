@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, models, transaction
@@ -15,7 +16,7 @@ from django.utils import timezone
 
 from companies.models import PHONE_PATTERN, Company
 from core.storage import DocumentUploadPath
-from core.validators import IFC_SCHEMAS, validate_ifc
+from core.validators import IFC_SCHEMAS, validate_document, validate_ifc
 from sites.models import FLOORS_MAX, FLOORS_MIN, ConstructionSite
 
 from . import budget
@@ -1255,6 +1256,7 @@ def save_bim(site, upload, building_key=None) -> BimModel:
                        for s in building.storeys]
         try:
             bim.save()
+            sync_elements(bim, building)
         except Exception:
             if bim.file._committed and bim.file.name != old_name:   # _committed: this request wrote it to disk
                 bim.file.storage.delete(bim.file.name)   # the database rolls back, the disk does not
@@ -1274,6 +1276,212 @@ def _chosen_building(buildings, building_key):
     if len(buildings) == 1:
         return buildings[0]
     raise BimBuildingChoice(buildings)
+
+
+# --- BIM elements, inspections and evidence (Faza 20) ----------------------------------------------
+#
+# Every element of the model (with its IFC GlobalId) is a row, so a status and its history can hang on it. A new
+# upload of the model keeps the rows: elements are matched by GlobalId, an element missing from the new file stays
+# with its history but is marked "not in the model". The final word (completed / rejected) is always a person's:
+# only the site's owner gives it, nothing in the system sets it on its own.
+
+MAX_INSPECTION_NOTE = 2000
+MAX_EVIDENCE_FILES = 5
+MAX_BULK_ELEMENTS = 500
+
+
+class BimStateError(Exception):
+    """The change is not allowed from the element's current status (the API answers 409)."""
+
+
+class BimElement(models.Model):
+    class Status(models.TextChoices):
+        NOT_STARTED = "not_started", "Boshlanmagan"
+        IN_PROGRESS = "in_progress", "Jarayonda"
+        UNDER_REVIEW = "under_review", "Tekshiruvda"
+        COMPLETED = "completed", "Tugagan"
+        REJECTED = "rejected", "Rad etilgan"
+
+    bim = models.ForeignKey(BimModel, on_delete=models.CASCADE, related_name="elements")
+    global_id = models.CharField("GlobalId", max_length=64)
+    ifc_type = models.CharField("IFC turi", max_length=64)
+    name = models.CharField("nomi", max_length=255, blank=True)
+    floor = models.PositiveSmallIntegerField("qavat")   # the model's storey n = the site's floor n
+    in_model = models.BooleanField("hozirgi modelda", default=True)
+    status = models.CharField("holat", max_length=16, choices=Status.choices, default=Status.NOT_STARTED)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "BIM element"
+        verbose_name_plural = "BIM elementlar"
+        ordering = ["floor", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["bim", "global_id"], name="bim_element_unique_global_id"),
+            models.CheckConstraint(condition=Q(status__in=["not_started", "in_progress", "under_review", "completed",
+                                                           "rejected"]), name="bim_element_status_valid"),
+            models.CheckConstraint(condition=~Q(global_id=""), name="bim_element_has_global_id"),
+        ]
+
+    def __str__(self):
+        return f"{self.name or self.ifc_type} ({self.global_id})"
+
+
+# (from, to) -> who may: "staff" = the owner and the site's foreman; "owner" = the site's owner only.
+# "owner+note" also needs a note: a rejection or a reopened element must say why. Plain strings: the status read
+# from the database is a str, and an enum member is not a safe dictionary key for it.
+TRANSITIONS = {
+    ("not_started", "in_progress"): "staff",
+    ("in_progress", "under_review"): "staff",
+    ("rejected", "in_progress"): "staff",
+    ("under_review", "completed"): "owner",
+    ("under_review", "rejected"): "owner+note",
+    ("completed", "in_progress"): "owner+note",
+}
+
+
+class BimInspection(models.Model):
+    """One entry of an element's history: a status change or a note (with evidence), who wrote it and when."""
+
+    element = models.ForeignKey(BimElement, on_delete=models.CASCADE, related_name="inspections")
+    previous_status = models.CharField(max_length=16, choices=BimElement.Status.choices)
+    status = models.CharField(max_length=16, choices=BimElement.Status.choices)
+    note = models.TextField(blank=True)
+    # PROTECT: whoever wrote it stays on record (archive the account instead of deleting it), as with SiteChange
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bim_inspections")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "BIM tekshiruv"
+        verbose_name_plural = "BIM tekshiruvlar"
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=~Q(status="rejected") | Q(note__regex=r"\S"),
+                                   name="bim_inspection_rejection_has_note"),
+        ]
+
+
+class BimEvidence(models.Model):
+    """A photo or document attached to an inspection entry; served only through the API, never as a public link."""
+
+    inspection = models.ForeignKey(BimInspection, on_delete=models.CASCADE, related_name="evidence")
+    file = models.FileField("fayl", upload_to=DocumentUploadPath("bim-evidence"), validators=[validate_document])
+    name = models.CharField("asl nomi", max_length=255)   # shown to people only; the stored name is random
+    size = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "BIM dalil"
+        verbose_name_plural = "BIM dalillar"
+        ordering = ["id"]
+
+
+def sync_elements(bim: BimModel, building) -> None:
+    """The model's elements as rows (called inside save_bim's transaction). Matched by GlobalId: a known element
+    keeps its status and history (its type, name and floor follow the file); a new one starts "not started"; one
+    no longer in the file is kept and marked in_model=False. A GlobalId repeated in a broken file counts once."""
+    seen: dict[str, tuple] = {}
+    for number, storey in enumerate(building.storeys, start=1):
+        for item in storey.items:
+            if len(item.key) <= 64:
+                seen.setdefault(item.key, (item.ifc_type[:64], item.name[:255], number))
+    existing = {e.global_id: e for e in BimElement.objects.filter(bim=bim)}
+    changed, new = [], []
+    for key, (ifc_type, name, number) in seen.items():
+        element = existing.get(key)
+        if element is None:
+            new.append(BimElement(bim=bim, global_id=key, ifc_type=ifc_type, name=name, floor=number))
+        elif (element.ifc_type, element.name, element.floor, element.in_model) != (ifc_type, name, number, True):
+            element.ifc_type, element.name, element.floor, element.in_model = ifc_type, name, number, True
+            changed.append(element)
+    for key, element in existing.items():
+        if key not in seen and element.in_model:
+            element.in_model = False
+            changed.append(element)
+    BimElement.objects.bulk_create(new, batch_size=1000)
+    BimElement.objects.bulk_update(changed, ["ifc_type", "name", "floor", "in_model", "updated_at"], batch_size=1000)
+
+
+def record_inspection(bim: BimModel, global_ids, author, status, note="", files=(), may_decide=False):
+    """Writes one history entry on each of the given elements and moves them to `status` (the same status: a note
+    or evidence only). may_decide: the author is the site's owner (completed / rejected / reopen). All or nothing:
+    one element that cannot change refuses the whole request. Returns the entries."""
+    ids = global_ids if isinstance(global_ids, list) else []
+    ids = list(dict.fromkeys(i for i in ids if isinstance(i, str) and i))
+    if not ids:
+        raise ValidationError({"global_ids": ["Elementni tanlang."]})
+    if len(ids) > MAX_BULK_ELEMENTS:
+        raise ValidationError({"global_ids": [f"Bir martada ko'pi bilan {MAX_BULK_ELEMENTS} ta element."]})
+    if status not in BimElement.Status.values:
+        raise ValidationError({"status": ["Holatni ro'yxatdan tanlang."]})
+    note = note.strip() if isinstance(note, str) else ""
+    if len(note) > MAX_INSPECTION_NOTE:
+        raise ValidationError({"note": [f"Izoh ko'pi bilan {MAX_INSPECTION_NOTE} belgi."]})
+    files = list(files)
+    if files and len(ids) > 1:
+        raise ValidationError({"files": ["Dalil fayli bitta elementga biriktiriladi."]})
+    if len(files) > MAX_EVIDENCE_FILES:
+        raise ValidationError({"files": [f"Ko'pi bilan {MAX_EVIDENCE_FILES} ta fayl."]})
+    for upload in files:
+        try:
+            validate_document(upload)
+        except ValidationError as exc:
+            raise ValidationError({"files": [f"{upload.name}: {m}" for m in exc.messages]}) from None
+
+    written = []   # files this request put on disk: removed again if the database rolls back
+    try:
+        with transaction.atomic():
+            elements = list(BimElement.objects.select_for_update().filter(bim=bim, global_id__in=ids).order_by("id"))
+            if len(elements) != len(ids):
+                raise ValidationError({"global_ids": ["Element modelda topilmadi."]})
+            for element in elements:
+                _check_transition(element, status, note, bool(files), may_decide, single=len(ids) == 1)
+            entries = []
+            now = timezone.now()
+            for element in elements:
+                entries.append(BimInspection.objects.create(
+                    element=element, previous_status=element.status, status=status, note=note, author=author,
+                    created_at=now))
+                if element.status != status:
+                    element.status = status
+                    element.save(update_fields=["status", "updated_at"])
+            for upload in files:
+                evidence = BimEvidence(inspection=entries[0], name=(upload.name or "fayl")[-255:], size=upload.size)
+                evidence.file.save(upload.name, upload, save=False)
+                written.append(evidence.file.name)
+                evidence.save()
+    except Exception:
+        for name in written:
+            BimEvidence.file.field.storage.delete(name)
+        raise
+    return entries
+
+
+def allowed_targets(element: BimElement, may_decide: bool) -> list[str]:
+    """The statuses this person may move the element to now (the page shows only these buttons)."""
+    if not element.in_model:
+        return []
+    return [to for (frm, to), rule in TRANSITIONS.items()
+            if frm == element.status and (rule == "staff" or may_decide)]
+
+
+def _check_transition(element: BimElement, status: str, note: str, has_files: bool, may_decide: bool,
+                      single: bool) -> None:
+    label = element.name or element.global_id
+    if not element.in_model:
+        raise BimStateError(f"«{label}» hozirgi modelda yo'q: uning holatini o'zgartirib bo'lmaydi.")
+    if element.status == status and not single:   # a group moves together; a note alone is for one element
+        raise BimStateError(f"«{label}» allaqachon «{element.get_status_display()}» holatida.")
+    if element.status == status:
+        if not note and not has_files:
+            raise ValidationError({"note": ["Izoh yozing yoki dalil faylini biriktiring."]})
+        return
+    rule = TRANSITIONS.get((element.status, status))
+    target = BimElement.Status(status).label
+    if rule is None:
+        raise BimStateError(f"«{label}» «{element.get_status_display()}» holatida: uni «{target}» ga o'tkazib bo'lmaydi.")
+    if rule.startswith("owner") and not may_decide:
+        raise BimStateError(f"«{target}» qarorini faqat ob'ekt egasi qabul qiladi.")
+    if rule.endswith("+note") and not note:
+        raise ValidationError({"note": ["Sababini izohda yozing."]})
 
 
 # --- payroll (Faza 10) -----------------------------------------------------------------------

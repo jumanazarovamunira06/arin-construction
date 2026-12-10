@@ -241,6 +241,49 @@ def bim_payload(bim) -> dict:
     }}
 
 
+def bim_element_row(element) -> dict:
+    """One element as the 3D view colours it (20.3)."""
+    return {
+        "global_id": element.global_id,
+        "ifc_type": element.ifc_type,
+        "name": element.name,
+        "floor": element.floor,
+        "status": element.status,
+        "in_model": element.in_model,
+    }
+
+
+def _author(user) -> dict:
+    """Who wrote a history entry: a staff member by name and role, the owner as the company's owner."""
+    member = getattr(user, "membership", None)
+    if member is not None:
+        return {"name": member.full_name, "role": member.get_role_display()}
+    return {"name": user.username, "role": "Ob'ekt egasi"}
+
+
+def bim_inspection_row(entry) -> dict:
+    return {
+        "id": entry.pk,
+        "previous_status": entry.previous_status,
+        "status": entry.status,
+        "note": entry.note,
+        "author": _author(entry.author),
+        "created_at": entry.created_at.isoformat(),
+        # the stored path is never sent: a file is fetched through .../bim/evidence/{id}/
+        "evidence": [{"id": e.pk, "name": e.name, "size": e.size} for e in entry.evidence.all()],
+    }
+
+
+def bim_element_payload(element, targets: list[str], may_note: bool) -> dict:
+    """An element with its history (oldest first) and what the caller may do with it now."""
+    entries = element.inspections.select_related("author__membership").prefetch_related("evidence")
+    return {
+        **bim_element_row(element),
+        "history": [bim_inspection_row(e) for e in entries],
+        "actions": {"statuses": targets, "note": may_note and element.in_model},
+    }
+
+
 def building_choice_payload(buildings) -> dict:
     return {
         "building": [f"Faylda {len(buildings)} ta bino bor: shu ob'ekt qaysi biri ekanini tanlang."],

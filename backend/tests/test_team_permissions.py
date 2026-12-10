@@ -90,6 +90,8 @@ def routes(site):
         ("POST", f"{s}/orders/{NONE}/receive/", EVERYONE), ("POST", f"{s}/orders/{NONE}/cancel/", OFFICE),
         ("GET", f"{s}/overview/", OFFICE), ("GET", f"{s}/cost-rates/", OFFICE), ("PUT", f"{s}/cost-rates/", OFFICE),
         ("GET", f"{s}/bim/", EVERYONE), ("PUT", f"{s}/bim/", OWNER), ("GET", f"{s}/bim/file/", EVERYONE),
+        ("GET", f"{s}/bim/elements/", EVERYONE), ("GET", f"{s}/bim/elements/NOPE/", EVERYONE),
+        ("POST", f"{s}/bim/inspections/", SITE_STAFF), ("GET", f"{s}/bim/evidence/{NONE}/", EVERYONE),
         ("GET", f"{s}/budget/", OFFICE), ("GET", f"{s}/expenses/", OFFICE), ("POST", f"{s}/expenses/", OFFICE),
         ("DELETE", f"{s}/expenses/{NONE}/", OFFICE),
         ("GET", "/api/workers/", EVERYONE), ("POST", "/api/workers/", OFFICE),

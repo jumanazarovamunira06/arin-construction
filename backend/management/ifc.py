@@ -20,11 +20,21 @@ class IfcError(ValueError):
 
 
 @dataclass
+class Element:
+    key: str            # IFC GlobalId: how the element is found again in a later version of the model (20.1)
+    ifc_type: str       # e.g. "IFCWALL"
+    name: str
+
+
+@dataclass
 class Storey:
     name: str
     elevation: float | None
     step_id: int | None = None   # the storey's #n in the file: the 3D viewer finds its elements by it (17.4)
     elements: dict[str, int] = field(default_factory=dict)   # category -> count, see CATEGORIES
+    # every element of the storey with its GlobalId, parts of an assembled element (IfcStair -> its flights)
+    # included: the counts above stay what they were, a list of what can be tracked one by one (20.1)
+    items: list[Element] = field(default_factory=list)
 
 
 @dataclass
@@ -75,31 +85,40 @@ def read_ifc(data: bytes) -> IfcModel:
         raise IfcError(BROKEN)
     schema = schema_match.group(1).decode("ascii", "replace").strip().upper()
 
-    types, needed = _entities(text, start.end())
-    buildings = _buildings(types, needed)
+    text, types, starts, needed = _entities(text, start.end())
+    buildings = _buildings(types, needed, lambda entity: _body(text, starts[entity]))
     if not buildings:
         raise IfcError("Faylda birorta ham qavat (IfcBuildingStorey) topilmadi.")
     return IfcModel(schema=schema, buildings=buildings)
 
 
-def _entities(text: str, pos: int) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
-    """id -> type for every entity; id -> (type, raw body) only for the four types that are read further."""
+def _entities(text: str, pos: int):
+    """(text, id -> type and id -> start for every entity, id -> (type, raw body) for the four types read further).
+
+    Only an entity's start is kept for the rest — an int, not its text — so a large file is not held twice;
+    the few bodies needed later (the elements' GlobalId and name) are read again from there."""
     if "/*" in text:   # comments are rare in exports; strip them (keeping strings, which may contain "/*")
         text = text[:pos] + _COMMENT_OR_STRING.sub(_blank_comment, text[pos:])
     types: dict[int, str] = {}
+    starts: dict[int, int] = {}
     needed: dict[int, tuple[str, str]] = {}
     while True:
         match = _ENTITY.match(text, pos)
         if not match:
             if _END.match(text, pos):
-                return types, needed
+                return text, types, starts, needed
             line = text.count("\n", 0, _SPACE.match(text, pos).end()) + 1
             raise IfcError(f"IFC fayl buzilgan: {line}-qator atrofida tushunarsiz yozuv.")
         entity_id, entity_type, body = int(match.group(1)), match.group(2).upper(), match.group(3)
         types[entity_id] = entity_type
+        starts[entity_id] = match.start()
         if entity_type in _NEEDED:
             needed[entity_id] = (entity_type, body)
         pos = match.end()
+
+
+def _body(text: str, start: int) -> str:
+    return _ENTITY.match(text, start).group(3)
 
 
 def _blank_comment(match: re.Match) -> str:
@@ -107,17 +126,19 @@ def _blank_comment(match: re.Match) -> str:
     return match.group(1) or "\n" * match.group(0).count("\n") or " "
 
 
-def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]]) -> list[Building]:
-    attrs = {i: _args(body) for i, (_, body) in needed.items()}
+def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]], body) -> list[Building]:
+    attrs = {i: _args(raw) for i, (_, raw) in needed.items()}
     of_type = {t: [i for i, (kind, _) in needed.items() if kind == t] for t in _NEEDED}
 
     parent: dict[int, int] = {}        # child -> parent along IfcRelAggregates (site > building > storey > space)
+    parts_of: dict[int, list[int]] = {}   # the other way round: an assembled element -> its parts
     for rel in of_type["IFCRELAGGREGATES"]:
         whole, parts = _at(attrs[rel], 4), _at(attrs[rel], 5)
         if isinstance(whole, _Ref) and isinstance(parts, list):
             for part in parts:
                 if isinstance(part, _Ref):
                     parent[part] = whole
+                    parts_of.setdefault(whole, []).append(part)
 
     def nearest(entity: int, wanted: str) -> int | None:
         seen = set()
@@ -140,6 +161,7 @@ def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]]) -> lis
             if isinstance(element, _Ref) and element in types:
                 category = _category(types[element])
                 counts[category] = counts.get(category, 0) + 1
+                _collect(element, types, parts_of, body, storeys[storey].items, set())
 
     building_ids = of_type["IFCBUILDING"]
     by_building: dict[int | None, list[int]] = {}
@@ -162,6 +184,19 @@ def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]]) -> lis
             name = _text(_at(attrs[owner], 2)) or _text(_at(attrs[owner], 7)) or f"Bino #{owner}"
         result.append(Building(key=key, name=name, storeys=[storeys[i] for i in ordered]))
     return result
+
+
+def _collect(entity: int, types, parts_of, body, items: list[Element], seen: set) -> None:
+    """The element and, under it, its parts. One without a GlobalId cannot be tracked and is left out."""
+    if entity in seen or entity not in types:
+        return
+    seen.add(entity)
+    args = _args(body(entity))
+    key = _text(_at(args, 0))
+    if key:
+        items.append(Element(key=key, ifc_type=types[entity], name=_text(_at(args, 2))))
+    for part in parts_of.get(entity, ()):
+        _collect(part, types, parts_of, body, items, seen)
 
 
 def _storey_name(args: list, entity_id: int) -> str:
