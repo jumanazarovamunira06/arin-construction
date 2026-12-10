@@ -10,6 +10,18 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 17 — haqiqiy IFC geometriyasi)
+- "BIM" sahifasida "Haqiqiy 3D model": IFC fayldagi devor, ustun, plita va to'sinlar haqiqiy shaklda; rang — qavat holati (reja / jarayonda / to'xtatilgan / qabul qilingan).
+- Aylantirish va yaqinlashtirish (sichqoncha yoki barmoq), qavat filtri (hammasi / N-qavatgacha / faqat N), elementni bosib turi, nomi va qavat holatini ko'rish, "Ko'rinishni tiklash".
+- Kutubxonalar loyiha ichida (`three.js`, `web-ifc`; litsenziyalar `frontend/licenses/` da) va faqat "3D modelni ochish" bosilganda yuklanadi; sxematik 3D zaxira sifatida qoladi.
+- Geometriyali namuna `samples/geometriya_bino.ifc` va uning generatori.
+
+### Changed
+- BIM model qavatlari STEP id'sini saqlaydi (migratsiya `0015` bor modellarni faylidan to'ldiradi).
+
+### Security
+- CSP: `script-src 'self' 'wasm-unsafe-eval'` — faqat WebAssembly ruxsat etildi, JS `eval` hamon taqiqlangan.
+
 ### Added (Faza 16 — material buyurtmalari va yetkazib beruvchilar)
 - Yetkazib beruvchilar (kompaniya bo'yicha umumiy): qo'shish, tahrirlash, arxivlash; API `/api/suppliers/`.
 - Material sahifasidan buyurtma berish (yetkazib beruvchi, miqdor, narx, kutilgan sana); "Buyurtmalar" bo'limi: ochiq / kelgan / bekor qilingan, kechikkanlari qizil.

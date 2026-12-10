@@ -51,6 +51,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-09 15:00 — 19:30 | Faza 14 | Brauzer testidan keyingi tuzatishlar: qavat faqat 100% da qabul, admin manzili `.env` dan, davomat boshlanishdan oldin emas, ishchi ismida `<` `>` yo'q, ro'yxatdan o'tish formasi, o'zbekcha 404 va validatsiya xabarlari |
 | 2026-12-09 20:30 — 22:17 | Faza 15 | Dizaynni yangilash (faqat ko'rinish): dizayn tizimi, Inter va Lucide loyiha ichida, yangi qobiq, sahifalar |
 | 2026-12-09 22:55 — 2026-12-10 | Faza 16 | Material buyurtmalari: `Supplier`, `PurchaseOrder`, qoidalar (qulf bilan "Keldi"), API, budjetda kutilayotgan xarajat, tavsiyalar, "Buyurtmalar" bo'limi |
+| 2026-12-10 08:51 — 2026-12-10 | Faza 17 | Haqiqiy IFC geometriyasi: `three.js` + `web-ifc` loyiha ichida, CSP `wasm-unsafe-eval`, qavat `step_id`, brauzerdagi 3D ko'ruvchi |
 
 ## Fayllar tarixi
 
@@ -269,6 +270,18 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F209 | `backend/tests/test_orders_api.py` | 2026-12-10 08:24 | Faza 16 (16.4) | Write | ACTIVE |
 | F210 | `backend/tests/test_order_budget.py` | 2026-12-10 08:26 | Faza 16 (16.5) | Write | ACTIVE |
 | F211 | `frontend/js/pages/orders.js` | 2026-12-10 08:28 | Faza 16 (16.6) | Write | ACTIVE |
+| F212 | `frontend/vendor/three/three.module.js` | 2026-12-10 08:51 | Faza 17 (17.1) | Yuklab olindi (npm three 0.187.0) | ACTIVE |
+| F213 | `frontend/vendor/three/three.core.js` | 2026-12-10 08:51 | Faza 17 (17.1) | Yuklab olindi (npm three 0.187.0) | ACTIVE |
+| F214 | `frontend/vendor/three/OrbitControls.js` | 2026-12-10 08:51 | Faza 17 (17.1) | Yuklab olindi (npm three 0.187.0), import qatori o'zgartirildi | ACTIVE |
+| F215 | `frontend/vendor/web-ifc/web-ifc-api.js` | 2026-12-10 08:51 | Faza 17 (17.1) | Yuklab olindi (npm web-ifc 0.0.81) | ACTIVE |
+| F216 | `frontend/vendor/web-ifc/web-ifc.wasm` | 2026-12-10 08:51 | Faza 17 (17.1) | Yuklab olindi (npm web-ifc 0.0.81) | ACTIVE |
+| F217 | `frontend/licenses/THREE-MIT.txt` | 2026-12-10 08:51 | Faza 17 (17.1) | npm paketidan | ACTIVE |
+| F218 | `frontend/licenses/WEB-IFC-MPL-2.0.md` | 2026-12-10 08:51 | Faza 17 (17.1) | npm paketidan | ACTIVE |
+| F219 | `backend/management/migrations/0015_bim_storey_step_ids.py` | 2026-12-10 09:06 | Faza 17 (17.4) | Write (RunPython) | ACTIVE |
+| F220 | `backend/tests/test_bim_step_ids.py` | 2026-12-10 09:07 | Faza 17 (17.4) | Write | ACTIVE |
+| F221 | `samples/generate_geometry_ifc.py` | 2026-12-10 09:08 | Faza 17 (17.3) | Write | ACTIVE |
+| F222 | `samples/geometriya_bino.ifc` | 2026-12-10 09:08 | Faza 17 (17.3) | generate_geometry_ifc.py | ACTIVE |
+| F223 | `frontend/js/pages/site-bim-viewer.js` | 2026-12-10 09:17 | Faza 17 (17.5) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -336,3 +349,6 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C051 | 2026-12-09 | 16.1–16.3 | `management/models.py`, `management/admin.py` | `Supplier`, `PurchaseOrder`, `OrderStateError`; `add_supplier` / `edit_supplier` / `set_supplier_active`, `place_order` / `receive_order` / `cancel_order`; `_save_material` → umumiy `_save_named`; `delete_movement` / `delete_material` buyurtmani hisobga oladi | D29 |
 | C052 | 2026-12-10 | 16.4–16.5 | `management/views.py`, `urls.py`, `serializers.py`, `budget.py`, `models.py` (`budget_of`), `recommendations.py` | Yetkazib beruvchi va buyurtma API; `from_order`; budjetda `ordered_usd`, `over_with_orders`; tavsiyalar `orders_overdue`, `budget_orders_over`, "buyurtma kutilmoqda" | D29 |
 | C053 | 2026-12-10 | 16.6 | `pages/orders.js`, `pages/material.js`, `pages/budget.js`, `router.js`, `app.js`, `session.js`, `icons.js`, `css/app.css` | "Buyurtmalar" bo'limi, buyurtma berish formasi, "Buyurtmadan" belgisi, kutilayotgan xarajat, `truck` ikonkasi | D29 |
+| C054 | 2026-12-10 | 17.2 | `config/views.py`, `tests/test_frontend.py` | CSP `script-src` ga `'wasm-unsafe-eval'`; kutubxonalar, import va wasm MIME testlari | D30 |
+| C055 | 2026-12-10 | 17.4 | `management/ifc.py`, `management/models.py` (`save_bim`), `tests/test_bim_rules.py`, `tests/test_bim_api.py` | `Storey.step_id`; saqlangan qavatlarda `step_id` (kutilgan lug'atlarga qo'shildi) | D30 |
+| C056 | 2026-12-10 | 17.5–17.6 | `pages/site-bim.js`, `css/app.css` | "Haqiqiy 3D model" kartasi sxemadan oldin; ko'ruvchi asboblari, canvas, telefon; `select` umumiy input stilida | D30 |

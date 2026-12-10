@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 16 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
+**Hozirgi vazifa:** Faza 17 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
 
 
 
@@ -31,7 +31,8 @@ Faza 13 — Tasdiqlangan ob'ektni tahrirlash  TESTED AND PASSED
 Faza 14 — Brauzer testidan keyingi tuzatishlar  TESTED AND PASSED
 Faza 15 — Dizaynni yangilash (faqat ko'rinish)  TESTED AND PASSED
 Faza 16 — Material buyurtmalari va yetkazib beruvchilar  TESTED AND PASSED
-Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
+Faza 17 — Haqiqiy IFC geometriyasi (3D)      TESTED AND PASSED
+Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
 ---
@@ -531,6 +532,31 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-09):
 | 16.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_16.js`, 34 ta): kam qoldi → xato sana maydon ostida → buyurtma → "buyurtma kutilmoqda" → Buyurtmalar (kechikkan belgisi, jami 2 210 $) → budjetda kutilayotgan, sarflangan o'zgarmagan → "Keldi" → qoldiq 1 → 21 t, kirim "Buyurtmadan" → kechikkanini bekor qilish → yetkazib beruvchi: telefon xatosi, qo'shish, arxivlash → raqib nomi 4 ta sahifada yo'q, raqib ob'ekti "Ob'ekt topilmadi." → 320 / 360 / 390 px da siljish 0 → JS xatosi yo'q. Regressiya brauzerda: 7D.4, 7D.5, 11.10 (17) — FAIL yo'q. To'liq to'plam **1533 passed** | TESTED AND PASSED |
 
 Ma'lum cheklovlar (16): xato "keldi" ni qaytarib bo'lmaydi (tuzatish — "ishlatildi" yozuvi); qisman yetkazish yo'q (Q3).
+
+---
+
+## Faza 17 — Haqiqiy IFC geometriyasi (3D)
+
+Nima uchun: Faza 9 dagi 3D — sxematik qutilar (D21 cheklovi). Foydalanuvchi modelning haqiqiy shaklini (devor,
+ustun, plita) qavat holati ranglari bilan ko'rishni so'radi (2026-12-10, "Haqiqiy IFC geometriyasi").
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-10):
+- **Q1:** IFC brauzerda o'qiladi (`web-ifc`, WebAssembly) va `three.js` bilan chiziladi; kutubxonalar loyiha ichida (`frontend/vendor/`, CDN yo'q).
+- **Q2:** 3D faqat tugma bosilganda yuklanadi (~10 MB); sxematik SVG zaxira sifatida sahifada qoladi.
+- **Q3:** fayl mavjud `/api/sites/{id}/bim/file/` dan olinadi — yangi API yo'q.
+- **Q4:** doiradan tashqarida: gzip, xossalar jadvali, o'lchash, kesim.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 17.1 | Kutubxonalar loyiha ichiga: `three` 0.187.0 (r187) (`three.module.js`, `three.core.js`, `OrbitControls.js`), `web-ifc` 0.0.81 (`web-ifc-api.js`, `web-ifc.wasm`), litsenziyalar (MIT, MPL-2.0) | npm tarball'laridan, sha256 yozib olindi; `OrbitControls` dagi `'three'` importi `'./three.module.js'` ga (import map inline skript talab qiladi — CSP taqiqlaydi); `test_frontend.py`: fayllar joyida, import loyiha ichidan | TESTED AND PASSED |
+| 17.2 | CSP: `script-src 'self' 'wasm-unsafe-eval'`; `.wasm` → `application/wasm` | `'unsafe-eval'` yo'q (oddiy `eval` taqiqlangan qoladi); wasm to'g'ri MIME bilan beriladi (`test_frontend.py`) | TESTED AND PASSED |
+| 17.3 | Spike: geometriyali namuna `samples/geometriya_bino.ifc` (generator `generate_geometry_ifc.py`: 5 qavat × 22 element) | Brauzerda 110 element, 1320 uchburchak, CSP buzilishi yo'q. Topildi: avvalgi namunalarda geometriya yo'q; STEP'da inline yozuv va `'` belgisi xato beradi → generator tuzatildi | TESTED AND PASSED |
+| 17.4 | Backend: modelda qavatning STEP id'si (`step_id`), migratsiya `0015_bim_storey_step_ids` (bor modellar faylidan to'ldiriladi) | O'quvchi id beradi; saqlanadi; ko'p binoli faylda tanlangan bino; migratsiya: to'ldiradi / fayl yo'q bo'lsa o'tkazib yuboradi / orqaga qaytadi (`tests/test_bim_step_ids.py`, 8 ta); BIM regressiya — 97 passed; dev bazadagi bitta model to'ldirildi | TESTED AND PASSED |
+| 17.5 | Ko'ruvchi (`pages/site-bim-viewer.js`): tugma bilan yuklash, aylantirish / yaqinlashtirish, rang — qavat holati (4D), boshqa sahifaga o'tganda xotira bo'shatiladi, xato bo'lsa tushunarli xabar va sxema qoladi | Brauzer tekshiruvida topilib tuzatildi: kamera binoni noto'g'ri ko'rsatardi (chegara qutisi joylashuv matritsasidan oldin olingan → `scene.updateMatrixWorld`), shuning uchun element bosilmas edi | TESTED AND PASSED |
+| 17.6 | Qavat filtri (hammasi / N-qavatgacha / faqat N), elementni bosish → turi, nomi, qavati, holati; "Ko'rinishni tiklash"; afsona; telefon | Topildi va tuzatildi: filtr `select`lari stilsiz edi; 3D panel sxemaning `iso-details` class'ini qayta ishlatgani uchun 9.8 brauzer testi buzildi → o'z class'i `bim-viewer-details` | TESTED AND PASSED |
+| 17.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_17.js`, 18 ta): kutubxonalar bosilgunga qadar yuklanmaydi → 110 element → bosilgan element tafsiloti → filtrlar 22 / 66 / 110 → sahifadan chiqqanda canvas qolmaydi → "Qavatlar" da 2-qavat to'xtatildi → 3D da u "To'xtatilgan" va qizil (skrinshot) → geometriyasiz model: xabar, sxema qoladi → raqib modeli: sahifa "Ob'ekt topilmadi.", fayl 404 → 360 px da siljish 0 → JS / CSP xatosi yo'q. Regressiya brauzerda: 9.8 (11), 15 BIM (6) — FAIL yo'q. To'liq to'plam **1551 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (17): katta modelda har bir geometriya alohida mesh (birlashtirish yo'q) — minglab elementda sekinlashishi mumkin; kutubxonalar ~10 MB, gzip'siz (bir marta yuklanadi, keyin brauzer keshida); `step_id` siz eski model (fayli o'qilmagan) qayta yuklanishi kerak — sahifa buni aytadi; WebGL yo'q brauzerda faqat sxema.
 
 ---
 

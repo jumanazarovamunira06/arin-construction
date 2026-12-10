@@ -77,7 +77,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1533 ta; testlarda tez parol hasheri — conftest.py)
+│   └── tests/                    pytest testlari (1551 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -89,6 +89,7 @@ arin-project/
 │       ├── test_materials.py, test_material_rules.py, test_materials_api.py         7D
 │       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
 │       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
+│       ├── test_bim_step_ids.py                   Faza 17: qavat STEP id'lari va migratsiya 0015
 │       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
 │       ├── test_exchange_rate.py, test_movement_price.py, test_site_expense.py, test_site_payroll.py,
@@ -101,7 +102,10 @@ arin-project/
 │   ├── favicon.svg
 │   ├── css/app.css               Butun ko'rinish (Faza 15): ranglar / oraliqlar tokenlari, tungi mavzu, komponentlar, sahifalar, telefon (inline style yo'q — CSP)
 │   ├── fonts/InterVariable.woff2 Inter shrifti (loyiha ichida, CDN yo'q)
-│   ├── licenses/                 INTER-OFL.txt (shrift litsenziyasi), LUCIDE.txt (ikonkalar litsenziyasi)
+│   ├── licenses/                 INTER-OFL.txt (shrift), LUCIDE.txt (ikonkalar), THREE-MIT.txt, WEB-IFC-MPL-2.0.md (3D kutubxonalar)
+│   ├── vendor/                   Faza 17: loyiha ichidagi 3D kutubxonalar (CDN yo'q, faqat tugma bosilganda yuklanadi)
+│   │   ├── three/                three.module.js, three.core.js (r187), OrbitControls.js (import nisbiy yo'lga — CSP)
+│   │   └── web-ifc/              web-ifc-api.js, web-ifc.wasm (0.0.81) — IFC geometriyasini brauzerda o'qiydi
 │   └── js/
 │       ├── app.js                Kirish nuqtasi: qobiq, sessiya, router
 │       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
@@ -129,13 +133,14 @@ arin-project/
 │           ├── site-details.js       "Ma'lumotlar": tasdiqlangan ob'ektni tahrirlash (sabab bilan), o'zgarishlar tarixi, o'zgarmaydigan ma'lumotlar
 │           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
 │           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
-│           └── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti
+│           ├── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti (zaxira)
+│           └── site-bim-viewer.js    "BIM" ichida: haqiqiy IFC geometriyasi (three.js + web-ifc), qavat filtri, element tafsiloti
 │
 └── MVP (FastAPI) — EXISTING AT INITIAL AUDIT, faqat namuna, o'zgartirilmaydi
     ├── main.py                   FastAPI ilova (SQLite)
     ├── static/                   app.html, bim.html (3D, three.js), camera.html; vendor/ — tashqi JS kutubxonalar
     ├── simulator.py              Qurilish maydoni simulyatori
-    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori (Django testlari ham namuna_bino / navroz_majmuasi dan foydalanadi)
+    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori (Django testlari ham namuna_bino / navroz_majmuasi / geometriya_bino dan foydalanadi; geometriya_bino — Faza 17, haqiqiy shakllar bilan)
     ├── database.sql              Dastlabki jadval eskizi (ma'lumotsiz)
     ├── tests/test_arin.py        MVP testlari
     ├── requirements.txt, requirements-dev.txt   MVP kutubxonalari (backend/requirements.txt dan alohida)
@@ -156,7 +161,7 @@ frontend (brauzer)
 - Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
 - `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi; tahrirda qavatlar soni / boshlanish sanasi `site_edited` signali orqali `Floor.follow_site_edit` ga yetadi.
 - `core` (fayl saqlash va tekshiruv) — `companies`, `sites` va `management` (IFC: `validate_ifc`, `management/ifc.py` sxema regex'i) ishlatadi.
-- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
+- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site-bim.js` → `site-bim-viewer.js` → `vendor/` (dinamik import), `api.js` (`apiBlob`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
 
 ## C. Funksiya oqimi: kechikish narxi
 
