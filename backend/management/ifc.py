@@ -23,6 +23,7 @@ class IfcError(ValueError):
 class Storey:
     name: str
     elevation: float | None
+    step_id: int | None = None   # the storey's #n in the file: the 3D viewer finds its elements by it (17.4)
     elements: dict[str, int] = field(default_factory=dict)   # category -> count, see CATEGORIES
 
 
@@ -127,7 +128,7 @@ def _buildings(types: dict[int, str], needed: dict[int, tuple[str, str]]) -> lis
             entity = parent.get(entity)
         return None
 
-    storeys = {i: Storey(name=_storey_name(attrs[i], i), elevation=_number(_at(attrs[i], 9)))
+    storeys = {i: Storey(name=_storey_name(attrs[i], i), elevation=_number(_at(attrs[i], 9)), step_id=i)
                for i in of_type["IFCBUILDINGSTOREY"]}
     for rel in of_type["IFCRELCONTAINEDINSPATIALSTRUCTURE"]:
         elements, structure = _at(attrs[rel], 4), _at(attrs[rel], 5)

@@ -62,7 +62,7 @@ def test_model_is_saved_with_the_storeys_in_floor_order(admin, tmp_path):
     assert stored.pk == bim.pk
     assert (stored.schema, stored.building_key, stored.building_name) == ("IFC2X3", "3Arin0Building00000001", "Blok A")
     assert len(stored.storeys) == 9
-    assert stored.storeys[0] == {"name": "1-qavat: avtoturargoh", "elevation": 0.0,
+    assert stored.storeys[0] == {"name": "1-qavat: avtoturargoh", "elevation": 0.0, "step_id": 101,
                                  "elements": {"column": 24, "slab": 1, "wall": 4, "beam": 20}}
     assert stored.storeys[8]["name"] == "9-qavat: penthaus"
     assert (tmp_path / stored.file.name).read_bytes() == NAMUNA

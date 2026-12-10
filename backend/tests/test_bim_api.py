@@ -118,7 +118,7 @@ def test_upload_returns_the_model_and_get_returns_the_same(client, site, owner):
     model = response.json()["model"]
     assert (model["schema"], model["building_name"]) == ("IFC2X3", "Blok A")
     assert [s["number"] for s in model["storeys"]] == list(range(1, 10))
-    assert model["storeys"][0] == {"number": 1, "name": "1-qavat: avtoturargoh", "elevation": 0.0,
+    assert model["storeys"][0] == {"number": 1, "name": "1-qavat: avtoturargoh", "elevation": 0.0, "step_id": 101,
                                    "elements": {"column": 24, "slab": 1, "wall": 4, "beam": 20}}
     assert client.get(f"/api/sites/{site.id}/bim/", **owner).json() == response.json()
     assert "documents/" not in response.content.decode()   # the stored path is never sent

@@ -1251,7 +1251,8 @@ def save_bim(site, upload, building_key=None) -> BimModel:
         bim.schema = model.schema.split("_")[0]
         bim.building_key = building.key[:64]
         bim.building_name = building.name[:255]
-        bim.storeys = [{"name": s.name, "elevation": s.elevation, "elements": s.elements} for s in building.storeys]
+        bim.storeys = [{"name": s.name, "elevation": s.elevation, "step_id": s.step_id, "elements": s.elements}
+                       for s in building.storeys]
         try:
             bim.save()
         except Exception:
