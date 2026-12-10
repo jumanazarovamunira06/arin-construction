@@ -3,13 +3,13 @@ the BIM model."""
 from dataclasses import asdict
 from decimal import Decimal
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
     DAY_LIMIT, LOW_STOCK_DAYS, USAGE_WINDOW_DAYS, WEEK_LIMIT, Attendance, BimModel, ExchangeRate, Floor, Material,
-    PayrollMonth, SiteExpense, Worker, budget_of, lines_with_balance, materials_overview, month_end, month_pay, payroll_sheet, suggested_work_days, week_bounds,
+    PayrollMonth, PurchaseOrder, SiteExpense, Supplier, Worker, budget_of, lines_with_balance, materials_overview, month_end, month_pay, payroll_sheet, suggested_work_days, week_bounds,
     week_summary,
 )
 from .schedule import FloorFacts, build_schedule
@@ -180,8 +180,49 @@ def material_history(site, material_id) -> dict:
             "id": m.pk, "kind": m.kind, "kind_label": m.get_kind_display(), "quantity": _number(m.quantity, 3),
             "date": m.date.isoformat(), "note": m.note,
             "price_usd": _number(m.price_usd, 2),   # receipts: the unit price at arrival (None: unknown)
-        } for m in material.movements.all()],
+            "from_order": m.order_ref,   # made by an order's "arrived": cannot be deleted alone
+        } for m in material.movements.annotate(order_ref=F("order__id"))],
     }
+
+
+# --- suppliers and purchase orders (16.4) ------------------------------------------------------
+
+class SupplierSerializer(serializers.ModelSerializer):
+    """Read-only shape; changes go through add_supplier / edit_supplier, which hold the rules."""
+
+    class Meta:
+        model = Supplier
+        fields = ["id", "name", "phone", "note", "is_active"]
+
+
+def order_row(order: PurchaseOrder, today=None) -> dict:
+    today = today or timezone.localdate()
+    is_open = order.status == PurchaseOrder.Status.ORDERED
+    return {
+        "id": order.pk,
+        "material": {"id": order.material_id, "name": order.material.name, "unit": order.material.unit,
+                     "unit_label": order.material.get_unit_display()},
+        "supplier": {"id": order.supplier_id, "name": order.supplier.name},
+        "quantity": _number(order.quantity, 3),
+        "price_usd": _number(order.price_usd, 2),
+        "total_usd": _number(order.quantity * order.price_usd, 2),
+        "expected_date": order.expected_date.isoformat(),
+        "status": order.status, "status_label": order.get_status_display(),
+        "note": order.note,
+        "created_at": order.created_at.isoformat(),
+        "received_on": order.movement.date.isoformat() if order.movement_id else None,
+        "cancelled_at": order.cancelled_at.isoformat() if order.cancelled_at else None,
+        "overdue": is_open and order.expected_date < today,
+    }
+
+
+def orders_payload(site, status=None) -> dict:
+    orders = PurchaseOrder.objects.filter(material__site=site).select_related("material", "supplier", "movement")
+    if status:
+        orders = orders.filter(status=status)
+    today = timezone.localdate()
+    return {"site": {"id": site.pk, "name": site.name}, "today": today.isoformat(),
+            "orders": [order_row(o, today) for o in orders]}
 
 
 # --- BIM model (9.6) --------------------------------------------------------------------------
@@ -295,6 +336,9 @@ def budget_payload(site) -> dict:
         "unpriced_receipts": b.unpriced_receipts,
         "unpriced_materials": list(b.unpriced_materials),
         "warnings": list(b.warnings),
+        "ordered_usd": _usd(b.ordered_usd),              # open orders, not in spent_usd (16.5)
+        "ordered_count": b.ordered_count,
+        "remaining_after_orders_usd": _usd(b.remaining_after_orders_usd),
     }
 
 

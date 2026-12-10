@@ -18,15 +18,18 @@ from sites.models import ConstructionSite
 from sites.permissions import HasApprovedSite
 
 from .models import (
-    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, PayrollClosedError, PayrollLine,
-    SiteCostRates, SiteExpense, Worker, add_expense, add_material, add_payment, add_worker, close_month,
-    delete_expense, delete_material, delete_movement, edit_material, edit_worker, parse_month, record_movement,
-    save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary, set_worker_active,
+    BimBuildingChoice, BimModel, Floor, FloorStateError, Material, MaterialMovement, OrderStateError,
+    PayrollClosedError, PayrollLine, PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, add_expense,
+    add_material, add_payment, add_supplier, add_worker, cancel_order, close_month, delete_expense, delete_material,
+    delete_movement, edit_material, edit_supplier, edit_worker, parse_month, place_order, receive_order,
+    record_movement, save_bim, save_cost_rates, save_day, save_month_settings, set_rate, set_salary,
+    set_supplier_active, set_worker_active,
 )
 from .recommendations import overview_payload, rates_payload
 from .serializers import (
-    WorkerSerializer, attendance_sheet, bim_payload, budget_payload, building_choice_payload, expenses_payload,
-    floors_payload, line_payments_payload, material_history, materials_payload, payroll_payload, rate_payload,
+    SupplierSerializer, WorkerSerializer, attendance_sheet, bim_payload, budget_payload, building_choice_payload, expenses_payload,
+    floors_payload, line_payments_payload, material_history, materials_payload, order_row, orders_payload,
+    payroll_payload, rate_payload,
     salary_history_payload, single_material, week_payload,
 )
 
@@ -498,3 +501,101 @@ class ExpenseDetailView(_OwnSiteView):
         except ValidationError as exc:
             return invalid(exc)
         return Response(expenses_payload(site))
+
+
+# --- suppliers and purchase orders (16.4) ------------------------------------------------------
+
+class SupplierListView(APIView):
+    """GET /api/suppliers/[?active=1|0]  -- the company's suppliers
+    POST /api/suppliers/  {"name", "phone", "note"}  -> 201"""
+    permission_classes = [IsCompany]
+
+    def get(self, request):
+        suppliers = Supplier.objects.filter(company=request.user.company)
+        active = request.query_params.get("active")
+        if active in ("1", "0"):
+            suppliers = suppliers.filter(is_active=active == "1")
+        return Response(SupplierSerializer(suppliers, many=True).data)
+
+    def post(self, request):
+        try:
+            supplier = add_supplier(request.user.company, request.data)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(SupplierSerializer(supplier).data, status=status.HTTP_201_CREATED)
+
+
+class SupplierDetailView(APIView):
+    """PATCH /api/suppliers/{id}/  -- only the fields sent are changed"""
+    permission_classes = [IsCompany]
+
+    def patch(self, request, supplier_id):
+        try:
+            supplier = edit_supplier(request.user.company, supplier_id, request.data)
+        except Supplier.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(SupplierSerializer(supplier).data)
+
+
+class SupplierActiveView(APIView):
+    """POST /api/suppliers/{id}/archive/  |  /api/suppliers/{id}/restore/"""
+    permission_classes = [IsCompany]
+
+    def post(self, request, supplier_id, action):
+        if action not in ("archive", "restore"):
+            raise Http404
+        try:
+            supplier = set_supplier_active(request.user.company, supplier_id, action == "restore")
+        except Supplier.DoesNotExist:
+            raise Http404
+        return Response(SupplierSerializer(supplier).data)
+
+
+class OrderListView(_OwnSiteView):
+    """GET /api/sites/{id}/orders/[?status=ordered|received|cancelled]  -- newest first"""
+
+    def get(self, request, pk):
+        wanted = request.query_params.get("status")
+        return Response(orders_payload(self.get_site(pk), wanted if wanted in PurchaseOrder.Status.values else None))
+
+
+class MaterialOrdersView(_OwnSiteView):
+    """POST /api/sites/{id}/materials/{mid}/orders/  {"supplier", "quantity", "price_usd", "expected_date", "note"}
+    -> 201, the order"""
+
+    def post(self, request, pk, material_id):
+        site = self.get_site(pk)
+        try:
+            order = place_order(site, material_id, request.data)
+        except Material.DoesNotExist:
+            raise Http404
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(order_row(order), status=status.HTTP_201_CREATED)
+
+
+ORDER_ACTIONS = {
+    "receive": lambda site, order_id, data: receive_order(site, order_id, data),
+    "cancel": lambda site, order_id, data: cancel_order(site, order_id),
+}
+
+
+class OrderActionView(_OwnSiteView):
+    """POST /api/sites/{id}/orders/{oid}/receive/  {"date"} (default today)  |  .../cancel/
+    -> the order; 409 if it already arrived or was cancelled"""
+
+    def post(self, request, pk, order_id, action):
+        if action not in ORDER_ACTIONS:
+            raise Http404
+        site = self.get_site(pk)
+        try:
+            order = ORDER_ACTIONS[action](site, order_id, body(request))
+        except PurchaseOrder.DoesNotExist:
+            raise Http404
+        except OrderStateError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+        except ValidationError as exc:
+            return invalid(exc)
+        return Response(order_row(order))

@@ -7,6 +7,9 @@ Phase 11 decisions (docs/PROGRESS.md):
     expenses   = equipment / subcontract / transport / other, so'm -> USD at that month's rate   (B3, B1)
     spent      = the sum of the above; remaining = budget - spent (negative when over)
     warnings   = 80 % and 100 % of the budget; spent % more than 10 points ahead of built %     (B5)
+    ordered    = open purchase orders (quantity x price), NOT in spent: they are not paid for yet (16.5).
+                 An order that arrived is already a priced receipt above, so it is never counted twice.
+                 over_with_orders: still under the budget, but not once the open orders arrive.
 
 A month without a rate leaves its so'm amounts out (None, never 0) and is listed in missing_rate_months.
 The open month's payroll is an estimate: shown on its own, never in the spent total.
@@ -73,14 +76,17 @@ class Budget:
     missing_rate_months: tuple[date, ...]
     unpriced_receipts: int
     unpriced_materials: tuple[str, ...]
-    warnings: tuple[str, ...]       # budget_80 | over_budget, ahead_of_progress
+    warnings: tuple[str, ...]       # budget_80 | over_budget, ahead_of_progress, over_with_orders
+    ordered_usd: Decimal = Decimal("0.00")      # open orders, not in spent_usd
+    ordered_count: int = 0
+    remaining_after_orders_usd: Decimal | None = None
 
 
 def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def warnings_for(spent_percent: Decimal, built_percent: Decimal) -> tuple[str, ...]:
+def warnings_for(spent_percent: Decimal, built_percent: Decimal, over_with_orders: bool = False) -> tuple[str, ...]:
     found = []
     if spent_percent >= OVER_PERCENT:
         found.append("over_budget")
@@ -88,12 +94,15 @@ def warnings_for(spent_percent: Decimal, built_percent: Decimal) -> tuple[str, .
         found.append("budget_80")
     if spent_percent - built_percent > AHEAD_POINTS:
         found.append("ahead_of_progress")
+    if over_with_orders:
+        found.append("over_with_orders")
     return tuple(found)
 
 
 def site_budget(budget_usd: Decimal, built_percent: Decimal, receipts: list[Receipt], payroll: list[PayrollShare],
-                expenses: list[Expense], rates: dict) -> Budget:
-    """rates: month (first day) -> so'm per 1 USD. budget_usd > 0; built_percent 0..100."""
+                expenses: list[Expense], rates: dict, ordered: list[Decimal] = ()) -> Budget:
+    """rates: month (first day) -> so'm per 1 USD. budget_usd > 0; built_percent 0..100.
+    ordered: the USD total of each open purchase order."""
     materials_usd: dict[date, Decimal] = defaultdict(Decimal)
     uzs: dict[date, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
     open_uzs: dict[date, Decimal] = {}
@@ -134,6 +143,8 @@ def site_budget(budget_usd: Decimal, built_percent: Decimal, receipts: list[Rece
     by_kind = {k: sum((m.kinds.get(k) or Decimal("0") for m in months), Decimal("0.00")) for k in KINDS}
     spent = sum((m.total_usd for m in months), Decimal("0.00"))
     spent_percent = (spent * 100 / budget_usd).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    ordered_usd = sum((money(total) for total in ordered), Decimal("0.00"))
+    after_orders = budget_usd - spent - ordered_usd
     return Budget(
         budget_usd=budget_usd, spent_usd=spent, remaining_usd=budget_usd - spent,
         spent_percent=spent_percent, built_percent=built_percent, by_kind=by_kind, months=tuple(months),
@@ -142,5 +153,7 @@ def site_budget(budget_usd: Decimal, built_percent: Decimal, receipts: list[Rece
         salary_missing=salary_missing,
         missing_rate_months=tuple(m.month for m in months if m.missing_rate),
         unpriced_receipts=len(unpriced), unpriced_materials=tuple(sorted({r.material for r in unpriced})),
-        warnings=warnings_for(spent_percent, built_percent),
+        warnings=warnings_for(spent_percent, built_percent,
+                              over_with_orders=spent < budget_usd and ordered_usd > 0 and after_orders < 0),
+        ordered_usd=ordered_usd, ordered_count=len(ordered), remaining_after_orders_usd=after_orders,
     )

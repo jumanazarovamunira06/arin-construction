@@ -3,8 +3,8 @@ from django.urls import path
 from .views import (
     AttendanceView, AttendanceWeekView, BimFileView, BimView, BudgetView, CostRatesView, ExpenseDetailView,
     ExpenseListView, FloorActionView, FloorListView, FloorProgressView, MaterialDetailView, MaterialListView,
-    MaterialMovementsView, MovementDetailView, OverviewView, PayrollCloseView, PayrollMonthView, PayrollPaymentsView,
-    RateView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
+    MaterialMovementsView, MaterialOrdersView, MovementDetailView, OrderActionView, OrderListView, OverviewView, PayrollCloseView, PayrollMonthView, PayrollPaymentsView,
+    RateView, SupplierActiveView, SupplierDetailView, SupplierListView, WorkerActiveView, WorkerDetailView, WorkerListView, WorkerSalaryView,
 )
 
 # Mounted at /api/ (config/urls.py).
@@ -19,6 +19,10 @@ urlpatterns = [
     path("sites/<int:pk>/materials/<int:material_id>/movements/", MaterialMovementsView.as_view(),
          name="site-material-movements"),
     path("sites/<int:pk>/movements/<int:movement_id>/", MovementDetailView.as_view(), name="site-movement"),
+    path("sites/<int:pk>/materials/<int:material_id>/orders/", MaterialOrdersView.as_view(),
+         name="site-material-orders"),
+    path("sites/<int:pk>/orders/", OrderListView.as_view(), name="site-orders"),
+    path("sites/<int:pk>/orders/<int:order_id>/<str:action>/", OrderActionView.as_view(), name="site-order-action"),
     path("sites/<int:pk>/overview/", OverviewView.as_view(), name="site-overview"),
     path("sites/<int:pk>/cost-rates/", CostRatesView.as_view(), name="site-cost-rates"),
     path("sites/<int:pk>/bim/", BimView.as_view(), name="site-bim"),
@@ -30,6 +34,9 @@ urlpatterns = [
     path("workers/<int:worker_id>/", WorkerDetailView.as_view(), name="worker-detail"),
     path("workers/<int:worker_id>/salary/", WorkerSalaryView.as_view(), name="worker-salary"),   # before <action>
     path("workers/<int:worker_id>/<str:action>/", WorkerActiveView.as_view(), name="worker-active"),
+    path("suppliers/", SupplierListView.as_view(), name="suppliers"),
+    path("suppliers/<int:supplier_id>/", SupplierDetailView.as_view(), name="supplier-detail"),
+    path("suppliers/<int:supplier_id>/<str:action>/", SupplierActiveView.as_view(), name="supplier-active"),
     path("payroll/lines/<int:line_id>/payments/", PayrollPaymentsView.as_view(), name="payroll-payments"),
     path("payroll/<str:month>/", PayrollMonthView.as_view(), name="payroll-month"),
     path("payroll/<str:month>/close/", PayrollCloseView.as_view(), name="payroll-close"),
