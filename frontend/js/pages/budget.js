@@ -42,6 +42,9 @@ function alerts(b) {
   if (b.warnings.includes("ahead_of_progress")) {
     list.push(["warn", `Xarajat qurilishdan oldinda: sarflangan ${percent(b.spent_percent)}, qurilgan ${percent(b.built_percent)}.`]);
   }
+  if (b.warnings.includes("over_with_orders")) {
+    list.push(["warn", `Ochiq buyurtmalar (${usd(b.ordered_usd)}) kelsa, budjet ${usd(Math.abs(b.remaining_after_orders_usd))} ga oshadi.`]);
+  }
   if (b.missing_rate_months.length) {
     list.push(["warn", `Kurs kiritilmagan: ${b.missing_rate_months.map(monthLabel).join(", ")} — `
       + "bu oylarning so'mdagi xarajatlari jamiga kirmadi. Quyidagi jadvalda kursni kiriting."]);
@@ -62,7 +65,7 @@ function bar(label, value, extraClass) {
   return h("div", { class: "bud-bar", role: "img", "aria-label": `${label} ${percent(value)}` }, fill);
 }
 
-function summary(b) {
+function summary(b, id) {
   return h("section", { class: "card bud-summary" },
     h("div", { class: "bud-figures" },
       h("div", {}, h("span", { class: "muted small" }, "Budjet"), h("strong", { id: "bud-budget" }, usd(b.budget_usd))),
@@ -77,6 +80,13 @@ function summary(b) {
     Number(b.estimate_usd) > 0
       ? h("p", { class: "muted small bud-estimate" },
         `Ochiq oy ish haqi (hisoblanmoqda): taxminan ${usd(b.estimate_usd)} — oy yopilgach jamiga qo'shiladi.`)
+      : null,
+    // open orders are not paid for yet: shown apart, never in "Sarflangan" (16.5)
+    b.ordered_count > 0
+      ? h("p", { class: "muted small bud-ordered", id: "bud-ordered" },
+        `Kutilayotgan xarajat: ${b.ordered_count} ta ochiq buyurtma, ${usd(b.ordered_usd)} — kelganda sarflanganga qo'shiladi. `
+        + `Buyurtmalardan keyin ${b.remaining_after_orders_usd < 0 ? "ortiqcha" : "qoladi"}: ${usd(Math.abs(b.remaining_after_orders_usd))}. `,
+        h("a", { href: siteHash(id, "/orders") }, "Buyurtmalar →"))
       : null,
   );
 }
@@ -210,7 +220,7 @@ function draw(view, id, state, reload) {
     state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
       state.notice.text) : null,
     ...alerts(b).map(([kind, text]) => h("p", { class: `notice notice-${kind} bud-alert` }, text)),
-    summary(b),
+    summary(b, id),
     h("div", { class: "bud-split" }, byKind(b), monthChart(b)),
     months(id, b, reload),
     expenses(id, state.expenses, reload, removeExpense),

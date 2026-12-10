@@ -64,7 +64,8 @@ export function renderUserBar(el) {
 // Sections of an approved site, in the order the company works through them.
 const SITE_SECTIONS = [["", "Qavatlar", "layers"], ["/workers", "Ishchilar", "users"],
                        ["/attendance", "Davomat", "calendarCheck"], ["/materials", "Materiallar", "package"],
-                       ["/budget", "Budjet", "wallet"], ["/bim", "BIM", "box"], ["/details", "Ma'lumotlar", "info"]];
+                       ["/orders", "Buyurtmalar", "truck"], ["/budget", "Budjet", "wallet"], ["/bim", "BIM", "box"],
+                       ["/details", "Ma'lumotlar", "info"]];
 let sideNavEl = null;
 const siteProgress = new Map();   // site id -> floors summary
 const progressAsked = new Set();  // site ids already requested once, so a failing request is not repeated per page

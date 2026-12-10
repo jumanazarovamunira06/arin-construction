@@ -13,6 +13,7 @@ import { renderLogin } from "./pages/login.js";
 import { renderMaterialPage } from "./pages/material.js";
 import { renderMaterialsPage } from "./pages/materials.js";
 import { renderMyApplications } from "./pages/my-applications.js";
+import { renderOrdersPage } from "./pages/orders.js";
 import { renderPayrollPage } from "./pages/payroll.js";
 import { renderRegister } from "./pages/register.js";
 import { renderApplication, renderNewSite } from "./pages/site-application.js";
@@ -69,6 +70,7 @@ const pages = {
   attendanceWeek: renderAttendanceWeekPage,
   materials: renderMaterialsPage,
   material: renderMaterialPage,
+  orders: renderOrdersPage,
   budget: renderBudgetPage,
   bim: renderBimPage,
   siteDetails: renderSiteDetailsPage,

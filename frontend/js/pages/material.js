@@ -1,8 +1,9 @@
-// Company: one material of a site — its stock, the "Keldi / Ishlatildi" form, the book, and the card.
+// Company: one material of a site — its stock, the "Keldi / Ishlatildi" form, ordering it (16), the book, and the card.
 // Every rule (no use beyond the stock on any day, no future dates, no deleting a delivery already used)
 // is the server's; its answer is shown under the field it is about.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
+import { icon } from "../icons.js";
 import { loading } from "../ui.js";
 import { day as formatDay, number } from "../format.js";
 import { apiForm, daysLeftText, materialInputs, quantityText } from "./materials.js";
@@ -14,7 +15,8 @@ function errorText(error) {
   return error.fields ? Object.values(error.fields).flat().join(" ") : error.message;
 }
 
-function summary(m, lowDays) {
+function summary(m, lowDays, openOrders) {
+  const next = openOrders.length ? openOrders.reduce((a, b) => (a.expected_date <= b.expected_date ? a : b)) : null;
   return h("section", { class: `card mat-summary${m.low ? " mat-low" : ""}` },
     h("div", { class: "mat-summary-item" }, h("span", { class: "muted small" }, "Qoldiq"),
       h("strong", { class: "mat-summary-stock" }, quantityText(m.stock, m.unit_label))),
@@ -23,7 +25,8 @@ function summary(m, lowDays) {
     h("div", { class: "mat-summary-item" }, h("span", { class: "muted small" }, "Necha kunga yetadi"),
       h("strong", { class: "mat-summary-days" }, daysLeftText(m))),
     m.low ? h("p", { class: "notice notice-warn mat-summary-note" },
-      `Zaxira ${number(lowDays)} kundan kamga yetadi — buyurtma bering.`) : null,
+      next ? `Zaxira ${number(lowDays)} kundan kamga yetadi — buyurtma kutilmoqda (${formatDay(next.expected_date)}).`
+        : `Zaxira ${number(lowDays)} kundan kamga yetadi — buyurtma bering.`) : null,
   );
 }
 
@@ -67,6 +70,47 @@ function movementForm(id, state, onSaved) {
   return form;
 }
 
+/** "Buyurtma berish": the company's active suppliers; the price starts at the material's own price. */
+function orderForm(id, state, onPlaced) {
+  if (!state.suppliers.length) {
+    return h("p", { class: "muted" }, "Buyurtma berish uchun avval yetkazib beruvchi qo'shing: ",
+      h("a", { href: siteHash(id, "/orders") }, "Buyurtmalar → Yetkazib beruvchilar"), ".");
+  }
+  const m = state.material;
+  const inputs = {
+    supplier: h("select", { id: "ord-supplier" }, h("option", { value: "" }, "Tanlang"),
+      ...state.suppliers.map((s) => h("option", { value: String(s.id), selected: state.suppliers.length === 1 }, s.name))),
+    quantity: h("input", { id: "ord-quantity", type: "number", min: "0.001", step: "any", inputmode: "decimal",
+                           autocomplete: "off", placeholder: m.unit_label }),
+    price_usd: h("input", { id: "ord-price_usd", type: "number", min: "0", step: "0.01", inputmode: "decimal",
+                            autocomplete: "off", value: m.price_usd === null ? "" : String(m.price_usd) }),
+    expected_date: h("input", { id: "ord-expected_date", type: "date", min: state.today }),
+    note: h("input", { id: "ord-note", maxlength: "300", autocomplete: "off", placeholder: "ixtiyoriy" }),
+  };
+  return apiForm({
+    className: "mv-form ord-form", submitLabel: "Buyurtma berish",
+    fields: [["supplier", "Yetkazib beruvchi", inputs.supplier], ["quantity", `Miqdor, ${m.unit_label}`, inputs.quantity],
+             ["price_usd", "Narxi, $ (1 birlik)", inputs.price_usd], ["expected_date", "Kutilgan sana", inputs.expected_date],
+             ["note", "Izoh", inputs.note]],
+    values: () => ({ supplier: inputs.supplier.value, quantity: inputs.quantity.value, price_usd: inputs.price_usd.value,
+                     expected_date: inputs.expected_date.value, note: inputs.note.value.trim() }),
+    async onSubmit(data) {
+      onPlaced(await api(`/api/sites/${id}/materials/${m.id}/orders/`, { method: "POST", json: data }));
+    },
+  });
+}
+
+function openOrdersList(id, orders, unitLabel) {
+  if (!orders.length) return null;
+  return h("div", { class: "ord-open" },
+    h("h3", {}, `Ochiq buyurtmalar (${orders.length})`),
+    h("ul", { class: "ord-open-list" }, ...orders.map((o) => h("li", { class: o.overdue ? "order-late-text" : "" },
+      o.overdue ? icon("alert") : null,
+      `${quantityText(o.quantity, unitLabel)} — ${o.supplier.name}, kutilmoqda ${formatDay(o.expected_date)}`,
+      o.overdue ? " (kechikmoqda)" : ""))),
+    h("a", { class: "small", href: siteHash(id, "/orders") }, "Barcha buyurtmalar →"));
+}
+
 function bookRow(m, unitLabel, onDelete) {
   const sign = m.kind === "receipt" ? "+" : "−";
   return h("li", { class: `mv-row mv-${m.kind}`, "data-id": String(m.id) },
@@ -78,8 +122,11 @@ function bookRow(m, unitLabel, onDelete) {
         m.price_usd === null ? "narxsiz" : `${number(m.price_usd)} $ / ${unitLabel}`)
       : h("span", { class: "mv-price" }),
     h("span", { class: "muted small mv-note" }, m.note),
-    h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": `O'chirish: ${formatDay(m.date)} ${m.kind_label} ${number(m.quantity)}`,
-                  onclick: () => onDelete(m) }, "O'chirish"));
+    // a receipt made by an order's "Keldi" is not deleted alone (the server refuses it too)
+    m.from_order
+      ? h("span", { class: "pill pill-info mv-from-order", title: "Buyurtma orqali keldi" }, "Buyurtmadan")
+      : h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": `O'chirish: ${formatDay(m.date)} ${m.kind_label} ${number(m.quantity)}`,
+                      onclick: () => onDelete(m) }, "O'chirish"));
 }
 
 function draw(view, id, state) {
@@ -127,9 +174,16 @@ function draw(view, id, state) {
     h("h2", { class: "mat-title" }, m.name),
     state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
       state.notice.text) : null,
-    summary(m, state.lowDays),
+    summary(m, state.lowDays, state.openOrders),
     h("section", { class: "card" }, h("h2", {}, "Keldi yoki ishlatildi"),
       movementForm(id, state, (fresh, text) => update(fresh, text))),
+    h("section", { class: "card" }, h("h2", {}, "Buyurtma berish"),
+      orderForm(id, state, (order) => {
+        state.openOrders = [...state.openOrders, order];
+        state.notice = { kind: "success", text: `Buyurtma berildi: ${quantityText(order.quantity, m.unit_label)} — ${order.supplier.name}, ${formatDay(order.expected_date)} ga.` };
+        redraw();
+      }),
+      openOrdersList(id, state.openOrders, m.unit_label)),
     h("section", { class: "card" },
       h("h2", {}, "Tarix"),
       state.movements.length
@@ -144,10 +198,13 @@ export async function renderMaterialPage(view, [id, materialId]) {
   const hash = siteHash(id, `/materials/${materialId}`);
   mount(view, loading());
   try {
-    const book = await api(`/api/sites/${id}/materials/${materialId}/movements/`);
+    const book = await api(`/api/sites/${id}/materials/${materialId}/movements/`);   // checks access first
+    const [suppliers, open] = await Promise.all([api("/api/suppliers/?active=1"),
+                                                 api(`/api/sites/${id}/orders/?status=ordered`)]);
     if (!stillOn(hash)) return;
     draw(view, id, { site: book.site, material: book.material, movements: book.movements, lowDays: book.low_stock_days,
-                     today: book.today, lastKind: "receipt", editing: false, notice: null });
+                     today: book.today, lastKind: "receipt", editing: false, notice: null, suppliers,
+                     openOrders: open.orders.filter((o) => o.material.id === book.material.id) });
   } catch (error) {
     // 404 also for another company's site: "not found" either way, nothing more is revealed
     if (stillOn(hash)) mount(view, ...siteError(error, () => renderMaterialPage(view, [id, materialId]), "Material topilmadi."));
