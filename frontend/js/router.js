@@ -14,6 +14,7 @@ const ROUTES = [
   { pattern: /^\/my\/new$/, access: "company", roles: OWNER, page: "newSite" },
   { pattern: /^\/my\/sites\/(\d+)$/, access: "company", roles: OWNER, page: "application" },
   { pattern: /^\/team$/, access: "company", roles: OWNER, page: "team" },
+  { pattern: /^\/activity(?:\?(.*))?$/, access: "company", page: "activity" },
   { pattern: /^\/password$/, access: "company", page: "password" },
   { pattern: /^\/payroll(?:\/(\d{4}-\d{2}))?$/, access: "company", roles: OFFICE, page: "payroll" },
   { pattern: /^\/sites\/(\d+)$/, access: "company", page: "site" },

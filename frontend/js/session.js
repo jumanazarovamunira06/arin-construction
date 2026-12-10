@@ -147,10 +147,12 @@ export function renderSideNav(el = sideNavEl) {
       can(OWNER) ? navLink("#/my", "Ariza holati", false, "fileText") : null,   // also new and one application
       approved.length && can(OFFICE) && !locked ? navLink("#/payroll", "Ish haqi", false, "banknote") : null,
       approved.length && can(OWNER) ? navLink("#/team", "Jamoa", false, "shieldCheck") : null,
+      approved.length && !locked ? navLink("#/activity", "Jurnal", true, "activity") : null,
       ...(locked ? [] : approved).map((site) => h("div", { class: "sidenav-group" },
         String(site.id) === openId ? siteCard(site) : h("p", { class: "sidenav-site" }, site.name),
         ...SITE_SECTIONS.filter(([, , , roles]) => can(roles)).map(([path, label, iconName]) =>
-          navLink(`#/sites/${site.id}${path}`, label, path === "", iconName))),
+          navLink(`#/sites/${site.id}${path}`, label, path === "", iconName)),
+        navLink(`#/activity?site=${site.id}`, "Jurnal", true, "activity")),   // this site's part of the journal
       ),
       h("div", { class: "sidenav-foot" },
         avatar(name, true),

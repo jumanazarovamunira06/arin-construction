@@ -1,6 +1,7 @@
 // Entry point: draws the shell, restores the session, starts the router.
 import { h, mount } from "./dom.js";
 import { icon, logo } from "./icons.js";
+import { renderActivityPage } from "./pages/activity.js";
 import { renderAttendanceWeekPage } from "./pages/attendance-week.js";
 import { renderAttendancePage } from "./pages/attendance.js";
 import { renderBudgetPage } from "./pages/budget.js";
@@ -77,6 +78,7 @@ const pages = {
   bim: renderBimPage,
   siteDetails: renderSiteDetailsPage,
   team: renderTeamPage,
+  activity: renderActivityPage,
   password: renderPasswordPage,
   adminList: renderAdminList,
   adminDetail: renderAdminDetail,

@@ -702,6 +702,20 @@ input[type=file] { padding: 7px; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }
 .pager-buttons { display: flex; gap: var(--s2); }
 
+/* activity journal (phase 22) */
+.activity-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 10px; align-items: end;
+                    margin-bottom: var(--s4); }
+.activity-filters .field select, .activity-filters .field input { min-width: 0; width: 100%; }
+.activity-reset { grid-column: 1 / -1; justify-self: start; margin-bottom: var(--s3); }
+.activity-list { list-style: none; padding: 0; margin: 0; }
+.activity-item { display: flex; gap: var(--s3); padding: 12px 0; border-bottom: 1px solid var(--border); }
+.activity-item:last-child { border-bottom: 0; }
+.activity-body { min-width: 0; flex: 1; }
+.activity-summary { margin: 0; overflow-wrap: anywhere; }
+.activity-meta { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.activity-more summary { cursor: pointer; font-size: var(--fs-sm); color: var(--primary); margin-top: 4px; }
+.activity-more-row { display: flex; justify-content: center; margin-top: var(--s4); }
+
 /* admin detail */
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s4); align-items: start; }
 .detail-grid .card + .card { margin-top: var(--s4); }
@@ -1242,6 +1256,7 @@ button.bim-change:hover { border-color: var(--border-strong); background: var(--
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
   .field input, .field select { min-width: 0; }   /* a date input would otherwise keep its own width at 320 px */
   .filters { grid-template-columns: 1fr; }
+  .activity-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail-grid { grid-template-columns: 1fr; }
   .site-grid { grid-template-columns: minmax(0, 1fr); }
   .bud-split { grid-template-columns: minmax(0, 1fr); }
