@@ -11,6 +11,7 @@ export const PALETTE = {
   plan: 0x94a3b8, active: 0xf59e0b, stopped: 0xef4444, done: 0x22c55e,
   "el-not_started": 0x94a3b8, "el-in_progress": 0xf59e0b, "el-under_review": 0x8b5cf6, "el-completed": 0x22c55e,
   "el-rejected": 0xef4444, "el-none": 0xe2e8f0,
+  "ch-added": 0x22c55e, "ch-changed": 0xf59e0b, "ch-attention": 0xef4444, "ch-same": 0xcbd5e1,   // Faza 21
 };
 const SELECTED_COLOUR = 0x2563eb;
 const GHOST_OPACITY = 0.12;

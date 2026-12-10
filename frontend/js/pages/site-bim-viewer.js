@@ -7,6 +7,8 @@
 // Storeys are matched by their IFC step id (#n), which the server stores per floor (17.4): storeys[n - 1] is floor n.
 // Faza 20: each drawn element is matched by its GlobalId to the server's element row — its own status (colour mode
 // "Element holati"), history and evidence in the inspector, and a group status from the model tree.
+// Faza 21: colour mode "O'zgarishlar" against an earlier version (with the list of changes), and an old version
+// opened read only (its own file and storeys; no statuses or actions).
 import { api, apiBlob } from "../api.js";
 import { BIM_ELEMENT_STATUSES, FLOOR_STATUSES } from "../choices.js";
 import { h } from "../dom.js";
@@ -17,6 +19,7 @@ import { exteriorElements } from "../bim/ifc-data.js";
 import { inspectorEmpty, inspectorFor } from "../bim/inspector.js";
 import { explode, measurer, section } from "../bim/tools.js";
 import { elementStatus, groupStatus } from "../bim/status.js";
+import { CHANGE_LEGEND, changeKinds, changeLists, compareVersions, summaryText } from "../bim/compare.js";
 import { modelTree } from "../bim/tree.js";
 
 let closeActive = null; // the open viewer, if any: a new card (e.g. after a new upload) closes it first
@@ -28,10 +31,19 @@ const button = (label) => h("button", { class: "btn btn-ghost btn-small", type: 
 const toolGroup = (title, ...controls) => h("div", { class: "bim-tool-group", role: "group", "aria-label": title },
   h("span", { class: "bim-tool-title" }, title), ...controls);
 
-/** "Haqiqiy 3D model" card. model: GET /api/sites/{id}/bim/ "model"; floors: GET .../floors/ "floors". */
-export function ifcViewerCard(id, model, floors) {
+/** "Haqiqiy 3D model" card. current: GET /api/sites/{id}/bim/ "model"; floors: GET .../floors/ "floors";
+ * versions: GET .../bim/versions/ "versions"; old: one of them to show read only, onBack() to return to the current. */
+export function ifcViewerCard(id, current, floors, { versions = [], old = null, onBack = null } = {}) {
   closeActive?.();
-  const card = h("section", { class: "card bim-viewer", "data-state": "idle" }, h("h2", {}, "Haqiqiy 3D model"));
+  const model = old ? { ...current, building_name: old.building_name, storeys: old.storeys,
+                        floors_match: old.storeys.length === floors.length } : current;
+  const card = h("section", { class: "card bim-viewer", "data-state": "idle", "data-version": old ? String(old.number) : "" },
+    h("h2", {}, old ? `3D model — ${old.number}-versiya (faqat ko'rish)` : "Haqiqiy 3D model"));
+  if (old) {
+    const back = h("button", { class: "btn btn-ghost btn-small bim-viewer-back", type: "button" }, "Joriy versiyaga qaytish");
+    back.addEventListener("click", () => onBack());
+    card.append(h("p", { class: "notice notice-warn" }, `Bu eski fayl: holatlar va amallar faqat joriy versiyada. `, back));
+  }
   const hash = location.hash;
   const linked = model.storeys.every((s) => Number.isInteger(s.step_id));
   if (!model.floors_match || !linked) {
@@ -54,8 +66,14 @@ export function ifcViewerCard(id, model, floors) {
   const number = select("viewer-floor", "Qavat", floors.map((f) => [String(f.number), `${f.number}-qavat`]));
   number.disabled = true;
   const showAll = button("Hammasini ko'rsatish");
-  const colour = select("viewer-colour", "Rang nimani ko'rsatsin",
-    [["floor", "Rang: qavat holati"], ["element", "Rang: element holati"]]);
+  const earlier = versions.filter((v) => !v.current);
+  const colour = select("viewer-colour", "Rang nimani ko'rsatsin", [["floor", "Rang: qavat holati"],
+    ...(old ? [] : [["element", "Rang: element holati"]]),
+    ...(old || !earlier.length ? [] : [["changes", "Rang: o'zgarishlar"]])]);
+  colour.hidden = colour.options.length < 2;
+  const compareFrom = select("viewer-compare-from", "Qaysi versiya bilan solishtirish",
+    earlier.map((v) => [String(v.number), `${v.number}-versiya bilan`]));
+  compareFrom.hidden = true;
   const exterior = select("viewer-exterior", "Tashqi elementlar",
     [["solid", "Tashqi: oddiy"], ["ghost", "Tashqi: shaffof"], ["hidden", "Tashqi: yashirin"]]);
   const spread = range("viewer-explode", "Ajratish masofasi");
@@ -72,7 +90,7 @@ export function ifcViewerCard(id, model, floors) {
   const tools = h("div", { class: "bim-viewer-tools", hidden: true },
     toolGroup("Kamera", home, fit, document.documentElement.requestFullscreen ? full : null),
     toolGroup("Qavatlar", mode, number),
-    toolGroup("Ko'rinish", showAll, exterior, colour),
+    toolGroup("Ko'rinish", showAll, exterior, colour, compareFrom),
     toolGroup("Ajratish", spread, spreadMode),
     toolGroup("Kesim", cut, cutAt),
     toolGroup("O'lchash", measure, clearMeasure),
@@ -85,18 +103,23 @@ export function ifcViewerCard(id, model, floors) {
   const treePanel = h("nav", { class: "bim-viewer-tree", "aria-label": "Model daraxti" });
   const panel = h("aside", { class: "bim-viewer-details", "aria-live": "polite" }, ...inspectorEmpty());
   const workspace = h("div", { class: "bim-viewer-grid", hidden: true }, treePanel, stage, panel);
-  const legendOf = (kind) => kind === "element"
+  const changeBox = h("div", { class: "bim-compare-box", hidden: true, "aria-live": "polite" });
+  const legendOf = (kind) => kind === "changes"
+    ? CHANGE_LEGEND.map(([k, label]) => h("li", {}, h("span", { class: `swatch bim-swatch-ch-${k}` }), label))
+    : kind === "element"
     ? [...BIM_ELEMENT_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch bim-swatch-${s}` }), label)),
        h("li", {}, h("span", { class: "swatch bim-swatch-none" }), "Ro'yxatda yo'q")]
     : FLOOR_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch floor-${s}` }), label));
   const legend = h("ul", { class: "legend" }, ...legendOf("floor"));
   card.append(
     legend,
-    status, h("div", { class: "actions actions-left" }, open), tools, workspace);
+    status, h("div", { class: "actions actions-left" }, open), tools, workspace, changeBox);
 
   let viewer = null, tree = null, ruler = null, measuring = false, inspecting = 0;
   let rows = new Map();                                  // GlobalId -> the server's element row (Faza 20)
   let groupOpen = null;                                  // the tree group shown in the inspector: [label, ids]
+  let kinds = new Map(), comparing = 0;                  // GlobalId -> change kind against the chosen version
+  let idOf = new Map();                                  // GlobalId -> drawn element id (a change list row picks it)
   const rowOf = (elementId) => rows.get(viewer.elements.get(elementId)?.globalId);
   const drawnText = () => `${viewer.elements.size} ta element chizildi.`;
   const counted = (visible) => { card.dataset.visible = String(visible); tree?.refresh(); };
@@ -117,8 +140,8 @@ export function ifcViewerCard(id, model, floors) {
           isolate: () => { counted(viewer.update({ isolated: new Set([elementId]) })); viewer.fit([elementId]); },
           zoom: () => viewer.fit([elementId]),
         },
-      }), elementStatus(id, rowOf(elementId) ? element.globalId : null, statusChanged)]);
-      content.splice(2, 0, statusPart);                  // after the title and the view buttons
+      }), old ? null : elementStatus(id, rowOf(elementId) ? element.globalId : null, statusChanged)]);
+      if (statusPart) content.splice(2, 0, statusPart);  // after the title and the view buttons
       if (ticket === inspecting) panel.replaceChildren(...content);
     } catch {
       if (ticket === inspecting) panel.replaceChildren(h("p", { class: "muted" }, "Bu element ma'lumotlarini IFC fayldan o'qib bo'lmadi."));
@@ -137,10 +160,42 @@ export function ifcViewerCard(id, model, floors) {
       return false;
     }
   };
-  const applyColour = () => {
+  /** The changes against the chosen version: colours and the list under the model. False if it could not load. */
+  const loadChanges = async () => {
+    const ticket = ++comparing;
+    try {
+      const result = await compareVersions(id, compareFrom.value);
+      if (ticket !== comparing) return false;
+      kinds = changeKinds(result);
+      changeBox.replaceChildren(h("h3", {}, "O'zgarishlar"), h("p", {}, summaryText(result)),
+        ...changeLists(result, (row) => {
+          const elementId = idOf.get(row.global_id);
+          if (!elementId) return;
+          choose(elementId);
+          viewer.fit([elementId]);
+        }));
+      changeBox.hidden = false;
+      card.dataset.compare = JSON.stringify({ from: result.from, added: result.added.length,
+        changed: result.changed.length, removed: result.removed.length, attention: [...kinds.values()].filter((k) => k === "attention").length });
+      return true;
+    } catch (error) {
+      if (ticket === comparing) status.textContent = error.message;
+      return false;
+    }
+  };
+  const applyColour = async () => {
+    compareFrom.hidden = colour.value !== "changes";
+    if (colour.value === "changes" && !(await loadChanges())) colour.value = "floor";
+    if (colour.value !== "changes") {
+      ++comparing;                                       // a slower answer for the old choice is dropped
+      changeBox.hidden = true;
+      compareFrom.hidden = true;
+      card.dataset.compare = "";
+    }
     legend.replaceChildren(...legendOf(colour.value));
-    viewer.recolour(colour.value === "element"
-      ? (e) => `el-${rows.get(e.globalId)?.status ?? "none"}` : (e) => floorOf(e.floor).status);
+    viewer.recolour(colour.value === "element" ? (e) => `el-${rows.get(e.globalId)?.status ?? "none"}`
+      : colour.value === "changes" ? (e) => `ch-${kinds.get(e.globalId) ?? "same"}`
+      : (e) => floorOf(e.floor).status);
   };
   const showGroup = async (label, ids) => {
     const ticket = ++inspecting;
@@ -209,6 +264,7 @@ export function ifcViewerCard(id, model, floors) {
   number.addEventListener("change", applyFloors);
   exterior.addEventListener("change", applyExterior);
   colour.addEventListener("change", applyColour);
+  compareFrom.addEventListener("change", applyColour);
   spread.addEventListener("input", applySpread);
   spreadMode.addEventListener("change", applySpread);
   cut.addEventListener("change", applyCut);
@@ -262,15 +318,17 @@ export function ifcViewerCard(id, model, floors) {
     card.dataset.state = "loading";
     try {
       status.textContent = "Kutubxonalar yuklanmoqda…";
-      const [libs, file] = await Promise.all([loadLibraries(), apiBlob(`/api/sites/${id}/bim/file/`)]);
+      const fileUrl = old ? `/api/sites/${id}/bim/versions/${old.number}/file/` : `/api/sites/${id}/bim/file/`;
+      const [libs, file] = await Promise.all([loadLibraries(), apiBlob(fileUrl)]);
       if (!stillOn(hash)) return;
       status.textContent = "Model o'qilmoqda…";
       workspace.hidden = false;
       viewer = await openViewer(libs, new Uint8Array(await file.blob.arrayBuffer()), model, floorOf, holder);
       if (!stillOn(hash)) { viewer.dispose(); viewer = null; return; }
-      await loadStatuses();
+      if (!old) await loadStatuses();
+      idOf = new Map([...viewer.elements.values()].map((e) => [e.globalId, e.id]));
       tree = modelTree(viewer, model.building_name, model.storeys, {
-        select: choose, changed: () => counted(viewer.visibleCount()), group: showGroup,
+        select: choose, changed: () => counted(viewer.visibleCount()), group: old ? null : showGroup,
         statusOf: (elementId) => rowOf(elementId)?.status ?? null,
       });
       treePanel.replaceChildren(tree.element);

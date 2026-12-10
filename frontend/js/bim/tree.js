@@ -37,7 +37,7 @@ export function modelTree(viewer, buildingName, storeys, actions) {
     });
     box.addEventListener("click", (event) => event.stopPropagation());
     let status = null;
-    if (statusLabel) {
+    if (statusLabel && actions.group) {             // no group actions on an old version (21.5)
       status = h("button", { class: "btn btn-ghost btn-small bim-tree-only", type: "button",
                              title: "Guruh holati va amallari" }, "Holat");
       status.addEventListener("click", (event) => { event.preventDefault(); actions.group(statusLabel, ids); });
