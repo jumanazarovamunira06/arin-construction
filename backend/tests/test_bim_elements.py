@@ -274,11 +274,19 @@ def test_database_refuses_a_rejection_without_a_note(bim, owner):
                                      note="  ", author=owner)
 
 
-def test_author_cannot_be_deleted_while_on_record(bim, owner):
-    from django.db.models import ProtectedError
+def test_author_cannot_be_deleted_alone_while_on_record(bim, owner, django_user_model):
+    from django.db.models import RestrictedError
     move(bim, owner, "in_progress")
-    with pytest.raises(ProtectedError):
-        owner.delete()
+    someone = django_user_model.objects.create_user(username="yozuvchi", password="Str0ngPass!")
+    BimInspection.objects.update(author=someone)
+    with pytest.raises(RestrictedError):
+        someone.delete()
+
+
+def test_deleting_the_whole_company_takes_the_history_along(bim, owner):
+    move(bim, owner, "in_progress")                                # 22.0: was blocked by PROTECT before
+    owner.delete()
+    assert not BimInspection.objects.exists() and not BimElement.objects.exists()
 
 
 @pytest.mark.django_db(transaction=True)   # migrations change the schema: they cannot run inside a test transaction

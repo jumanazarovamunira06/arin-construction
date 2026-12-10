@@ -1446,8 +1446,9 @@ class BimInspection(models.Model):
     previous_status = models.CharField(max_length=16, choices=BimElement.Status.choices)
     status = models.CharField(max_length=16, choices=BimElement.Status.choices)
     note = models.TextField(blank=True)
-    # PROTECT: whoever wrote it stays on record (archive the account instead of deleting it), as with SiteChange
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="bim_inspections")
+    # RESTRICT: whoever wrote it stays on record (archive the account instead of deleting it); only deleting the
+    # whole company (user -> company -> site -> model -> elements -> entries) takes the entries along (22.0)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, related_name="bim_inspections")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
