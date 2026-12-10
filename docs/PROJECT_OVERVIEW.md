@@ -57,6 +57,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 13. **Ob'ektni tahrirlash** — tasdiqlangan ob'ektning budjeti, muddati, qavatlar soni va boshqa ish maydonlari sabab bilan o'zgartiriladi, darhol kuchga kiradi; tarix kompaniya va adminga ko'rinadi.
 14. **Material buyurtmalari** — kompaniyaning yetkazib beruvchilari, material sahifasidan buyurtma, "Keldi" bilan qoldiqqa avtomatik kirim, kechikkan buyurtmalar, budjetda kutilayotgan xarajat.
 15. **Kompaniya jamoasi** — egasi prorab (faqat biriktirilgan ob'ektlar) va hisobchi (pul tomoni) uchun alohida login yaratadi; har biri faqat o'z ishini ko'radi, birinchi kirishda parolini o'zgartiradi; arxivlangan xodim darhol chiqariladi.
+16. **BIM inspeksiya** — IFC modelni element darajasigacha ko'rish: model daraxti, element xossalari (IFC dagi qiymatlar, yo'g'i "Mavjud emas"), yashirish va izolyatsiya, tashqi devorlarni shaffof qilish, qavatlarni ajratish, kesim va o'lchash — hammasi brauzerda.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 

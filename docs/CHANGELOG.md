@@ -10,6 +10,16 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 19 — BIM inspeksiya ko'ruvchisi)
+- "Haqiqiy 3D model"da model daraxti: bino → qavatlar → element turlari → elementlar; daraxt va 3D dagi tanlash bir-biriga ulangan.
+- Element inspektori: IFC turi, nomi, GlobalId, qavati va ARIN holati, IFC o'lchamlari, material, property set'lar; faylda yo'q qiymat — "Mavjud emas"; geometriyadan hisoblangan o'lcham alohida belgilangan.
+- Elementni yashirish, "Faqat shu" (element, qavat yoki tur), "Hammasini ko'rsatish"; tashqi elementlar (IFC `IsExternal`) shaffof yoki yashirin.
+- Qavatlarni (yoki qavat ichidagi turlarni) ajratish slayderi, gorizontal va vertikal kesim, ikki nuqta orasini o'lchash, ekranga sig'dirish va to'liq ekran.
+- Namuna `geometriya_bino.ifc`da materiallar, property set'lar, o'lchamlar va m² / m³ birliklari (avvalgi yozuvlar o'zgarmadi).
+
+### Changed
+- 3D kartasi kompyuterda uch panelli: chapda daraxt, o'rtada 3D, o'ngda inspektor; torroq ekranda daraxt va inspektor 3D ostida.
+
 ### Added (Faza 18 — kompaniya jamoasi)
 - "Jamoa" sahifasi (faqat egasi): prorab va hisobchi qo'shish, F.I.Sh. / rol / ob'ektlarni o'zgartirish, arxivlash va qaytarish, parolni tiklash; vaqtinchalik parol bir marta ko'rsatiladi.
 - Rollar: prorab — faqat biriktirilgan ob'ektlarda qavatlar, davomat, materiallar va buyurtma kelganini belgilash; hisobchi — barcha ob'ektlarda ish haqi, budjet, buyurtmalar, yetkazib beruvchilar va ishchilar, qavat va davomatni faqat ko'radi.

@@ -53,6 +53,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-09 22:55 — 2026-12-10 | Faza 16 | Material buyurtmalari: `Supplier`, `PurchaseOrder`, qoidalar (qulf bilan "Keldi"), API, budjetda kutilayotgan xarajat, tavsiyalar, "Buyurtmalar" bo'limi |
 | 2026-12-10 08:51 — 2026-12-10 | Faza 17 | Haqiqiy IFC geometriyasi: `three.js` + `web-ifc` loyiha ichida, CSP `wasm-unsafe-eval`, qavat `step_id`, brauzerdagi 3D ko'ruvchi |
 | 2026-12-10 — 2026-12-10 | Faza 18 | Kompaniya jamoasi: `CompanyMember`, `company_of` / `sites_of` / `CompanyRole`, jamoa API, majburiy parol almashtirish, rolga qarab frontend |
+| 2026-12-10 — 2026-12-10 | Faza 19 | BIM inspeksiya ko'ruvchisi (faqat frontend): `js/bim/` — daraxt, inspektor, yashirish / izolyatsiya, shaffoflik, ajratish, kesim, o'lchash; namuna IFC ga xossalar |
 
 ## Fayllar tarixi
 
@@ -291,6 +292,11 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F229 | `backend/tests/test_password_change.py` | 2026-12-10 10:21 | Faza 18 (18.5) | Write | ACTIVE |
 | F230 | `frontend/js/pages/password.js` | 2026-12-10 10:26 | Faza 18 (18.6) | Write | ACTIVE |
 | F231 | `frontend/js/pages/team.js` | 2026-12-10 10:27 | Faza 18 (18.6) | Write | ACTIVE |
+| F232 | `frontend/js/bim/engine.js` | 2026-12-10 11:06 | Faza 19 (19.1; `site-bim-viewer.js` dagi sahna kodi shu yerga ko'chdi) | Write | ACTIVE |
+| F233 | `frontend/js/bim/tree.js` | 2026-12-10 11:07 | Faza 19 (19.2) | Write | ACTIVE |
+| F234 | `frontend/js/bim/inspector.js` | 2026-12-10 11:08 | Faza 19 (19.3) | Write | ACTIVE |
+| F235 | `frontend/js/bim/tools.js` | 2026-12-10 11:11 | Faza 19 (19.5–19.7) | Write | ACTIVE |
+| F236 | `frontend/js/bim/ifc-data.js` | 2026-12-10 11:15 | Faza 19 (19.3–19.4) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -365,3 +371,5 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C058 | 2026-12-10 | 18.3 | `sites/permissions.py` (to'liq qayta yozildi), `management/views.py`, `sites/views.py`, `accounts/serializers.py`, `tests/test_auth.py` | `role_of`, `sites_of`, `CompanyRole`; har view'da `roles`; `IsCompany` o'rniga `CompanyRole`; `/me/` da `team_role` | D31 |
 | C059 | 2026-12-10 | 18.4–18.5 | `sites/models.py`, `sites/serializers.py`, `sites/views.py`, `config/urls.py`, `accounts/models.py`, `accounts/serializers.py`, `accounts/views.py`, `accounts/urls.py`, `config/settings.py` | Jamoa qoidalari va API; `User.end_sessions()`; `PasswordChangeSerializer`, `/api/auth/password/`, throttle `password_change` | D31 |
 | C060 | 2026-12-10 | 18.6 | `session.js`, `router.js`, `api.js`, `app.js`, `icons.js`, `css/app.css`, `pages/site.js`, `attendance.js`, `workers.js`, `materials.js`, `material.js`, `orders.js`, `site-bim.js`, `site-details.js` | Rolga qarab menyu, sahifalar, tugmalar; majburiy parol sahifasi; `keyRound` ikonkasi | D31 |
+| C061 | 2026-12-10 | 19.0 | `samples/generate_geometry_ifc.py`, `samples/geometriya_bino.ifc` | m² / m³ birliklari, materiallar, property set'lar, `Qto_*BaseQuantities` fayl oxiriga (avvalgi `#id` lar o'zgarmadi) | Inspektorni haqiqiy IFC ma'lumoti bilan tekshirish |
+| C062 | 2026-12-10 | 19.1–19.8 | `frontend/js/pages/site-bim-viewer.js` (qayta yozildi), `css/app.css` | Sahna `bim/engine.js` ga ko'chdi; karta — asboblar paneli, daraxt / 3D / inspektor; Faza 17 boshqaruvlari (`#viewer-mode`, `#viewer-floor`, "Ko'rinishni tiklash") saqlandi | D32 |

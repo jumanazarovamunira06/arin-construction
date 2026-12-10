@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 18 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
+**Hozirgi vazifa:** Faza 19 tugadi (commit kutilmoqda) — keyingi faza: 20 (BIM elementlari va inspeksiyalar, backend) yoki "kim kiritdi" jurnali
 
 
 
@@ -33,6 +33,7 @@ Faza 15 — Dizaynni yangilash (faqat ko'rinish)  TESTED AND PASSED
 Faza 16 — Material buyurtmalari va yetkazib beruvchilar  TESTED AND PASSED
 Faza 17 — Haqiqiy IFC geometriyasi (3D)      TESTED AND PASSED
 Faza 18 — Kompaniya jamoasi (rollar)         TESTED AND PASSED
+Faza 19 — BIM inspeksiya ko'ruvchisi (frontend)  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -583,6 +584,33 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-10):
 | 18.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_18.js`, 34 ta): egasi prorab (ob'ektsiz xato, band login xatosi) va hisobchi qo'shadi → vaqtinchalik parol bir marta → prorab birinchi kirishda faqat parol sahifasi (ob'ekt manzili ham shunga qaytadi) → parol almashadi → prorab menyusi va sahifalari jadval bo'yicha, B blok "Ob'ekt topilmadi.", API: budjet 403, B blok 404, raqib 404, jamoa 403 → "Keldi" ishlaydi → hisobchi: qavat tugmalari yo'q, davomat faqat ko'rish, budjet ochiladi → egasi prorabni arxivlaydi — prorabning ochiq tabi kirish sahifasiga chiqadi → 360 / 320 px siljish 0 → JS / CSP xatosi yo'q. Regressiya brauzerda (egasi uchun o'zgarmaganini ko'rsatadi): 16 (34), 17 (18), 9.8 (11), 15 BIM (6), 7E.6 (9), 10.9 (12), 10.8 (24), 11.10 (17), 12.9 (33), 13.8 (19) — FAIL yo'q; 10.8, 11.10, nav skriptlarida "Chiqish" va menyu selektori aniqlashtirildi (yuqori panelda endi "Parol" ham bor). To'liq to'plam **1596 passed** | TESTED AND PASSED |
 
 Ma'lum cheklovlar (18): "kim kiritdi" jurnali yo'q (keyingi faza nomzodi); egasining akkaunti o'chirilsa (faqat admin qila oladi) xodimlarning `User` qatorlari qoladi — a'zolik o'chgani uchun ular hech narsa qila olmaydi; email / SMS taklifnoma yo'q — parolni egasi o'zi yetkazadi; throttle hisoblagichlari bitta jarayon xotirasida (oldingi kabi). Eskirgan brauzer skriptlari (Faza 18 dan oldin ham yiqilardi): `check_7c5` (Faza 15 da olib tashlangan `.tab` yorliqlari), `check_nav` (Faza 11 dan oldingi menyu ro'yxati va Faza 15 dan oldingi telefon tartibi).
+
+---
+
+## Faza 19 — BIM inspeksiya ko'ruvchisi (frontend)
+
+Nima uchun: Faza 17 dagi 3D faqat ko'rsatardi (qavat filtri, element turi va nomi). Foydalanuvchi muhandislik
+ko'ruvchisini so'radi (2026-12-10): model daraxti, element xossalari (IFC), yashirish / izolyatsiya, shaffoflik,
+qavatlarni ajratish, kesim va o'lchash.
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
+- **Q1:** React, React Three Fiber va `@thatopen/*` qo'shilmadi — frontend yig'ish bosqichisiz oddiy JS (npm yo'q); hammasi mavjud `three` r187 va `web-ifc` 0.0.81 bilan. Yangi qaramlik yo'q.
+- **Q2:** faqat frontend: backend o'zgarmadi, yangi API yo'q (fayl mavjud `/bim/file/` dan). Elementlar holati, inspeksiyalar va dalillar (backend) — keyingi faza (20), alohida reja bilan.
+- **Q3:** namunadagi IFC ma'lumotlari (material, property set, o'lchamlar) generator orqali fayl oxiriga qo'shildi — oldingi `#id` lar (qavat `step_id` lari) o'zgarmadi.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 19.0 | Namuna `samples/geometriya_bino.ifc` ga IFC ma'lumotlari (generator): m² / m³ birliklari, materiallar (beton, g'isht), `Pset_WallCommon` (`IsExternal` 4 tashqi devorda rost, ichkisida yolg'on; `LoadBearing`), `Pset_ColumnCommon`, `Pset_SlabCommon`, `Qto_*BaseQuantities` (IFC4 nomlari bilan); to'sinlarda ataylab property set va o'lcham yo'q | Avvalgi 1364 yozuv bayt-baytigacha o'zgarmadi (diff); brauzerdagi spike: web-ifc GlobalId, to'plamlar, o'lchamlar va materiallarni o'qiydi; BIM testlari 80 passed | TESTED AND PASSED |
+| 19.1 | Ko'ruvchini modullarga bo'lish: `js/bim/engine.js` (kutubxonalar, sahna, kamera, tanlash, ko'rinish holati — bitta joyda), `pages/site-bim-viewer.js` faqat karta va boshqaruv | Faza 17 tekshiruvi (`check_17.js`, 18 ta) o'zgarishsiz o'tdi | TESTED AND PASSED |
+| 19.2 | Model daraxti (`js/bim/tree.js`): bino → IFC qavatlari → element turlari → elementlar (nomi IFC dan, guruh ochilganda o'qiladi); daraxt ↔ 3D tanlash; qavat / tur uchun ko'rsatish belgisi va "Faqat shu" | Daraxt faqat chizilgan elementlardan quriladi (3D bilan farq qilmaydi); 1-qavat: devor 5, plita 1, to'sin 4, ustun 12; daraxtdan tanlash 3D da belgilaydi va aksincha (qavat va tur ochiladi, qator belgilanadi) | TESTED AND PASSED |
+| 19.3 | Inspektor (`js/bim/inspector.js`, `js/bim/ifc-data.js`): IFC turi, nomi, GlobalId, IFC qavati, ARIN qavati va holati, tavsif / obyekt turi / teg, IFC o'lchamlari (fayldagi birlik bilan), hisoblangan o'lcham (alohida bo'lim), material, property set'lar (element va uning turi) | Faylda yo'q qiymat — "Mavjud emas" (to'sin: o'lchamlar va xossalar); hisoblangan o'lcham "IFC qiymati emas" deb belgilangan; birlik faylda e'lon qilinmagan bo'lsa qo'yilmaydi. Topildi va tuzatildi: web-ifc 0.0.81 da `getPropertySets(..., includeTypeProperties = true)` elementning o'z to'plamlarini qaytarmaydi → element va tur to'plamlari alohida o'qiladi | TESTED AND PASSED |
+| 19.4 | Ko'rinish: elementni yashirish, "Faqat shu" (element / qavat / tur), "Hammasini ko'rsatish"; tashqi elementlar (IFC `IsExternal`) oddiy / shaffof / yashirin | Yashirish → 109, qavat belgisi → 88, 2-qavat ustunlari → 12 (bosilganlar faqat ular), tashqi yashirin → 90 (20 ta), shaffof devor orqali ichkaridagi element tanlanadi; `IsExternal` yo'q faylda ochiq xabar | TESTED AND PASSED |
+| 19.5 | Ajratish (`js/bim/tools.js`): slayder, "Qavatlar" yoki "Qavat va turlar"; har mesh o'zining IFC joylashuvidan siljiydi | 100% da balandlik 16 → 35.2 m, turlar bilan 70.72 m; 0 da aniq 16.000 m (asl joy) | TESTED AND PASSED |
+| 19.6 | Kesim: gorizontal, vertikal X / Y, holat slayderi; kesilgan qismdagi element bosilmaydi | 30% → 4.80 m; X 50% → 12.00 m; kesimda bosilgan element 1–2-qavatdan | TESTED AND PASSED |
+| 19.7 | O'lchash: ikki nuqta → chiziq va yorliq sahnada; "geometriyadan hisoblangan, IFC qiymati emas"; o'lchash rejimida bosish tanlamaydi; tozalash | Masofa va yorliq chiqadi, tanlov o'zgarmaydi, tozalangach yorliq qolmaydi | TESTED AND PASSED |
+| 19.8 | Joylashuv, tekshiruv, hujjatlar: kamera tugmalari (boshlang'ich, ekranga sig'dirish, to'liq ekran), "Ko'rinishni tiklash" hammasini qaytaradi; ≥1400 px — daraxt / 3D / inspektor bir qatorda, undan torda 3D tepada, telefonda ustma-ust | Faqat interfeys orqali (`check_19.js`, 40 ta): yuqoridagilarning hammasi + "Ko'rinishni tiklash" (110, ajratish 0, kesim yo'q, o'lchash o'chiq, tanlov yo'q, holat satri tiklangan) + 1600 / 1280 px joylashuv + 360 / 320 px siljish 0 + sahifadan chiqqanda canvas qolmaydi + JS / CSP xatosi yo'q. Regressiya brauzerda: 17 (18), 15 BIM (6), 18 (34) — FAIL yo'q; 9.8 — 10 ta OK, keyin Faza 15 dan beri eskirgan `.tabs` selektorida to'xtaydi (oldin ham shunday). To'liq to'plam **1596 passed** (backend o'zgarmadi) | TESTED AND PASSED |
+
+Ma'lum cheklovlar (19): katta modelda har geometriya alohida mesh — minglab elementda sekinlashishi mumkin (Fragments kabi birlashtirish — kerak bo'lsa alohida qaror, yangi qaramlik); hisoblangan o'lcham — o'qlarga parallel quti (qiya element uchun kattaroq chiqadi); tashqi element faqat `IsExternal` bo'yicha (bu belgisiz faylda aniqlanmaydi, sahifa shuni aytadi); qavatga emas, binoga yoki uchastkaga biriktirilgan elementlar (masalan tom) chizilmaydi va daraxtda yo'q (Faza 17 dagi kabi); kesimda kesilgan yuza yopilmaydi (ichi ko'rinadi); telefonda asboblar paneli uzun — 3D undan pastda; elementlar holati (Not started / In progress …), inspeksiya va dalillar — Faza 20.
 
 ---
 

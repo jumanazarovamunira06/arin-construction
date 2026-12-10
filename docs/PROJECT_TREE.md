@@ -119,6 +119,12 @@ arin-project/
 │       ├── format.js             Sana va son formatlari
 │       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish); muddat > boshlanish tekshiruvi
 │       ├── validation.js         Brauzerning o'z validatsiya xabarlari o'zbekcha (butun ilova uchun bitta, app.js o'rnatadi)
+│       ├── bim/                  BIM inspeksiya ko'ruvchisi (Faza 19; faqat site-bim-viewer.js ishlatadi)
+│       │   ├── engine.js         three.js + web-ifc yuklash, IFC → mesh'lar, kamera, tanlash, ko'rinish holati (yashirish, izolyatsiya, shaffof)
+│       │   ├── ifc-data.js       Element ma'lumoti IFC dan: GlobalId, property set'lar, o'lchamlar (birlik bilan), materiallar, IsExternal
+│       │   ├── tree.js           Model daraxti: qavat → tur → element, ko'rsatish belgisi, "Faqat shu"
+│       │   ├── inspector.js      Inspektor paneli: IFC qiymatlari, "Mavjud emas", hisoblangan o'lcham alohida
+│       │   └── tools.js          Ajratish, kesim tekisligi, o'lchash
 │       ├── choices.js            Formalardagi tanlovlar, qavat holatlari, BIM element turlari (backend qiymatlari bilan bir xil)
 │       └── pages/
 │           ├── home.js, login.js, register.js, my-applications.js   Umumiy (mehmon sahifasi: hero + imkoniyatlar, namuna rasm) va kompaniya sahifalari
@@ -138,13 +144,13 @@ arin-project/
 │           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
 │           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
 │           ├── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti (zaxira)
-│           └── site-bim-viewer.js    "BIM" ichida: haqiqiy IFC geometriyasi (three.js + web-ifc), qavat filtri, element tafsiloti
+│           └── site-bim-viewer.js    "BIM" ichida: haqiqiy 3D karta — asboblar paneli, daraxt / 3D / inspektor joylashuvi (js/bim/ ni ulaydi)
 │
 └── MVP (FastAPI) — EXISTING AT INITIAL AUDIT, faqat namuna, o'zgartirilmaydi
     ├── main.py                   FastAPI ilova (SQLite)
     ├── static/                   app.html, bim.html (3D, three.js), camera.html; vendor/ — tashqi JS kutubxonalar
     ├── simulator.py              Qurilish maydoni simulyatori
-    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori (Django testlari ham namuna_bino / navroz_majmuasi / geometriya_bino dan foydalanadi; geometriya_bino — Faza 17, haqiqiy shakllar bilan)
+    ├── samples/                  Namuna IFC (BIM) fayllar va ularning generatori (Django testlari ham namuna_bino / navroz_majmuasi / geometriya_bino dan foydalanadi; geometriya_bino — Faza 17, haqiqiy shakllar bilan; Faza 19 dan materiallar, property set'lar, o'lchamlar)
     ├── database.sql              Dastlabki jadval eskizi (ma'lumotsiz)
     ├── tests/test_arin.py        MVP testlari
     ├── requirements.txt, requirements-dev.txt   MVP kutubxonalari (backend/requirements.txt dan alohida)
@@ -165,7 +171,7 @@ frontend (brauzer)
 - Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
 - `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi; tahrirda qavatlar soni / boshlanish sanasi `site_edited` signali orqali `Floor.follow_site_edit` ga yetadi.
 - `core` (fayl saqlash va tekshiruv) — `companies`, `sites` va `management` (IFC: `validate_ifc`, `management/ifc.py` sxema regex'i) ishlatadi.
-- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site-bim.js` → `site-bim-viewer.js` → `vendor/` (dinamik import), `api.js` (`apiBlob`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
+- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site-bim.js` → `site-bim-viewer.js` → `bim/engine.js` (→ `vendor/` dinamik import), `bim/tree.js`, `bim/inspector.js` → `bim/ifc-data.js` (→ `choices.js`), `bim/tools.js`; `api.js` (`apiBlob`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
 
 ## C. Funksiya oqimi: kechikish narxi
 
