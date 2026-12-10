@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from .models import (
     Attendance, BimModel, ExchangeRate, Floor, Material, MaterialMovement, PayrollLine, PayrollMonth, PayrollPayment,
-    SiteCostRates, SiteExpense, Worker, WorkerSalary,
+    PurchaseOrder, SiteCostRates, SiteExpense, Supplier, Worker, WorkerSalary,
 )
 
 
@@ -41,6 +41,13 @@ class AttendanceAdmin(ReadOnlyAdmin):
     date_hierarchy = "date"
 
 
+@admin.register(Supplier)
+class SupplierAdmin(ReadOnlyAdmin):
+    list_display = ["name", "phone", "company", "is_active"]
+    list_filter = ["is_active"]
+    search_fields = ["name", "company__name"]
+
+
 @admin.register(Material)
 class MaterialAdmin(ReadOnlyAdmin):
     list_display = ["name", "unit", "site", "price_usd"]
@@ -54,6 +61,13 @@ class MaterialMovementAdmin(ReadOnlyAdmin):
     list_filter = ["kind"]
     search_fields = ["material__name", "material__site__name"]
     date_hierarchy = "date"
+
+
+@admin.register(PurchaseOrder)
+class PurchaseOrderAdmin(ReadOnlyAdmin):
+    list_display = ["created_at", "material", "supplier", "quantity", "price_usd", "expected_date", "status"]
+    list_filter = ["status"]
+    search_fields = ["material__name", "supplier__name", "material__site__name"]
 
 
 @admin.register(SiteCostRates)

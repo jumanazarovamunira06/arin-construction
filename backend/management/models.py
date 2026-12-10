@@ -500,6 +500,46 @@ def week_summary(site, day) -> list[dict]:
 
 # --- materials (7D) ------------------------------------------------------------------
 
+class Supplier(models.Model):
+    """A seller the company buys materials from. Belongs to the company, so every site can order from it.
+
+    Never deleted, only archived (is_active=False): orders will point to it and their history must stay.
+    """
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="suppliers")
+    name = models.CharField("nomi", max_length=150)
+    phone = models.CharField(max_length=13, blank=True, validators=[
+        RegexValidator(PHONE_PATTERN, "Telefon +998XXXXXXXXX formatida bo'lishi kerak.")])
+    note = models.CharField("izoh", max_length=500, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "yetkazib beruvchi"
+        verbose_name_plural = "yetkazib beruvchilar"
+        ordering = ["name", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(name__regex=r"\S"), name="supplier_name_not_blank"),
+            # "Sement Savdo" and "sement savdo" would split one seller's orders into two
+            models.UniqueConstraint(Lower("name"), "company", name="supplier_unique_name_per_company",
+                                    violation_error_message="Bu nomli yetkazib beruvchi bor."),
+            models.CheckConstraint(condition=Q(phone="") | Q(phone__regex=PHONE_PATTERN),
+                                   name="supplier_phone_uz_format"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        name = " ".join(self.name.split())
+        if self.name and not name:
+            raise ValidationError({"name": "Yetkazib beruvchi nomini yozing."})
+        if "<" in name or ">" in name:
+            raise ValidationError({"name": "Nomda < va > belgilari bo'lmasin."})
+        self.name = name
+        self.note = self.note.strip()
+
+
 class Material(models.Model):
     """A material kept on one site (cement lies on a site, not in the company's head office).
 
@@ -598,6 +638,56 @@ class MaterialMovement(models.Model):
             raise ValidationError(errors)
 
 
+class PurchaseOrder(models.Model):
+    """An order for one material from one supplier (16). It arrives in full or is cancelled — no partial delivery.
+
+    No site field: the site is material.site, and a second copy could disagree with it.
+    supplier RESTRICT: a supplier with orders is archived, not deleted; deleting the company account still works,
+    because the same delete also reaches the orders (company -> site -> material -> order).
+    movement RESTRICT: the receipt made by "arrived" cannot be deleted on its own, so the order and the stock
+    book always agree; deleting the material deletes both together.
+    Same-company material and supplier is a rule in code (16.3): a CHECK cannot look at other tables.
+    """
+
+    class Status(models.TextChoices):
+        ORDERED = "ordered", "Buyurtma qilindi"
+        RECEIVED = "received", "Keldi"
+        CANCELLED = "cancelled", "Bekor qilindi"
+
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="orders")
+    supplier = models.ForeignKey(Supplier, on_delete=models.RESTRICT, related_name="orders")
+    quantity = models.DecimalField("miqdor", max_digits=12, decimal_places=3)
+    price_usd = models.DecimalField("narxi (USD, birlik uchun)", max_digits=12, decimal_places=2)
+    expected_date = models.DateField("kutilgan sana")
+    note = models.CharField("izoh", max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ORDERED)
+    movement = models.OneToOneField(MaterialMovement, on_delete=models.RESTRICT, null=True, blank=True,
+                                    related_name="order")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "buyurtma"
+        verbose_name_plural = "buyurtmalar"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(status__in=["ordered", "received", "cancelled"]),
+                                   name="order_status_valid"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="order_quantity_positive"),
+            models.CheckConstraint(condition=Q(price_usd__gte=0), name="order_price_not_negative"),
+            # each status has a fixed shape, so a half-done "arrived" or "cancelled" cannot exist
+            models.CheckConstraint(
+                condition=(Q(status="ordered", movement__isnull=True, cancelled_at__isnull=True)
+                           | Q(status="received", movement__isnull=False, cancelled_at__isnull=True)
+                           | Q(status="cancelled", movement__isnull=True, cancelled_at__isnull=False)),
+                name="order_fields_match_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.material.name} — {self.quantity} — {self.get_status_display()}"
+
+
 # --- material rules (7D.2) -------------------------------------------------------------
 # The API (7D.3) resolves the site (own company, else 404) and only calls these.
 
@@ -656,23 +746,28 @@ def _material_details(data) -> dict:
     return details
 
 
-def _save_material(material: Material, details: dict) -> Material:
+def _save_named(obj, details: dict, duplicate: str):
+    """Saves a Material or Supplier; its case-insensitive unique name is reported under "name"."""
     for field, value in details.items():
-        setattr(material, field, value)
+        setattr(obj, field, value)
     try:
-        material.full_clean()
+        obj.full_clean()
     except ValidationError as exc:
         errors = exc.message_dict
         # the case-insensitive name rule is a table-level constraint: show its message under "name"
-        if DUPLICATE_NAME in errors.pop(NON_FIELD_ERRORS, []):
-            errors.setdefault("name", []).append(DUPLICATE_NAME)
+        if duplicate in errors.pop(NON_FIELD_ERRORS, []):
+            errors.setdefault("name", []).append(duplicate)
         raise ValidationError(errors) from None
     try:
         with transaction.atomic():          # savepoint: a lost race on the name must not break the caller
-            material.save()
+            obj.save()
     except IntegrityError:
-        raise ValidationError({"name": [DUPLICATE_NAME]}) from None
-    return material
+        raise ValidationError({"name": [duplicate]}) from None
+    return obj
+
+
+def _save_material(material: Material, details: dict) -> Material:
+    return _save_named(material, details, DUPLICATE_NAME)
 
 
 def add_material(site, data) -> Material:
@@ -699,6 +794,8 @@ def delete_material(site, material_id: int) -> None:
         material = Material.objects.select_for_update().get(pk=material_id, site=site)
         if material.movements.exists():
             raise ValidationError({"material": ["Yozuvlari bor materialni o'chirib bo'lmaydi."]})
+        if material.orders.exists():
+            raise ValidationError({"material": ["Buyurtmasi bor materialni o'chirib bo'lmaydi."]})
         material.delete()
 
 
@@ -800,6 +897,9 @@ def delete_movement(site, movement_id: int) -> None:
         movement = MaterialMovement.objects.filter(pk=movement_id, material=material).first()
         if movement is None:                                                   # deleted meanwhile
             raise MaterialMovement.DoesNotExist
+        if PurchaseOrder.objects.filter(movement=movement).exists():
+            # the order says "arrived": deleting its receipt alone would make the order and the stock disagree
+            raise ValidationError({"movement": ["Bu yozuv buyurtmadan kelgan, uni o'chirib bo'lmaydi."]})
         for day, balance in _day_balances(material, without=movement.pk):
             if balance < 0:
                 raise ValidationError({"movement": [
@@ -840,6 +940,151 @@ def materials_overview(site, today=None, only=None) -> list[dict]:
         result.append({"material": m, "stock": stock, "daily_use": daily_use, "days_left": days_left,
                        "low": days_left is not None and days_left < LOW_STOCK_DAYS})
     return result
+
+
+# --- suppliers and purchase orders (16.3) ---------------------------------------------------
+# The API (16.4) resolves the company / site (own, else 404) and only calls these.
+
+DUPLICATE_SUPPLIER = "Bu nomli yetkazib beruvchi bor."
+CHOOSE_SUPPLIER = "Yetkazib beruvchini tanlang."
+
+
+class OrderStateError(Exception):
+    """The order is no longer open (arrived or cancelled): the API answers 409, like FloorStateError."""
+
+
+def _text_fields(data, fields, what: str) -> dict:
+    if not isinstance(data, dict):
+        raise ValidationError({what: ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    details, errors = {}, {}
+    for field in fields:
+        if field in data:
+            if isinstance(data[field], str):
+                details[field] = data[field].strip()
+            else:
+                errors[field] = "Matn ko'rinishida yozing."
+    if errors:
+        raise ValidationError(errors)
+    return details
+
+
+def add_supplier(company, data) -> Supplier:
+    return _save_named(Supplier(company=company), _text_fields(data, ("name", "phone", "note"), "supplier"),
+                       DUPLICATE_SUPPLIER)
+
+
+def edit_supplier(company, supplier_id: int, data) -> Supplier:
+    """A supplier of another company raises Supplier.DoesNotExist (404)."""
+    details = _text_fields(data, ("name", "phone", "note"), "supplier")
+    with transaction.atomic():
+        supplier = Supplier.objects.select_for_update().get(pk=supplier_id, company=company)
+        return _save_named(supplier, details, DUPLICATE_SUPPLIER)
+
+
+def set_supplier_active(company, supplier_id: int, active) -> Supplier:
+    """Archive (False) or bring back (True). Open orders of an archived supplier can still arrive."""
+    if not isinstance(active, bool):
+        raise ValidationError({"is_active": ["true yoki false bo'lsin."]})
+    supplier = Supplier.objects.get(pk=supplier_id, company=company)
+    supplier.is_active = active
+    supplier.save(update_fields=["is_active"])
+    return supplier
+
+
+def _order_supplier(site, raw) -> Supplier:
+    """Another company's id and an archived supplier get the same answer: whether that id exists is not ours to tell."""
+    supplier = None
+    if isinstance(raw, str) and raw.isdigit():
+        raw = int(raw)
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        supplier = Supplier.objects.filter(pk=raw, company_id=site.company_id, is_active=True).first()
+    if supplier is None:
+        raise ValidationError({"supplier": [CHOOSE_SUPPLIER]})
+    return supplier
+
+
+def place_order(site, material_id: int, data) -> PurchaseOrder:
+    """data: {"supplier": id, "quantity": 20, "price_usd": 92.5, "expected_date": "2026-12-12", "note": ""}.
+    A material of another site raises Material.DoesNotExist (404). All field errors are returned at once."""
+    _require_approved(site)
+    material = Material.objects.get(pk=material_id, site=site)
+    if not isinstance(data, dict):
+        raise ValidationError({"order": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    errors, values = {}, {}
+    try:
+        values["supplier"] = _order_supplier(site, data.get("supplier"))
+    except ValidationError as exc:
+        errors.update(exc.message_dict)
+    try:
+        values["quantity"] = _parse_quantity(data.get("quantity"))
+    except ValidationError as exc:
+        errors.update(exc.message_dict)
+    price, price_error = _price_or_error(data.get("price_usd"))
+    if price is None:
+        errors["price_usd"] = [price_error or "Narxni yozing."]
+    raw_day = data.get("expected_date")
+    if raw_day is None or raw_day == "":
+        errors["expected_date"] = ["Kutilgan sanani tanlang."]
+    else:
+        try:
+            day = _parse_date(raw_day)
+        except ValidationError:
+            errors["expected_date"] = ["Sana YYYY-MM-DD formatida bo'lsin."]
+        else:
+            if day < timezone.localdate():
+                errors["expected_date"] = ["Kutilgan sana bugundan oldin bo'lmasin."]
+            values["expected_date"] = day
+    note = data.get("note", "")
+    if not isinstance(note, str):
+        errors["note"] = ["Matn ko'rinishida yozing."]
+    if errors:
+        raise ValidationError(errors)
+    order = PurchaseOrder(material=material, price_usd=price, note=note.strip(), **values)
+    order.full_clean()
+    order.save()
+    return order
+
+
+def _open_order(site, order_id: int) -> PurchaseOrder:
+    """Locks the order row (only it: of=self) so two "arrived" clicks cannot both pass the check."""
+    order = PurchaseOrder.objects.select_for_update(of=("self",)).select_related("material", "supplier") \
+        .get(pk=order_id, material__site=site)
+    if order.status != PurchaseOrder.Status.ORDERED:
+        raise OrderStateError(f"Buyurtma «{order.get_status_display()}» holatida: uni o'zgartirib bo'lmaydi.")
+    return order
+
+
+def receive_order(site, order_id: int, data=None) -> PurchaseOrder:
+    """The whole order arrived: one receipt with the order's quantity and price, in the same transaction.
+    data: {"date": "2026-12-10"} — default today; not in the future, not before the order was placed."""
+    _require_approved(site)
+    data = {} if data is None else data
+    if not isinstance(data, dict):
+        raise ValidationError({"order": ["Ma'lumot obyekt ko'rinishida yuborilsin."]})
+    day = _parse_date(data.get("date"))
+    if day > timezone.localdate():
+        raise ValidationError({"date": ["Kelajakdagi kun uchun yozib bo'lmaydi."]})
+    with transaction.atomic():
+        order = _open_order(site, order_id)
+        ordered_on = timezone.localtime(order.created_at).date()
+        if day < ordered_on:
+            raise ValidationError({"date": [
+                f"Kelgan sana buyurtma berilgan kundan ({ordered_on:%d.%m.%Y}) oldin bo'lmasin."]})
+        order.movement = MaterialMovement.objects.create(
+            material=order.material, kind=MaterialMovement.Kind.RECEIPT, quantity=order.quantity, date=day,
+            price_usd=order.price_usd, note=f"Buyurtma #{order.pk} — {order.supplier.name}"[:300])
+        order.status = PurchaseOrder.Status.RECEIVED
+        order.save(update_fields=["status", "movement"])
+    return order
+
+
+def cancel_order(site, order_id: int) -> PurchaseOrder:
+    _require_approved(site)
+    with transaction.atomic():
+        order = _open_order(site, order_id)
+        order.status, order.cancelled_at = PurchaseOrder.Status.CANCELLED, timezone.now()
+        order.save(update_fields=["status", "cancelled_at"])
+    return order
 
 
 # --- cost rates (7E) -------------------------------------------------------------------
@@ -1543,4 +1788,6 @@ def budget_of(site) -> budget.Budget:
     payroll = [budget.PayrollShare(p.month, p.closed, p.total_uzs, p.salary_missing) for p in site_payroll(site)]
     expenses = [budget.Expense(month_start(e.date), e.kind, e.amount_uzs) for e in SiteExpense.objects.filter(site=site)]
     rates = dict(ExchangeRate.objects.filter(company=site.company).values_list("month", "uzs_per_usd"))
-    return budget.site_budget(site.budget_usd, built_percent(site), receipts, payroll, expenses, rates)
+    ordered = [o.quantity * o.price_usd for o in PurchaseOrder.objects.filter(
+        material__site=site, status=PurchaseOrder.Status.ORDERED).only("quantity", "price_usd")]
+    return budget.site_budget(site.budget_usd, built_percent(site), receipts, payroll, expenses, rates, ordered)
