@@ -71,6 +71,10 @@ export const MATERIAL_UNITS = [
 // 4D floor statuses in legend order (management.models.Floor.Status)
 export const FLOOR_STATUSES = [["plan", "Reja"], ["active", "Jarayonda"], ["stopped", "To'xtatilgan"], ["done", "Qabul qilingan"]];
 
+/** A BIM element's status (Faza 20), the same values as BimElement.Status on the server. */
+export const BIM_ELEMENT_STATUSES = [["not_started", "Boshlanmagan"], ["in_progress", "Jarayonda"],
+  ["under_review", "Tekshiruvda"], ["completed", "Tugagan"], ["rejected", "Rad etilgan"]];
+
 export const BIM_CATEGORIES = [
   ["wall", "devor"],
   ["column", "ustun"],

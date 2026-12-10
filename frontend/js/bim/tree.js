@@ -8,8 +8,9 @@ import { h } from "../dom.js";
 import { elementName, kindLabel } from "./ifc-data.js";
 
 /**
- * viewer: bim/engine.js; storeys: BimModel.storeys (lowest first); actions: {select(id), changed()} — changed()
- * is called after the tree changed what is visible.
+ * viewer: bim/engine.js; storeys: BimModel.storeys (lowest first); actions: {select(id), changed(), group(label,
+ * ids), statusOf(id)} — changed() is called after the tree changed what is visible; group() opens a kind's status
+ * (Faza 20); statusOf(id) gives the element's status (or null) for the dot on its row.
  */
 export function modelTree(viewer, buildingName, storeys, actions) {
   const groups = [];                                     // {ids, box, node} of every storey and kind node
@@ -23,7 +24,7 @@ export function modelTree(viewer, buildingName, storeys, actions) {
     viewer.update({ hidden });
     actions.changed();
   };
-  const group = (label, ids, className, fill) => {
+  const group = (label, ids, className, fill, statusLabel = null) => {
     const box = h("input", { type: "checkbox", checked: true, "aria-label": `${label}: ko'rsatish` });
     box.addEventListener("change", () => setHidden(ids, !box.checked));
     const isolate = h("button", { class: "btn btn-ghost btn-small bim-tree-only", type: "button",
@@ -35,10 +36,16 @@ export function modelTree(viewer, buildingName, storeys, actions) {
       actions.changed();
     });
     box.addEventListener("click", (event) => event.stopPropagation());
+    let status = null;
+    if (statusLabel) {
+      status = h("button", { class: "btn btn-ghost btn-small bim-tree-only", type: "button",
+                             title: "Guruh holati va amallari" }, "Holat");
+      status.addEventListener("click", (event) => { event.preventDefault(); actions.group(statusLabel, ids); });
+    }
     const body = h("div", { class: "bim-tree-children" });
     const node = h("details", { class: `bim-tree-node ${className}` },
       h("summary", {}, box, h("span", { class: "bim-tree-label" }, label),
-        h("span", { class: "bim-tree-count" }, String(ids.length)), isolate),
+        h("span", { class: "bim-tree-count" }, String(ids.length)), isolate, status),
       body);
     let filled = false;
     const open = () => {
@@ -55,6 +62,7 @@ export function modelTree(viewer, buildingName, storeys, actions) {
     const row = h("button", { class: "bim-tree-element", type: "button", "data-id": String(id) },
       name ?? `#${id}`);
     row.addEventListener("click", () => actions.select(id));
+    row.dataset.status = actions.statusOf(id) ?? "none";
     rows.set(id, row);
     return row;
   };
@@ -73,7 +81,8 @@ export function modelTree(viewer, buildingName, storeys, actions) {
     let storeyOpen = null;
     const storeyGroup = group(storey.name || `${number}-qavat`, onStorey.map((e) => e.id), "bim-tree-storey", (body) => {
       for (const [kind, ids] of [...kinds].sort(([a], [b]) => a.localeCompare(b))) {
-        const kindGroup = group(kind, ids, "bim-tree-kind", (inner) => inner.append(...ids.map(elementRow)));
+        const kindGroup = group(kind, ids, "bim-tree-kind", (inner) => inner.append(...ids.map(elementRow)),
+                                `${storey.name || `${number}-qavat`} · ${kind}`);
         for (const id of ids) kindOpeners.set(id, kindGroup.open);
         body.append(kindGroup.node);
       }
@@ -97,7 +106,10 @@ export function modelTree(viewer, buildingName, storeys, actions) {
         box.checked = shown > 0;
         box.indeterminate = shown > 0 && shown < ids.length;
       }
-      for (const [id, row] of rows) row.classList.toggle("is-hidden", !viewer.isVisible(id));
+      for (const [id, row] of rows) {
+        row.classList.toggle("is-hidden", !viewer.isVisible(id));
+        row.dataset.status = actions.statusOf(id) ?? "none";
+      }
     },
     /** Opens the element's storey and kind, marks its row and scrolls it into view; null clears the mark. */
     reveal(id) {

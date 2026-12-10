@@ -5,8 +5,10 @@
 // The schematic drawing (site-bim-3d.js) stays on the page for phones without WebGL or files without shapes.
 //
 // Storeys are matched by their IFC step id (#n), which the server stores per floor (17.4): storeys[n - 1] is floor n.
-import { apiBlob } from "../api.js";
-import { FLOOR_STATUSES } from "../choices.js";
+// Faza 20: each drawn element is matched by its GlobalId to the server's element row — its own status (colour mode
+// "Element holati"), history and evidence in the inspector, and a group status from the model tree.
+import { api, apiBlob } from "../api.js";
+import { BIM_ELEMENT_STATUSES, FLOOR_STATUSES } from "../choices.js";
 import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { stillOn } from "./site-nav.js";
@@ -14,6 +16,7 @@ import { ViewerError, loadLibraries, openViewer, webglAvailable } from "../bim/e
 import { exteriorElements } from "../bim/ifc-data.js";
 import { inspectorEmpty, inspectorFor } from "../bim/inspector.js";
 import { explode, measurer, section } from "../bim/tools.js";
+import { elementStatus, groupStatus } from "../bim/status.js";
 import { modelTree } from "../bim/tree.js";
 
 let closeActive = null; // the open viewer, if any: a new card (e.g. after a new upload) closes it first
@@ -51,6 +54,8 @@ export function ifcViewerCard(id, model, floors) {
   const number = select("viewer-floor", "Qavat", floors.map((f) => [String(f.number), `${f.number}-qavat`]));
   number.disabled = true;
   const showAll = button("Hammasini ko'rsatish");
+  const colour = select("viewer-colour", "Rang nimani ko'rsatsin",
+    [["floor", "Rang: qavat holati"], ["element", "Rang: element holati"]]);
   const exterior = select("viewer-exterior", "Tashqi elementlar",
     [["solid", "Tashqi: oddiy"], ["ghost", "Tashqi: shaffof"], ["hidden", "Tashqi: yashirin"]]);
   const spread = range("viewer-explode", "Ajratish masofasi");
@@ -67,7 +72,7 @@ export function ifcViewerCard(id, model, floors) {
   const tools = h("div", { class: "bim-viewer-tools", hidden: true },
     toolGroup("Kamera", home, fit, document.documentElement.requestFullscreen ? full : null),
     toolGroup("Qavatlar", mode, number),
-    toolGroup("Ko'rinish", showAll, exterior),
+    toolGroup("Ko'rinish", showAll, exterior, colour),
     toolGroup("Ajratish", spread, spreadMode),
     toolGroup("Kesim", cut, cutAt),
     toolGroup("O'lchash", measure, clearMeasure),
@@ -80,11 +85,19 @@ export function ifcViewerCard(id, model, floors) {
   const treePanel = h("nav", { class: "bim-viewer-tree", "aria-label": "Model daraxti" });
   const panel = h("aside", { class: "bim-viewer-details", "aria-live": "polite" }, ...inspectorEmpty());
   const workspace = h("div", { class: "bim-viewer-grid", hidden: true }, treePanel, stage, panel);
+  const legendOf = (kind) => kind === "element"
+    ? [...BIM_ELEMENT_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch bim-swatch-${s}` }), label)),
+       h("li", {}, h("span", { class: "swatch bim-swatch-none" }), "Ro'yxatda yo'q")]
+    : FLOOR_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch floor-${s}` }), label));
+  const legend = h("ul", { class: "legend" }, ...legendOf("floor"));
   card.append(
-    h("ul", { class: "legend" }, ...FLOOR_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch floor-${s}` }), label))),
+    legend,
     status, h("div", { class: "actions actions-left" }, open), tools, workspace);
 
   let viewer = null, tree = null, ruler = null, measuring = false, inspecting = 0;
+  let rows = new Map();                                  // GlobalId -> the server's element row (Faza 20)
+  let groupOpen = null;                                  // the tree group shown in the inspector: [label, ids]
+  const rowOf = (elementId) => rows.get(viewer.elements.get(elementId)?.globalId);
   const drawnText = () => `${viewer.elements.size} ta element chizildi.`;
   const counted = (visible) => { card.dataset.visible = String(visible); tree?.refresh(); };
 
@@ -93,22 +106,61 @@ export function ifcViewerCard(id, model, floors) {
     tree.reveal(elementId);
     card.dataset.selected = elementId ? String(elementId) : "";
     const ticket = ++inspecting;                         // a newer choice wins over a slower older read
+    groupOpen = null;
     if (!elementId) { panel.replaceChildren(...inspectorEmpty()); return; }
     const element = viewer.elements.get(elementId);
     try {
-      const content = await inspectorFor(viewer, elementId, {
+      const [content, statusPart] = await Promise.all([inspectorFor(viewer, elementId, {
         floor: floorOf(element.floor), storeyName: model.storeys[element.floor - 1]?.name || null,
         actions: {
           hide: () => counted(viewer.update({ hidden: new Set([...viewer.state.hidden, elementId]) })),
           isolate: () => { counted(viewer.update({ isolated: new Set([elementId]) })); viewer.fit([elementId]); },
           zoom: () => viewer.fit([elementId]),
         },
-      });
+      }), elementStatus(id, rowOf(elementId) ? element.globalId : null, statusChanged)]);
+      content.splice(2, 0, statusPart);                  // after the title and the view buttons
       if (ticket === inspecting) panel.replaceChildren(...content);
     } catch {
       if (ticket === inspecting) panel.replaceChildren(h("p", { class: "muted" }, "Bu element ma'lumotlarini IFC fayldan o'qib bo'lmadi."));
     }
   };
+
+  /** The server's element rows; null on failure (the "element" colour mode then says so). */
+  const loadStatuses = async () => {
+    try {
+      const data = await api(`/api/sites/${id}/bim/elements/`);
+      rows = new Map(data.elements.map((row) => [row.global_id, row]));
+      card.dataset.statuses = JSON.stringify(data.summary);
+      return true;
+    } catch {
+      rows = new Map();
+      return false;
+    }
+  };
+  const applyColour = () => {
+    legend.replaceChildren(...legendOf(colour.value));
+    viewer.recolour(colour.value === "element"
+      ? (e) => `el-${rows.get(e.globalId)?.status ?? "none"}` : (e) => floorOf(e.floor).status);
+  };
+  const showGroup = async (label, ids) => {
+    const ticket = ++inspecting;
+    viewer.select(null);
+    tree.reveal(null);
+    card.dataset.selected = "";
+    groupOpen = [label, ids];
+    const groupRows = ids.map(rowOf).filter(Boolean);
+    const content = groupRows.length ? await groupStatus(id, label, groupRows, statusChanged)
+      : h("p", { class: "muted" }, "Bu elementlar serverdagi ro'yxatda yo'q — modelni qayta yuklang.");
+    if (ticket === inspecting) panel.replaceChildren(content);
+  };
+  /** After a saved change: fresh statuses, colours, tree dots and the same inspector view again. */
+  async function statusChanged() {
+    await loadStatuses();
+    applyColour();
+    tree.refresh();
+    if (groupOpen) await showGroup(...groupOpen);
+    else if (viewer.selected) await choose(viewer.selected);
+  }
 
   const applyFloors = () => {
     number.disabled = mode.value === "all";
@@ -156,6 +208,7 @@ export function ifcViewerCard(id, model, floors) {
   mode.addEventListener("change", applyFloors);
   number.addEventListener("change", applyFloors);
   exterior.addEventListener("change", applyExterior);
+  colour.addEventListener("change", applyColour);
   spread.addEventListener("input", applySpread);
   spreadMode.addEventListener("change", applySpread);
   cut.addEventListener("change", applyCut);
@@ -170,6 +223,7 @@ export function ifcViewerCard(id, model, floors) {
     showEverything();
     spread.value = "0"; applySpread();
     cut.value = ""; applyCut();
+    colour.value = "floor"; applyColour();
     ruler.clear(); card.dataset.measures = "0"; setMeasuring(false);
     choose(null);
     viewer.home();
@@ -214,8 +268,11 @@ export function ifcViewerCard(id, model, floors) {
       workspace.hidden = false;
       viewer = await openViewer(libs, new Uint8Array(await file.blob.arrayBuffer()), model, floorOf, holder);
       if (!stillOn(hash)) { viewer.dispose(); viewer = null; return; }
-      tree = modelTree(viewer, model.building_name, model.storeys,
-        { select: choose, changed: () => counted(viewer.visibleCount()) });
+      await loadStatuses();
+      tree = modelTree(viewer, model.building_name, model.storeys, {
+        select: choose, changed: () => counted(viewer.visibleCount()), group: showGroup,
+        statusOf: (elementId) => rowOf(elementId)?.status ?? null,
+      });
       treePanel.replaceChildren(tree.element);
       ruler = measurer(viewer, labels);
       window.addEventListener("hashchange", leave);

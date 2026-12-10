@@ -50,7 +50,8 @@ export async function inspectorFor(viewer, id, context) {
 
   return [
     h("h3", {}, kindLabel(element.type),
-      h("span", { class: `badge floor-badge floor-${floor.status}` }, floor.status_label)),
+      h("span", { class: `badge floor-badge floor-${floor.status}`, title: "Qavatning 4D holati" },
+        `${floor.number}-qavat: ${floor.status_label}`)),
     h("div", { class: "bim-inspector-actions" },
       button("Yashirish", context.actions.hide), button("Faqat shu", context.actions.isolate),
       button("Yaqinlashish", context.actions.zoom)),

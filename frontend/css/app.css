@@ -769,11 +769,11 @@ input[type=file] { padding: 7px; }
 .bim-viewer-tree { grid-area: tree; font-size: var(--fs-sm); }
 .bim-viewer-details { grid-area: details; }
 .bim-tree-building { margin: 0 0 var(--s2); font-weight: 600; }
-.bim-tree-node > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; }
+.bim-tree-node > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 2px 0; cursor: pointer; list-style: none; }
 .bim-tree-node > summary::-webkit-details-marker { display: none; }
 .bim-tree-node > summary::before { content: "▸"; width: 10px; color: var(--text-muted); }
 .bim-tree-node[open] > summary::before { content: "▾"; }
-.bim-tree-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bim-tree-label { flex: 1; min-width: 5em; overflow-wrap: anywhere; }   /* buttons wrap below rather than squeeze the name */
 .bim-tree-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .bim-tree-only { min-height: 24px; padding: 0 6px; font-size: var(--fs-xs); }
 .bim-tree-children { padding-left: 16px; }
@@ -793,6 +793,36 @@ input[type=file] { padding: 7px; }
 .bim-inspector-table td { padding: 2px 0; font-weight: 500; font-variant-numeric: tabular-nums; }
 .bim-pset > summary { margin: var(--s2) 0 6px; font-weight: 600; font-size: var(--fs-sm); cursor: pointer; }
 .bim-inspector-list { margin: 0; padding-left: 18px; }
+/* element status (phase 20): same colours as js/bim/engine.js PALETTE "el-…" */
+.bim-status.bim-status-not_started { background: var(--st-plan-soft); color: var(--st-plan-text); }
+.bim-status.bim-status-in_progress { background: var(--st-active-soft); color: var(--st-active-text); }
+.bim-status.bim-status-under_review { background: #ede9fe; color: #5b21b6; }
+.bim-status.bim-status-completed { background: var(--st-done-soft); color: var(--st-done-text); }
+.bim-status.bim-status-rejected { background: var(--st-stopped-soft); color: var(--st-stopped-text); }
+.swatch.bim-swatch-not_started { background: #94a3b8; } .swatch.bim-swatch-in_progress { background: #f59e0b; }
+.swatch.bim-swatch-under_review { background: #8b5cf6; } .swatch.bim-swatch-completed { background: #22c55e; }
+.swatch.bim-swatch-rejected { background: #ef4444; } .swatch.bim-swatch-none { background: #e2e8f0; border: 1px solid var(--border); }
+.bim-tree-element::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
+  background: #94a3b8; vertical-align: middle;
+}
+.bim-tree-element[data-status="in_progress"]::before { background: #f59e0b; }
+.bim-tree-element[data-status="under_review"]::before { background: #8b5cf6; }
+.bim-tree-element[data-status="completed"]::before { background: #22c55e; }
+.bim-tree-element[data-status="rejected"]::before { background: #ef4444; }
+.bim-tree-element[data-status="none"]::before { background: transparent; border: 1px solid var(--border-strong); }
+.bim-status-form { display: grid; gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+.bim-status-form textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; padding: 6px 8px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.bim-status-form input[type=file] { max-width: 100%; font-size: var(--fs-sm); }
+.bim-status-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.bim-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.bim-history li { padding-left: var(--s3); border-left: 2px solid var(--border); }
+.bim-history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; }
+.bim-history-note { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
+.bim-evidence { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bim-evidence .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.bim-group-counts { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: 4px; }
 /* full screen: the card fills the screen, the 3D view the height left */
 .bim-viewer:fullscreen { overflow: auto; margin: 0; border-radius: 0; background: var(--surface); }
 .bim-viewer:fullscreen .bim-viewer-grid { grid-template-columns: 250px minmax(0, 1fr) 320px; grid-template-areas: "tree stage details"; }

@@ -5,8 +5,13 @@
 // Every drawn element is one entry of `viewer.elements`, keyed by its IFC express id (the STEP #n): the same id
 // the IFC data (bim/ifc-data.js), the model tree and the inspector use, so they always talk about one element.
 const VENDOR = "/static/vendor/";
-// Same colours as the CSS tokens --st-plan / --st-active / --st-stopped / --st-done (light theme).
-const STATUS_COLOURS = { plan: 0x94a3b8, active: 0xf59e0b, stopped: 0xef4444, done: 0x22c55e };
+// Colour keys: the floor's 4D status (same colours as the CSS tokens --st-plan / --st-active / --st-stopped /
+// --st-done) and, from Faza 20, the element's own status ("el-…"; "el-none": no row for it on the server).
+export const PALETTE = {
+  plan: 0x94a3b8, active: 0xf59e0b, stopped: 0xef4444, done: 0x22c55e,
+  "el-not_started": 0x94a3b8, "el-in_progress": 0xf59e0b, "el-under_review": 0x8b5cf6, "el-completed": 0x22c55e,
+  "el-rejected": 0xef4444, "el-none": 0xe2e8f0,
+};
 const SELECTED_COLOUR = 0x2563eb;
 const GHOST_OPACITY = 0.12;
 
@@ -77,6 +82,7 @@ function meshFrom(THREE, ifcApi, model, placed, material) {
  * Returns the viewer, or throws a ViewerError with a message for the user.
  */
 export async function openViewer({ THREE, OrbitControls, ifcApi, ifc }, bytes, model, floorOf, holder) {
+  let colourOf = (e) => floorOf(e.floor).status;         // a PALETTE key per element; the card may change it
   const modelId = ifcApi.OpenModel(bytes);
   if (modelId < 0) throw new ViewerError("IFC faylni 3D uchun o'qib bo'lmadi.");
   const numberOfStorey = new Map(model.storeys.map((s, i) => [s.step_id, i + 1]));
@@ -85,10 +91,10 @@ export async function openViewer({ THREE, OrbitControls, ifcApi, ifc }, bytes, m
 
   const side = THREE.DoubleSide;                         // a section cut shows the inside faces too
   const solid = {}, ghost = {};
-  for (const [status, colour] of Object.entries(STATUS_COLOURS)) {
-    solid[status] = new THREE.MeshLambertMaterial({ color: colour, side });
-    ghost[status] = new THREE.MeshLambertMaterial({ color: colour, side, transparent: true, opacity: GHOST_OPACITY,
-                                                    depthWrite: false });
+  for (const [key, colour] of Object.entries(PALETTE)) {
+    solid[key] = new THREE.MeshLambertMaterial({ color: colour, side });
+    ghost[key] = new THREE.MeshLambertMaterial({ color: colour, side, transparent: true, opacity: GHOST_OPACITY,
+                                                 depthWrite: false });
   }
   const selectedMaterial = new THREE.MeshLambertMaterial({ color: SELECTED_COLOUR, side });
   const scene = new THREE.Scene();
@@ -102,8 +108,11 @@ export async function openViewer({ THREE, OrbitControls, ifcApi, ifc }, bytes, m
       if (!part) continue;
       part.userData.id = mesh.expressID;
       scene.add(part);
-      if (!elements.has(mesh.expressID)) elements.set(mesh.expressID, { id: mesh.expressID, type: where.type,
-                                                                        storey: where.storey, floor, parts: [] });
+      if (!elements.has(mesh.expressID)) {
+        elements.set(mesh.expressID, { id: mesh.expressID, type: where.type, storey: where.storey, floor, parts: [],
+                                       // the key the server's element rows use (Faza 20)
+                                       globalId: ifcApi.GetLine(modelId, mesh.expressID)?.GlobalId?.value ?? null });
+      }
       elements.get(mesh.expressID).parts.push(part);
     }
   });
@@ -171,8 +180,8 @@ export async function openViewer({ THREE, OrbitControls, ifcApi, ifc }, bytes, m
     && (!state.isolated || state.isolated.has(e.id));
   const restyle = (e) => {
     const visible = isVisible(e);
-    const status = floorOf(e.floor).status;
-    const material = e.id === selected ? selectedMaterial : (state.ghosted.has(e.id) ? ghost : solid)[status];
+    const key = colourOf(e);
+    const material = e.id === selected ? selectedMaterial : (state.ghosted.has(e.id) ? ghost : solid)[key];
     for (const part of e.parts) { part.visible = visible; part.material = material; }
   };
 
@@ -211,8 +220,12 @@ export async function openViewer({ THREE, OrbitControls, ifcApi, ifc }, bytes, m
       for (const changed of [before, selected]) if (changed) restyle(elements.get(changed));
       render();
     },
-    /** The ARIN floor's new status colours (a floor changed while the viewer was open). */
-    recolour() { for (const e of elements.values()) restyle(e); render(); },
+    /** Colours every element anew; fn(element) -> a PALETTE key (default: the floor's 4D status). */
+    recolour(fn) {
+      if (fn) colourOf = fn;
+      for (const e of elements.values()) restyle(e);
+      render();
+    },
     /** The visible, solid element (or none) under a pointer position, and the surface point that was hit. */
     pick(clientX, clientY) {
       const rect = renderer.domElement.getBoundingClientRect();
