@@ -10,6 +10,19 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 18 — kompaniya jamoasi)
+- "Jamoa" sahifasi (faqat egasi): prorab va hisobchi qo'shish, F.I.Sh. / rol / ob'ektlarni o'zgartirish, arxivlash va qaytarish, parolni tiklash; vaqtinchalik parol bir marta ko'rsatiladi.
+- Rollar: prorab — faqat biriktirilgan ob'ektlarda qavatlar, davomat, materiallar va buyurtma kelganini belgilash; hisobchi — barcha ob'ektlarda ish haqi, budjet, buyurtmalar, yetkazib beruvchilar va ishchilar, qavat va davomatni faqat ko'radi.
+- Menyu, sahifalar va tugmalar rolga qarab; yuqori panelda (telefonda menyu pastida) "Parol" — o'z parolini o'zgartirish.
+- Xodim birinchi kirishda vaqtinchalik parolni almashtirmaguncha boshqa hech narsa qila olmaydi.
+
+### Changed
+- `/api/auth/me/` da `team_role` va `must_change_credentials`; ob'ektlar ro'yxati — faqat foydalanuvchi ochishi mumkin bo'lganlari.
+
+### Security
+- Har bir kompaniya API rol bo'yicha serverda tekshiriladi; ruxsati e'lon qilinmagan API — faqat egasiga. Biriktirilmagan ob'ekt 404 (borligi oshkor bo'lmaydi).
+- Arxivlangan xodim darhol chiqariladi (access va refresh tokenlar); parol almashtirilsa yoki tiklansa boshqa sessiyalar yopiladi; parol almashtirish urinishlari cheklangan (5/daqiqa).
+
 ### Added (Faza 17 — haqiqiy IFC geometriyasi)
 - "BIM" sahifasida "Haqiqiy 3D model": IFC fayldagi devor, ustun, plita va to'sinlar haqiqiy shaklda; rang — qavat holati (reja / jarayonda / to'xtatilgan / qabul qilingan).
 - Aylantirish va yaqinlashtirish (sichqoncha yoki barmoq), qavat filtri (hammasi / N-qavatgacha / faqat N), elementni bosib turi, nomi va qavat holatini ko'rish, "Ko'rinishni tiklash".

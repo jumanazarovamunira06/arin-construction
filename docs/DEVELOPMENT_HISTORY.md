@@ -52,6 +52,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-09 20:30 — 22:17 | Faza 15 | Dizaynni yangilash (faqat ko'rinish): dizayn tizimi, Inter va Lucide loyiha ichida, yangi qobiq, sahifalar |
 | 2026-12-09 22:55 — 2026-12-10 | Faza 16 | Material buyurtmalari: `Supplier`, `PurchaseOrder`, qoidalar (qulf bilan "Keldi"), API, budjetda kutilayotgan xarajat, tavsiyalar, "Buyurtmalar" bo'limi |
 | 2026-12-10 08:51 — 2026-12-10 | Faza 17 | Haqiqiy IFC geometriyasi: `three.js` + `web-ifc` loyiha ichida, CSP `wasm-unsafe-eval`, qavat `step_id`, brauzerdagi 3D ko'ruvchi |
+| 2026-12-10 — 2026-12-10 | Faza 18 | Kompaniya jamoasi: `CompanyMember`, `company_of` / `sites_of` / `CompanyRole`, jamoa API, majburiy parol almashtirish, rolga qarab frontend |
 
 ## Fayllar tarixi
 
@@ -282,6 +283,14 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F221 | `samples/generate_geometry_ifc.py` | 2026-12-10 09:08 | Faza 17 (17.3) | Write | ACTIVE |
 | F222 | `samples/geometriya_bino.ifc` | 2026-12-10 09:08 | Faza 17 (17.3) | generate_geometry_ifc.py | ACTIVE |
 | F223 | `frontend/js/pages/site-bim-viewer.js` | 2026-12-10 09:17 | Faza 17 (17.5) | Write | ACTIVE |
+| F224 | `backend/sites/migrations/0007_company_member.py` | 2026-12-10 10:14 | Faza 18 (18.1, 18.4 da qayta yaratildi: F.I.Sh.) | makemigrations | ACTIVE |
+| F225 | `backend/tests/test_company_member.py` | 2026-12-10 10:15 | Faza 18 (18.1) | Write | ACTIVE |
+| F226 | `backend/tests/test_team_permissions.py` | 2026-12-10 10:15 | Faza 18 (18.3) | Write | ACTIVE |
+| F227 | `backend/sites/team_urls.py` | 2026-12-10 10:14 | Faza 18 (18.4) | Write | ACTIVE |
+| F228 | `backend/tests/test_team_api.py` | 2026-12-10 10:15 | Faza 18 (18.4) | Write | ACTIVE |
+| F229 | `backend/tests/test_password_change.py` | 2026-12-10 10:21 | Faza 18 (18.5) | Write | ACTIVE |
+| F230 | `frontend/js/pages/password.js` | 2026-12-10 10:26 | Faza 18 (18.6) | Write | ACTIVE |
+| F231 | `frontend/js/pages/team.js` | 2026-12-10 10:27 | Faza 18 (18.6) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -352,3 +361,7 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C054 | 2026-12-10 | 17.2 | `config/views.py`, `tests/test_frontend.py` | CSP `script-src` ga `'wasm-unsafe-eval'`; kutubxonalar, import va wasm MIME testlari | D30 |
 | C055 | 2026-12-10 | 17.4 | `management/ifc.py`, `management/models.py` (`save_bim`), `tests/test_bim_rules.py`, `tests/test_bim_api.py` | `Storey.step_id`; saqlangan qavatlarda `step_id` (kutilgan lug'atlarga qo'shildi) | D30 |
 | C056 | 2026-12-10 | 17.5–17.6 | `pages/site-bim.js`, `css/app.css` | "Haqiqiy 3D model" kartasi sxemadan oldin; ko'ruvchi asboblari, canvas, telefon; `select` umumiy input stilida | D30 |
+| C057 | 2026-12-10 | 18.1–18.2 | `sites/models.py`, `sites/admin.py`, `sites/permissions.py`, `management/views.py`, `sites/views.py` | `CompanyMember`; `company_of(user)` — `request.user.company` ning 27 joyi | D31 |
+| C058 | 2026-12-10 | 18.3 | `sites/permissions.py` (to'liq qayta yozildi), `management/views.py`, `sites/views.py`, `accounts/serializers.py`, `tests/test_auth.py` | `role_of`, `sites_of`, `CompanyRole`; har view'da `roles`; `IsCompany` o'rniga `CompanyRole`; `/me/` da `team_role` | D31 |
+| C059 | 2026-12-10 | 18.4–18.5 | `sites/models.py`, `sites/serializers.py`, `sites/views.py`, `config/urls.py`, `accounts/models.py`, `accounts/serializers.py`, `accounts/views.py`, `accounts/urls.py`, `config/settings.py` | Jamoa qoidalari va API; `User.end_sessions()`; `PasswordChangeSerializer`, `/api/auth/password/`, throttle `password_change` | D31 |
+| C060 | 2026-12-10 | 18.6 | `session.js`, `router.js`, `api.js`, `app.js`, `icons.js`, `css/app.css`, `pages/site.js`, `attendance.js`, `workers.js`, `materials.js`, `material.js`, `orders.js`, `site-bim.js`, `site-details.js` | Rolga qarab menyu, sahifalar, tugmalar; majburiy parol sahifasi; `keyRound` ikonkasi | D31 |

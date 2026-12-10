@@ -41,7 +41,7 @@ arin-project/
 │   │   ├── serializers.py        Ro'yxatdan o'tish: akkaunt + kompaniya + ob'ekt (+ ixtiyoriy litsenziya, chizmalar) bitta tranzaksiyada
 │   │   ├── views.py              register, login, refresh, logout, me
 │   │   ├── urls.py               /api/auth/...
-│   │   ├── permissions.py        Rolga qarab ruxsat (IsPlatformAdmin, IsCompany)
+│   │   ├── permissions.py        Rolga qarab ruxsat (IsPlatformAdmin, IsCompany — faqat egasi; xodimlar uchun sites/permissions.py)
 │   │   └── admin.py              Django admin panelidagi ko'rinish
 │   │
 │   ├── companies/                Kompaniya
@@ -49,16 +49,17 @@ arin-project/
 │   │   └── admin.py
 │   │
 │   ├── sites/                    Qurilish ob'ekti arizasi, admin tekshiruvi, kompaniyaning keyingi arizalari
-│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish; SiteReview — qarorlar tarixi; SiteChange — tasdiqdan keyingi tahrirlar tarixi
+│   │   ├── models.py             ConstructionSite: manzil, koordinata, qavatlar, muddat, ixtiyoriy loyiha chizmalari, holat; tasdiqlash / rad etish; SiteReview — qarorlar tarixi; SiteChange — tasdiqdan keyingi tahrirlar tarixi; CompanyMember — kompaniya xodimi (prorab / hisobchi) va jamoa qoidalari (add_member, edit_member, set_member_active, reset_member_password)
 │   │   ├── application.py        Ob'ekt maydonlari va qoidalari (ro'yxatdan o'tish, yangi ob'ekt, qayta yuborish uchun bitta); NewSiteSerializer, resubmit_site
 │   │   ├── editing.py            Tasdiqlangan ob'ektni tahrirlash: SiteEditSerializer, edit_site (qulf, tarix, site_edited), details / changes javoblari
 │   │   ├── serializers.py        Admin uchun ro'yxat, to'liq ariza, hujjat turlari (5 ta), rad etish sababi
 │   │   ├── views.py              /api/admin/sites/... (faqat admin), /api/sites/, /api/sites/{id}/application/, /details/, /changes/ (kompaniya)
 │   │   ├── urls.py               /api/admin/... marshrutlari
 │   │   ├── company_urls.py       /api/sites/ (yangi ariza), /api/sites/{id}/application/, /details/, /changes/ — management.urls'dan oldin
+│   │   ├── team_urls.py          /api/team/... — egasining jamoa API'si (Faza 18)
 │   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
 │   │   ├── signals.py            site_approved va site_edited signallari — boshqa ilovalar import qilmasdan javob beradi
-│   │   ├── permissions.py        HasApprovedSite: faqat tasdiqlangan ob'ekt
+│   │   ├── permissions.py        Faza 18: role_of, company_of, sites_of, CompanyRole (rollar jadvali), HasApprovedSite
 │   │   └── admin.py
 │   │
 │   ├── management/               Tasdiqlangan ob'ektni boshqarish (Faza 7, BIM — Faza 9, ish haqi — Faza 10, budjet — Faza 11, buyurtmalar — Faza 16)
@@ -77,7 +78,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1551 ta; testlarda tez parol hasheri — conftest.py)
+│   └── tests/                    pytest testlari (1596 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -90,6 +91,7 @@ arin-project/
 │       ├── test_cost_rates.py, test_costs.py, test_recommendations.py, test_overview_api.py   7E
 │       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
 │       ├── test_bim_step_ids.py                   Faza 17: qavat STEP id'lari va migratsiya 0015
+│       ├── test_company_member.py, test_team_permissions.py, test_team_api.py, test_password_change.py   Faza 18 (jamoa)
 │       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
 │       ├── test_exchange_rate.py, test_movement_price.py, test_site_expense.py, test_site_payroll.py,
@@ -108,9 +110,9 @@ arin-project/
 │   │   └── web-ifc/              web-ifc-api.js, web-ifc.wasm (0.0.81) — IFC geometriyasini brauzerda o'qiydi
 │   └── js/
 │       ├── app.js                Kirish nuqtasi: qobiq, sessiya, router
-│       ├── router.js             #/manzil → sahifa; rol tekshiruvi (qulaylik uchun, himoya serverda)
+│       ├── router.js             #/manzil → sahifa; rol va jamoa roli tekshiruvi, majburiy parol sahifasi (qulaylik uchun, himoya serverda)
 │       ├── api.js                Backend bilan barcha aloqa: token, avtomatik refresh, xatolar
-│       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi
+│       ├── session.js            Kim kirgani, yuqori paneldagi foydalanuvchi qismi va kompaniyaning chap menyusi; can() va rollar jadvali (Faza 18)
 │       ├── dom.js                h() — elementlar, svg() — SVG elementlar (matn har doim matn bo'lib qoladi: XSS himoyasi)
 │       ├── icons.js              Lucide ikonkalari (inline SVG), ARIN logosi, avatar uchun bosh harflar
 │       ├── ui.js                 Faqat ko'rinish bloklari: skeleton, bo'sh holat, ko'rsatkich kartasi, aylana, bar / ustun diagramma, fayl zonasi, kirish sahifasi paneli
@@ -130,6 +132,8 @@ arin-project/
 │           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
 │           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari (kirim narxi bilan, buyurtma berish)
 │           ├── orders.js             "Buyurtmalar": ob'ekt buyurtmalari (Keldi / Bekor qilish) va kompaniyaning yetkazib beruvchilari
+│           ├── team.js               "Jamoa" (faqat egasi): xodim qo'shish, rol / ob'ektlar, arxiv, parolni tiklash
+│           ├── password.js           "Parolni o'zgartirish"; vaqtinchalik parol bilan kirgan xodim uchun majburiy
 │           ├── site-details.js       "Ma'lumotlar": tasdiqlangan ob'ektni tahrirlash (sabab bilan), o'zgarishlar tarixi, o'zgarmaydigan ma'lumotlar
 │           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
 │           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali

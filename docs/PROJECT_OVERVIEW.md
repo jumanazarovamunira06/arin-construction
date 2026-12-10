@@ -56,6 +56,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 12. **Keyingi arizalar** — kompaniya yangi ob'ekt arizasini o'zi yuboradi, rad etilgan arizani tuzatib qayta yuboradi; qarorlar tarixi kompaniya va adminga ko'rinadi.
 13. **Ob'ektni tahrirlash** — tasdiqlangan ob'ektning budjeti, muddati, qavatlar soni va boshqa ish maydonlari sabab bilan o'zgartiriladi, darhol kuchga kiradi; tarix kompaniya va adminga ko'rinadi.
 14. **Material buyurtmalari** — kompaniyaning yetkazib beruvchilari, material sahifasidan buyurtma, "Keldi" bilan qoldiqqa avtomatik kirim, kechikkan buyurtmalar, budjetda kutilayotgan xarajat.
+15. **Kompaniya jamoasi** — egasi prorab (faqat biriktirilgan ob'ektlar) va hisobchi (pul tomoni) uchun alohida login yaratadi; har biri faqat o'z ishini ko'radi, birinchi kirishda parolini o'zgartiradi; arxivlangan xodim darhol chiqariladi.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 

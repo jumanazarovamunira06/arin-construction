@@ -60,7 +60,11 @@ backend/
 | `/api/auth/login/` | POST | hamma (5/daqiqa) | access + refresh + role |
 | `/api/auth/token/refresh/` | POST | refresh egasi | Yangi juftlik; eski refresh qora ro'yxatga |
 | `/api/auth/logout/` | POST | refresh egasi | Refresh qora ro'yxatga |
-| `/api/auth/me/` | GET | tizimga kirgan | Rol, kompaniya, o'z arizalari holati |
+| `/api/auth/me/` | GET | tizimga kirgan | Rol, `team_role` (owner / foreman / accountant), `must_change_credentials`, kompaniya, ochiladigan ob'ektlar (prorabga faqat biriktirilganlari) |
+| `/api/auth/password/` | POST | tizimga kirgan (5/daqiqa) | O'z parolini almashtirish: joriy + yangi ×2; boshqa sessiyalar yopiladi, javobda yangi `access` + `refresh` |
+| `/api/team/` | GET, POST | egasi | Xodimlar; POST `{username, full_name, role, sites}` → 201 + `temporary_password` (bir marta) |
+| `/api/team/{id}/` | PATCH | egasi | F.I.Sh., rol, ob'ektlar |
+| `/api/team/{id}/{archive\|restore\|reset-password}/` | POST | egasi | Arxiv (darhol chiqariladi), qaytarish, yangi vaqtinchalik parol |
 | `/api/admin/sites/` | GET | admin | Arizalar: filtr, qidiruv, sahifa (20) |
 | `/api/admin/sites/{id}/` | GET | admin | `reviews` — barcha qarorlar (admin nomi, vaqt, sabab); `changes` — tasdiqdan keyingi tahrirlar (D26, yangisi birinchi, muallifi bilan); to'liq ariza (litsenziya raqami va muddati bilan) + hujjat havolalari (yuborilmagan hujjat — `null`) + sun'iy yo'ldosh |
 | `/api/admin/sites/{id}/documents/{permit\|cadastre\|certificate\|license\|project}/` | GET | admin | Hujjatni yuklab olish (yagona yo'l); yuborilmagan hujjat — 404 |
@@ -316,6 +320,31 @@ Budjet, jadval / prognoz, kechikish narxi va tavsiyalar saqlanmaydi — har so'r
 shuning uchun tahrirdan keyin o'zi yangilanadi.
 ```
 
+### Kompaniya jamoasi va rollar (`sites/permissions.py`, Faza 18)
+
+Egasi — `Company.user`; xodimlar — `sites.CompanyMember` (rol, prorab uchun ob'ektlar). Har so'rovda:
+
+```
+JWT → foydalanuvchi (faol emas → 401)
+  → CompanyRole: role_of(user) — owner / foreman / accountant (boshqa → 403 "faqat kompaniya")
+      → xodimda must_change_password → 403 {code: password_change_required}
+      → view.roles[metod] (e'lon qilinmagan → faqat egasi) — rol yo'q → 403 "rolingiz uchun ruxsat etilmagan"
+  → get_site: sites_of(user) ichidan (prorabga faqat biriktirilganlari) — yo'q → 404 (borligi oshkor bo'lmaydi)
+  → HasApprovedSite: tasdiqlanmagan → 403
+```
+
+| Bo'lim | Egasi | Prorab | Hisobchi |
+|---|---|---|---|
+| Qavatlar, davomat, materiallar (kirim narx bilan) | ✓ | ✓ (o'z ob'ektlari) | 👁 |
+| Ishchilar | ✓ | 👁 | ✓ |
+| Buyurtmalar | ✓ | 👁 + "Keldi" | ✓ |
+| Tavsiyalar / kechikish narxi, soat narxlari, budjet, xarajatlar, ish haqi, kurs, yetkazib beruvchilar, "Ma'lumotlar" | ✓ | ✗ | ✓ (tahrir — faqat egasi) |
+| BIM | ✓ | 👁 | 👁 |
+| Ariza, yangi ob'ekt, ob'ektni tahrirlash, jamoa | ✓ | ✗ | ✗ |
+
+Frontend xuddi shu jadvalni `session.js` (`can()`, `EVERYONE` / `SITE_STAFF` / `OFFICE` / `OWNER`) da takrorlaydi —
+faqat menyu va tugmalar uchun; himoya serverda.
+
 ---
 
 ## 3. Muhim qarorlar
@@ -349,6 +378,7 @@ shuning uchun tahrirdan keyin o'zi yangilanadi.
 | D26 | Tasdiqlangan ob'ektni kompaniya **o'zi** tahrirlaydi, o'zgarish **darhol** kuchga kiradi (admin tasdig'isiz), har saqlash `SiteChange` ga yoziladi (eski → yangi, majburiy sabab, muallif); faqat ish maydonlari (nomi, budjet, boshlanish, muddat, qavatlar, maydon); qavatlar kamaytirilsa — faqat boshlanmagan yuqori qavatlar olib tashlanadi; ish boshlangach boshlanish sanasi o'zgarmaydi; BIM modeli o'chmaydi, faqat ogohlantirish | Foydalanuvchi tanlovi (E1–E3, `PROGRESS.md`). Budjet va muddat ish davomida o'zgaradi; hisoblar saqlanmagani uchun yangi qiymatlar darhol hamma joyga yetadi. Ruxsatnoma, kadastr, manzil, turi — admin tekshirgan, o'zgarsa qayta tekshiruv kerak bo'ladi. **Cheklov:** shu maydonlarni o'zgartirish, o'zgarishni bekor qilish (undo), admin'ga bildirishnoma — yo'q; tahrir cheklanmagan (throttle yo'q); "nima qulflangan" oldindan ko'rsatilmaydi — rad etish sababi saqlashda maydon ostida chiqadi |
 | D27 | Brauzer testidan keyingi qoidalar (Faza 14): qavat **faqat 100% da** qabul qilinadi (foiz 0–100, server 400, tugma ungacha o'chiq), boshlash va qabul orasida minimal muddat yo'q; davomat ob'ekt boshlanishidan oldin yozilmaydi; ishchi ismida `<` `>` yo'q; Django admin manzili `DJANGO_ADMIN_URL` dan; brauzerning o'z validatsiya xabarlari bitta helper (`frontend/js/validation.js`) orqali o'zbekcha | Foydalanuvchi tanlovi (Q1–Q3, `PROGRESS.md`). 0% da qabul prognozni buzardi ("1 qavatga 1 kun"). Qoidalar serverda — frontend faqat qulaylik. **Cheklov:** qabul qilishda dalolatnoma / foto yo'q (keyinga qoldirildi); bir zumda 0 → 100% → qabul qilish hali ham mumkin; `DEBUG` production `.env` da `False` bo'lishi kerak (kod standarti — False) |
 | D28 | Dizayn (Faza 15) — **faqat ko'rinish**: hamma rang / oraliq / soya `css/app.css` boshidagi CSS o'zgaruvchilarida (yorug' va tungi mavzu, `prefers-color-scheme`); Inter shrifti va Lucide ikonkalari loyiha ichida (`frontend/fonts/`, `js/icons.js`, litsenziyalar `frontend/licenses/`); umumiy ko'rinish bloklari `js/ui.js` da (API chaqirmaydi, qoida saqlamaydi); telefonda (< 768px) menyu chapdan chiqadigan panel; yon menyudagi ob'ekt kartasi holat va foizni `floors` javobidan oladi (bir marta, keyin "Qavatlar" sahifasi yangilaydi); "Sarflangan budjet" ko'rsatkichi mavjud `GET …/budget/` dan; qisqa muvaffaqiyat xabarlari (`.view > .notice-success[role=status]`) CSS orqali burchakda 4 soniyalik toast bo'lib chiqadi — element DOM'da qoladi | Foydalanuvchi tanlovi (V1–V3, `PROGRESS.md`). API, ID / `name` atributlari, matnlar va validatsiya o'zgarmasligi sharti: mavjud brauzer skriptlari regressiya bo'lib qoladi. CSP `default-src 'self'` — tashqi CDN yo'q, inline `style` yo'q (kengliklar CSSOM / SVG atributlari bilan). **Cheklov:** haftalik davomatda faqat "keldi" (yashil) va ortiqcha ish (sariq) bo'yaladi — kelmadi / kasal / ta'til holatlari haftalik API javobida yo'q (kunlik varaqda 4 rang bor); tungi mavzuni qo'lda almashtirib bo'lmaydi; mehmon sahifasidagi rasm va raqamlar — namuna |
+| D31 | Jamoa (Faza 18): egasi `Company.user` bo'lib qoladi, xodimlar `sites.CompanyMember` (prorab — ob'ektlar bilan, hisobchi — hammasi); ruxsat serverda `CompanyRole` bilan — har view `roles` ni metod bo'yicha e'lon qiladi, e'lon qilinmagani faqat egasiga; ob'ekt `sites_of` orqali qidiriladi; vaqtinchalik parolni server yaratadi, almashtirilguncha boshqa API yopiq; arxiv — `is_active=False` + refresh'lar qora ro'yxatga | Egasini a'zolarga ko'chirmaslik — bitta egasi OneToOne bilan kafolatlangan, ma'lumot takrorlanmaydi, ko'chirish migratsiyasi yo'q. Sukut — "faqat egasi": yangi API unutilsa xodimlarga yopiq qoladi (va test barcha API'lar `CompanyRole` bilan ekanini tekshiradi). Biriktirilmagan ob'ekt 404 — raqib ob'ekti bilan bir xil. Parolni egasi o'ylamaydi — kuchsiz parol bo'lmaydi; almashtirilgach egasi bilgan parol bilan ochilgan sessiyalar ham yopiladi. Prorab narxni ko'radi — kirimni nakladnoy narxi bilan o'zi yozadi. **Cheklov:** "kim kiritdi" jurnali yo'q; egasining akkaunti o'chsa xodim `User` qatorlari qoladi (hech narsaga kira olmaydi) |
 | D30 | Haqiqiy 3D (Faza 17): IFC geometriyasi **brauzerda** `web-ifc` (WebAssembly) bilan o'qiladi va `three.js` bilan chiziladi; ikkalasi `frontend/vendor/` da (CDN yo'q); faqat tugma bosilganda yuklanadi; CSP ga faqat `'wasm-unsafe-eval'` qo'shildi; element qavatga STEP id orqali bog'lanadi (`BimModel.storeys[].step_id`, migratsiya bilan bor modellar to'ldirildi); sxematik SVG (D21) zaxira sifatida qoladi | Serverda geometriya hisoblash `ifcopenshell` kabi og'ir kutubxona talab qilardi; brauzerda — server yuki yo'q va fayl allaqachon `/bim/file/` da. CDN o'rniga loyiha ichida — tashqi manbaga bog'liqlik va CSP istisnosi yo'q. `'unsafe-eval'` emas, `'wasm-unsafe-eval'` — JS `eval` taqiqlangan qoladi. Import map inline skript talab qilgani uchun `OrbitControls` importi nisbiy yo'lga o'zgartirildi (bitta qator, izohli). Qavatni nom bilan emas, STEP id bilan bog'lash — nomlar takrorlanishi mumkin. **Cheklov:** har geometriya alohida mesh; ~10 MB, gzip'siz; WebGL yo'q bo'lsa faqat sxema |
 | D29 | Buyurtmalar (Faza 16): `Supplier` kompaniyaga tegishli (o'chirilmaydi, arxivlanadi); `PurchaseOrder` — bitta material, bitta yetkazib beruvchi, to'liq keladi yoki bekor qilinadi; `site` maydoni yo'q (ob'ekt = `material.site`); holat ↔ `movement` / `cancelled_at` CHECK bilan; "Keldi" bitta tranzaksiyada buyurtma narxi bilan `MaterialMovement` (kirim) yaratadi va unga `OneToOne` (RESTRICT) bog'lanadi; buyurtma qatori `select_for_update(of=self)` bilan qulflanadi; yopilgan buyurtmaga amal — `OrderStateError` → 409; budjetda ochiq buyurtmalar "kutilayotgan" (`ordered_usd`), sarflanganga kirmaydi | Foydalanuvchi qarorlari (Q1–Q4, `PROGRESS.md`). Kelgan buyurtma oddiy kirim bo'lgani uchun qoldiq, "necha kunga yetadi" va budjet hech qanday o'zgarishsiz uni hisobga oladi va ikki marta sanalmaydi. RESTRICT: buyurtma kirimini alohida o'chirib bo'lmaydi, lekin material yoki akkaunt o'chirilganda hammasi birga o'chadi. Begona va arxivdagi yetkazib beruvchiga bir xil javob — boshqa kompaniya id'si borligi oshkor bo'lmaydi. **Cheklov:** qisman yetkazish yo'q; xato "Keldi"ni qaytarib bo'lmaydi (tuzatish — "ishlatildi" yozuvi); buyurtmani tahrirlash yo'q (bekor qilib qaytadan beriladi) |
 | D7 | MVP (`main.py`) o'chirilmaydi | Formula, prognoz va tavsiyalar mantiqi Django'ga ko'chirish uchun namuna |

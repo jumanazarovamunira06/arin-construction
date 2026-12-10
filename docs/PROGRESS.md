@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 17 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
+**Hozirgi vazifa:** Faza 18 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
 
 
 
@@ -32,6 +32,7 @@ Faza 14 — Brauzer testidan keyingi tuzatishlar  TESTED AND PASSED
 Faza 15 — Dizaynni yangilash (faqat ko'rinish)  TESTED AND PASSED
 Faza 16 — Material buyurtmalari va yetkazib beruvchilar  TESTED AND PASSED
 Faza 17 — Haqiqiy IFC geometriyasi (3D)      TESTED AND PASSED
+Faza 18 — Kompaniya jamoasi (rollar)         TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -557,6 +558,31 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-10):
 | 17.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_17.js`, 18 ta): kutubxonalar bosilgunga qadar yuklanmaydi → 110 element → bosilgan element tafsiloti → filtrlar 22 / 66 / 110 → sahifadan chiqqanda canvas qolmaydi → "Qavatlar" da 2-qavat to'xtatildi → 3D da u "To'xtatilgan" va qizil (skrinshot) → geometriyasiz model: xabar, sxema qoladi → raqib modeli: sahifa "Ob'ekt topilmadi.", fayl 404 → 360 px da siljish 0 → JS / CSP xatosi yo'q. Regressiya brauzerda: 9.8 (11), 15 BIM (6) — FAIL yo'q. To'liq to'plam **1551 passed** | TESTED AND PASSED |
 
 Ma'lum cheklovlar (17): katta modelda har bir geometriya alohida mesh (birlashtirish yo'q) — minglab elementda sekinlashishi mumkin; kutubxonalar ~10 MB, gzip'siz (bir marta yuklanadi, keyin brauzer keshida); `step_id` siz eski model (fayli o'qilmagan) qayta yuklanishi kerak — sahifa buni aytadi; WebGL yo'q brauzerda faqat sxema.
+
+---
+
+## Faza 18 — Kompaniya jamoasi: bir nechta foydalanuvchi va rollar
+
+Nima uchun: kompaniyada bitta login edi (`Company.user`, OneToOne) — prorab, hisobchi va direktor bitta parolni
+bo'lishardi: kim nima qilgani noma'lum, prorab ish haqi va budjetni ko'radi, ishdan ketgan odamni yopib bo'lmaydi.
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-10):
+- **Q1:** rollar — egasi (ro'yxatdan o'tgan foydalanuvchi, hammasi), prorab (faqat biriktirilgan ob'ektlar), hisobchi (barcha ob'ektlar, pul tomoni).
+- **Q2:** ruxsatlar jadvali (`ARCHITECTURE.md`, "Kompaniya jamoasi va rollar"): prorab material narxini ko'radi va yozadi (kirim nakladnoy narxi bilan), lekin budjet, ish haqi, kechikish narxi, soat narxlari, yetkazib beruvchilar va "Ma'lumotlar" (budjet bor) unga yopiq; buyurtmada faqat "Keldi".
+- **Q3:** egasi `CompanyMember` ga ko'chirilmadi — `Company.user` bo'lib qoladi (bitta egasi OneToOne bilan kafolatlangan, ma'lumot takrorlanmaydi, ko'chirish migratsiyasi kerak emas).
+- **Q4:** vaqtinchalik parolni server yaratadi (12 belgi, bir marta ko'rsatiladi), birinchi kirishda almashtirish majburiy; email / SMS yo'q (tashqi servis kerak bo'lardi).
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 18.1 | `sites.CompanyMember` (foydalanuvchi, kompaniya, F.I.Sh., rol, prorab ob'ektlari, `must_change_password`), migratsiya `sites/0007_company_member`, admin panelda faqat ko'rish | Rol va F.I.Sh. bazada ham (CHECK); bitta foydalanuvchi — bitta kompaniya; kompaniya o'chsa a'zolik o'chadi, ob'ekt o'chsa faqat biriktirish; migratsiya oldinga / orqaga (`tests/test_company_member.py`, 11 ta) | TESTED AND PASSED |
+| 18.2 | `company_of(user)` — `request.user.company` ning 27 joyi bitta yordamchiga | Xulq o'zgarmadi: mavjud testlar tegilmasdan — to'liq to'plam 1561 passed | TESTED AND PASSED |
+| 18.3 | `sites/permissions.py`: `role_of`, `sites_of`, `CompanyRole` (har view `roles` ni metod bo'yicha e'lon qiladi; e'lon qilinmagani — faqat egasi), `HasApprovedSite` undan; ob'ekt qidiruvi `sites_of` orqali; `/me/` da `team_role` va faqat ochiladigan ob'ektlar | 52 ta API × 3 rol jadval bo'yicha (ruxsat — 403 emas, taqiq — 403 va rol xabari); har kompaniya API `CompanyRole` bilan (yangi API unutilsa test yiqiladi); biriktirilmagan va raqib ob'ekt — 404; arxivlangan — darhol 401 (`tests/test_team_permissions.py`, 9 ta); mutatsiya tekshiruvi: budjetni hammaga ochganda test yiqildi; `test_auth.py` dagi `/me/` kutilgan javobiga yangi maydon qo'shildi | TESTED AND PASSED |
+| 18.4 | Jamoa API (faqat egasi): `GET/POST /api/team/`, `PATCH /api/team/{id}/`, `POST …/archive|restore|reset-password/`; qoidalar `sites/models.py` da (`add_member`, `edit_member`, `set_member_active`, `reset_member_password`), `User.end_sessions()` | Xatolar maydon ostida bir yo'la; login band (harf katta-kichikligiga qaramay); prorabga ≥ 1 tasdiqlangan o'z ob'ekti, hisobchiga ob'ekt yo'q; rol o'zgarsa ob'ektlar ham; arxiv — access va refresh darhol ishlamaydi, tarix qoladi; parolni tiklash — eski parol va sessiyalar yopiladi; raqib a'zosi — 404 (`tests/test_team_api.py`, 14 ta) | TESTED AND PASSED |
+| 18.5 | Birinchi kirishda parolni almashtirish: `POST /api/auth/password/` (throttle 5/min); vaqtinchalik parol bilan boshqa har qanday kompaniya API — 403 `code: password_change_required`; `/me/` da `must_change_credentials` | Joriy parol noto'g'ri / takror mos emas / eskisiga teng / Django qoidalari — 400 maydon ostida; almashtirgach eski refresh'lar yopiladi, javobda yangi juftlik; egasi hech qachon bloklanmaydi; 6-urinish 429 (`tests/test_password_change.py`, 11 ta). `/me/` dagi maydon nomida "password" so'zi yo'q — mavjud xavfsizlik testi (`test_me_hides_sensitive_data`) zaiflashtirilmadi | TESTED AND PASSED |
+| 18.6 | Frontend: `session.js` — `can()`, rollar, rolga qarab menyu va bosh sahifa, yuqori panelda "Parol"; `router.js` — sahifa rollari va majburiy parol sahifasi; `api.js` — `password_change_required` → forma, `code` forma xatosi emas; yangi `pages/team.js`, `pages/password.js`; tugmalar rolga qarab: `site.js`, `attendance.js`, `workers.js`, `materials.js`, `material.js`, `orders.js`, `site-bim.js`, `site-details.js` | Topildi va tuzatildi: prorabda "Qavatlar", material va buyurtmalar sahifalari umuman ochilmas edi (taqiqlangan `/overview/`, `/suppliers/` `Promise.all` ichida so'ralardi) → faqat ruxsat bo'lsa so'raladi; telefonda yuqori paneldagi "Parol" sig'masdi (3 px) → menyu pastiga; 320 px da jamoa qatorining 3 tugmasi (14 px) → ikki qatorga; parol kartasi ikki ustunga bo'linardi | TESTED AND PASSED |
+| 18.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_18.js`, 34 ta): egasi prorab (ob'ektsiz xato, band login xatosi) va hisobchi qo'shadi → vaqtinchalik parol bir marta → prorab birinchi kirishda faqat parol sahifasi (ob'ekt manzili ham shunga qaytadi) → parol almashadi → prorab menyusi va sahifalari jadval bo'yicha, B blok "Ob'ekt topilmadi.", API: budjet 403, B blok 404, raqib 404, jamoa 403 → "Keldi" ishlaydi → hisobchi: qavat tugmalari yo'q, davomat faqat ko'rish, budjet ochiladi → egasi prorabni arxivlaydi — prorabning ochiq tabi kirish sahifasiga chiqadi → 360 / 320 px siljish 0 → JS / CSP xatosi yo'q. Regressiya brauzerda (egasi uchun o'zgarmaganini ko'rsatadi): 16 (34), 17 (18), 9.8 (11), 15 BIM (6), 7E.6 (9), 10.9 (12), 10.8 (24), 11.10 (17), 12.9 (33), 13.8 (19) — FAIL yo'q; 10.8, 11.10, nav skriptlarida "Chiqish" va menyu selektori aniqlashtirildi (yuqori panelda endi "Parol" ham bor). To'liq to'plam **1596 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (18): "kim kiritdi" jurnali yo'q (keyingi faza nomzodi); egasining akkaunti o'chirilsa (faqat admin qila oladi) xodimlarning `User` qatorlari qoladi — a'zolik o'chgani uchun ular hech narsa qila olmaydi; email / SMS taklifnoma yo'q — parolni egasi o'zi yetkazadi; throttle hisoblagichlari bitta jarayon xotirasida (oldingi kabi). Eskirgan brauzer skriptlari (Faza 18 dan oldin ham yiqilardi): `check_7c5` (Faza 15 da olib tashlangan `.tab` yorliqlari), `check_nav` (Faza 11 dan oldingi menyu ro'yxati va Faza 15 dan oldingi telefon tartibi).
 
 ---
 
