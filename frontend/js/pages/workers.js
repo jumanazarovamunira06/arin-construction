@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { WORKER_TRADES } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { icon } from "../icons.js";
-import { avatar } from "../session.js";
+import { OFFICE, avatar, can } from "../session.js";
 import { emptyState } from "../ui.js";
 import { loading } from "../ui.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
@@ -100,7 +100,7 @@ function workerRow(state, worker, actions) {
       h("div", { class: "worker-info" },
         h("strong", { class: "worker-name" }, worker.full_name),
         h("span", { class: "muted small" }, details))),
-    h("div", { class: "worker-actions" },
+    !can(OFFICE) ? null : h("div", { class: "worker-actions" },   // the foreman sees the list only (phase 18)
       worker.is_active
         ? [h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => actions.setEditing(worker.id) }, "Tahrirlash"),
            h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => actions.archive(worker) }, "Arxivlash")]
@@ -169,7 +169,7 @@ function draw(view, id, state) {
   mount(view,
     ...siteHeader(id, state.site.name, "/workers", "Kompaniya ishchilari — barcha ob'ektlar uchun umumiy ro'yxat"),
     state.notice ? h("p", { class: `notice notice-${state.notice.kind} page-notice`, role: "status" }, state.notice.text) : null,
-    h("section", { class: "card" }, h("h2", {}, "Yangi ishchi"), addForm),
+    can(OFFICE) ? h("section", { class: "card" }, h("h2", {}, "Yangi ishchi"), addForm) : null,
     h("section", { class: "card" },
       h("div", { class: "site-card-head" },
         h("h2", {}, "Ro'yxat"),

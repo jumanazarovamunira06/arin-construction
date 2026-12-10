@@ -8,6 +8,7 @@ import { dateTime } from "../format.js";
 import { download } from "./admin-detail.js";
 import { building3dCard } from "./site-bim-3d.js";
 import { ifcViewerCard } from "./site-bim-viewer.js";
+import { OWNER, can } from "../session.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
 const MAX_BYTES = 50 * 1024 * 1024;   // core.validators.MAX_IFC_SIZE
@@ -24,8 +25,10 @@ function modelCard(id, model) {
   if (!model) {
     return h("section", { class: "card" },
       h("h2", {}, "BIM model"),
-      h("p", { class: "muted" }, "Model hali yuklanmagan. IFC faylni yuklang: har qavatda nechta devor, ustun, ",
-        "to'sin va boshqa element borligi qavatlar sahifasida ko'rinadi."));
+      can(OWNER)
+        ? h("p", { class: "muted" }, "Model hali yuklanmagan. IFC faylni yuklang: har qavatda nechta devor, ustun, ",
+            "to'sin va boshqa element borligi qavatlar sahifasida ko'rinadi.")
+        : h("p", { class: "muted" }, "Model hali yuklanmagan — uni kompaniya egasi yuklaydi."));
   }
   const errorBox = h("p", { class: "notice notice-error", role: "alert", hidden: true });
   const button = h("button", { class: "btn btn-ghost btn-small", type: "button" }, "IFC faylni yuklab olish");
@@ -174,7 +177,9 @@ function draw(view, id, data, model, notice) {
         `Modelda ${model.storeys.length} ta qavat, ob'ektda esa ${data.site.floors} ta — qavatlar soni o'zgargan. `
         + "Mos modelni qayta yuklang.")
       : null,
-    h("div", { class: "bim-grid" }, modelCard(id, model), uploadCard(id, data.site, model, onSaved)),
+    // uploading or replacing the model is the owner's (phase 18); staff see the model and its 3D
+    can(OWNER) ? h("div", { class: "bim-grid" }, modelCard(id, model), uploadCard(id, data.site, model, onSaved))
+      : modelCard(id, model),
     model ? ifcViewerCard(id, model, data.floors) : null,
     model ? building3dCard(data.floors) : null,
     model ? storeysCard(data.floors) : null,

@@ -3,7 +3,7 @@
 // sheet and shows the server's answer. Saving sends the whole sheet: an unmarked worker has no mark that day.
 import { api } from "../api.js";
 import { h, mount } from "../dom.js";
-import { avatar } from "../session.js";
+import { SITE_STAFF, avatar, can } from "../session.js";
 import { loading } from "../ui.js";
 import { day as formatDay } from "../format.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
@@ -157,6 +157,7 @@ function draw(view, id, state) {
     redraw();
   } }, `Hammasi keldi — ${DEFAULT_HOURS} soat`);
 
+  const readOnly = !can(SITE_STAFF);   // an accountant sees the sheet; the foreman or the owner fills it in (phase 18)
   mount(view,
     ...siteHeader(id, state.site.name, "/attendance", "Kunlik davomat"),
     state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
@@ -170,15 +171,18 @@ function draw(view, id, state) {
           h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": "Keyingi kun",
                         disabled: state.date >= state.today, onclick: () => goTo(shiftDate(state.date, 1)) }, "▶"),
           state.date === state.today ? h("span", { class: "muted small" }, "bugun") : null),
-        h("div", { class: "att-tools" }, allPresent, attendanceSwitch(id, "day"))),
+        h("div", { class: "att-tools" }, readOnly ? null : allPresent, attendanceSwitch(id, "day"))),
       summary,
       state.rows.length
         ? h("ul", { class: "att-list" }, ...state.rows.map((r) => rowView(r, state, changed)))
         : h("p", { class: "muted empty" }, "Faol ishchi yo'q. Avval ",
             h("a", { href: siteHash(id, "/workers") }, "«Ishchilar»"), " bo'limida ishchi qo'shing."),
-      h("div", { class: "actions actions-left att-save" }, saveButton, dirtyNote),
+      readOnly
+        ? h("p", { class: "muted small att-readonly" }, "Davomatni prorab yoki kompaniya egasi kiritadi — siz faqat ko'rasiz.")
+        : h("div", { class: "actions actions-left att-save" }, saveButton, dirtyNote),
     ),
   );
+  if (readOnly) view.querySelectorAll(".att-list select, .att-list input").forEach((el) => { el.disabled = true; });
   // Leaving through any link (tabs, "Haftalik", back) would drop unsaved marks: ask first.
   for (const link of view.querySelectorAll('a[href^="#/"]')) {
     link.addEventListener("click", (event) => {

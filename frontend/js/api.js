@@ -60,7 +60,7 @@ function toError(status, body) {
   const fields = {};
   if (body && typeof body === "object" && !Array.isArray(body)) {
     for (const [key, value] of Object.entries(body)) {
-      if (key === "detail" || key === "non_field_errors") continue;
+      if (key === "detail" || key === "non_field_errors" || key === "code") continue;   // code: not a form field
       fields[key] = Array.isArray(value) ? value.map(String) : [String(value)];
     }
     // Our own Uzbek messages from the server are more precise than the generic ones;
@@ -128,12 +128,27 @@ async function authorizedFetch(path, options) {
   }
 }
 
+let passwordChangeHandler = () => {};
+
+/** What to do when the server says the temporary password must be changed first (phase 18): the router opens the form. */
+export function onPasswordChangeRequired(handler) {
+  passwordChangeHandler = handler;
+}
+
 /** JSON API call with the access token; refreshes it once on 401. Throws ApiError on failure. */
 export async function api(path, options = {}) {
   const response = await authorizedFetch(path, options);
   const data = await readJson(response);
-  if (!response.ok) throw toError(response.status, data);
+  if (!response.ok) {
+    if (response.status === 403 && data?.code === "password_change_required") passwordChangeHandler();
+    throw toError(response.status, data);
+  }
   return data;
+}
+
+/** The user's own password. Every other session ends on the server, so this client keeps the fresh tokens it gets. */
+export async function changePassword(fields) {
+  storeTokens(await api("/api/auth/password/", { method: "POST", json: fields }));
 }
 
 /** Downloads a protected file (e.g. a permit PDF) with the token. Returns {blob, filename}. */

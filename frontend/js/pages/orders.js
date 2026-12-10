@@ -6,6 +6,7 @@ import { h, mount } from "../dom.js";
 import { day as formatDay, dateTime, number } from "../format.js";
 import { icon } from "../icons.js";
 import { emptyState, loading } from "../ui.js";
+import { OFFICE, can } from "../session.js";
 import { apiForm, quantityText } from "./materials.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
@@ -47,7 +48,9 @@ function orderRow(id, o, state, actions) {
         dateInput,
         h("button", { class: "btn btn-small", type: "button", onclick: () => actions.receive(o, dateInput.value) },
           icon("check"), "Keldi"),
-        h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => actions.cancel(o) }, "Bekor qilish"))
+        can(OFFICE)   // the foreman marks a delivery; cancelling is the office's decision (phase 18)
+          ? h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => actions.cancel(o) }, "Bekor qilish")
+          : null)
       : null,
   );
 }
@@ -151,7 +154,8 @@ function draw(view, id, state) {
   });
 
   mount(view,
-    ...siteHeader(id, state.site.name, "/orders", "Material buyurtmalari va yetkazib beruvchilar"),
+    ...siteHeader(id, state.site.name, "/orders", can(OFFICE) ? "Material buyurtmalari va yetkazib beruvchilar"
+      : "Material buyurtmalari — kelganini belgilang"),
     state.notice ? h("p", { class: `notice notice-${state.notice.kind} page-notice`,
                             role: state.notice.kind === "error" ? "alert" : "status" }, state.notice.text) : null,
     h("section", { class: "card" },
@@ -161,7 +165,9 @@ function draw(view, id, state) {
           ...FILTERS.map(([value, label]) => segment(value, `${label} (${counts[value]})`, state.filter,
             (v) => { state.filter = v; })))),
       counts.ordered ? h("p", { class: "muted small order-summary" },
-        `Ochiq buyurtmalar: ${counts.ordered} ta, ${number(Math.round(openTotal * 100) / 100)} $ — budjetda "kutilayotgan" bo'lib ko'rinadi.`,
+        can(OFFICE)
+          ? `Ochiq buyurtmalar: ${counts.ordered} ta, ${number(Math.round(openTotal * 100) / 100)} $ — budjetda "kutilayotgan" bo'lib ko'rinadi.`
+          : `Ochiq buyurtmalar: ${counts.ordered} ta.`,
         late ? h("span", { class: "order-late-text" }, ` Kechikkan: ${late} ta.`) : null) : null,
       shown.length
         ? h("ul", { class: "order-list" }, ...shown.map((o) => orderRow(id, o, state, actions)))
@@ -170,11 +176,11 @@ function draw(view, id, state) {
         action: state.orders.length ? null
           : h("a", { class: "btn", href: siteHash(id, "/materials") }, icon("package"), "Materiallarga o'tish") }),
     ),
-    h("section", { class: "card" },
+    !can(OFFICE) ? null : h("section", { class: "card" },
       h("h2", {}, "Yangi yetkazib beruvchi"),
       h("p", { class: "muted small" }, "Kompaniya bo'yicha umumiy ro'yxat — barcha ob'ektlar uchun."),
       addSupplier),
-    h("section", { class: "card" },
+    !can(OFFICE) ? null : h("section", { class: "card" },
       h("div", { class: "site-card-head" },
         h("h2", {}, "Yetkazib beruvchilar"),
         h("div", { class: "segmented", role: "group", "aria-label": "Yetkazib beruvchilarni ko'rsatish" },
@@ -193,7 +199,8 @@ export async function renderOrdersPage(view, [id]) {
   mount(view, loading());
   try {
     // The orders request also checks access: another company's site is 404, a not yet approved one 403.
-    const [data, suppliers] = await Promise.all([api(`/api/sites/${id}/orders/`), api("/api/suppliers/")]);
+    // suppliers are the office's (phase 18): a foreman's page is built without them
+    const [data, suppliers] = await Promise.all([api(`/api/sites/${id}/orders/`), can(OFFICE) ? api("/api/suppliers/") : []]);
     if (!stillOn(hash)) return;
     const hasOpen = data.orders.some((o) => o.status === "ordered");
     draw(view, id, { site: data.site, today: data.today, orders: data.orders, suppliers: suppliers.sort(byName),

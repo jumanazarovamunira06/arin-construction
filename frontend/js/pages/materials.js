@@ -7,6 +7,7 @@ import { h, mount } from "../dom.js";
 import { icon } from "../icons.js";
 import { emptyState, loading, setWidth } from "../ui.js";
 import { number } from "../format.js";
+import { SITE_STAFF, can } from "../session.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
 /**
@@ -105,7 +106,7 @@ function materialRow(id, m, onDelete, lowDays) {
       h("strong", { class: "mat-stock" }, quantityText(m.stock, m.unit_label)),
       h("span", { class: "mat-days" }, m.low ? `Kam qoldi: ${daysLeftText(m)}` : daysLeftText(m)),
       daysMeter(m, lowDays)),
-    m.has_movements ? null
+    m.has_movements || !can(SITE_STAFF) ? null
       : h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => onDelete(m) }, "O'chirish"),
   );
 }
@@ -152,10 +153,11 @@ function draw(view, id, state) {
         ? [h("ul", { class: "mat-list" }, ...state.materials.map((m) => materialRow(id, m, remove, state.low_stock_days))),
            h("p", { class: "muted small" },
              `«Necha kunga yetadi» — so'nggi ${state.window_days} kundagi o'rtacha sarf bo'yicha taxmin.`)]
-        : emptyState({ iconName: "package", text: "Hali material qo'shilmagan.", action: h("button", {
+        : emptyState({ iconName: "package", text: "Hali material qo'shilmagan.", action: !can(SITE_STAFF) ? null : h("button", {
           class: "btn", type: "button", onclick: () => view.querySelector("#add-name")?.focus() },
         icon("plus"), "Birinchi materialni qo'shing") })),
-    h("section", { class: "card" }, h("h2", {}, "Yangi material"), addForm),
+    // materials are kept by the people on the site; an accountant only reads them (phase 18)
+    can(SITE_STAFF) ? h("section", { class: "card" }, h("h2", {}, "Yangi material"), addForm) : null,
   );
 }
 

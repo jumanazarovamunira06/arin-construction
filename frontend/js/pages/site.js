@@ -7,7 +7,7 @@ import { h, mount } from "../dom.js";
 import { icon } from "../icons.js";
 import { kpi, loading, ring, setWidth } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
-import { showSiteProgress } from "../session.js";
+import { OFFICE, SITE_STAFF, can as roleCan, showSiteProgress } from "../session.js";
 import { siteError, siteHash, siteHeader, stillOn as stillOnHash } from "./site-nav.js";
 import { costSection, tipsSection, usd } from "./site-overview.js";
 
@@ -66,13 +66,14 @@ function kpiSection(data, budget) {
               iconName: "trendingUp", tone: "good", note: `Reja: ${number(plan.planned_floors)} qavat, qurilgan: ${number(plan.built_floors)}` });
   }
 
-  const spent = budget
+  const spent = !roleCan(OFFICE) ? null : budget   // the budget is not the foreman's (phase 18)
     ? kpi({ label: "Sarflangan budjet", value: number(budget.spent_percent), unit: "%", iconName: "wallet",
             tone: budget.spent_percent > 100 ? "danger" : "",
             note: `${usd(budget.spent_usd)} / ${usd(budget.budget_usd)}` })
     : kpi({ label: "Sarflangan budjet", value: "—", note: "Budjet ma'lumoti olinmadi", iconName: "wallet" });
 
-  return h("section", { class: "kpi-grid site-summary", "aria-label": "Asosiy ko'rsatkichlar" }, built, left, pace, spent);
+  return h("section", { class: `kpi-grid site-summary${spent ? "" : " kpi-grid-3"}`, "aria-label": "Asosiy ko'rsatkichlar" },
+    built, left, pace, spent);
 }
 
 function legend(s) {
@@ -198,7 +199,9 @@ function floorPanel(id, floor, data, redraw) {
   }
 
   const parts = [];
-  const can = (action) => floor.actions.includes(action);
+  const mayChangeFloors = roleCan(SITE_STAFF);
+  // the server lists what the floor's state allows; whether this account may do it is the role's (phase 18)
+  const can = (action) => mayChangeFloors && floor.actions.includes(action);
 
   if (can("start")) {
     parts.push(h("div", { class: "actions actions-left" },
@@ -225,7 +228,7 @@ function floorPanel(id, floor, data, redraw) {
           send(floorsUrl(id, floor.number, "accept"), { method: "POST" }, error);
         }
       })), error);
-  } else if (floor.status === "active") {
+  } else if (floor.status === "active" && mayChangeFloors) {
     // the server accepts only at 100 %: the button is shown, but stays off (and outside `buttons`, so a failed
     // request elsewhere does not switch it on)
     const hint = h("p", { class: "muted small", id: "accept-hint" },
@@ -255,7 +258,9 @@ function floorPanel(id, floor, data, redraw) {
     parts.push(h("div", { class: "actions actions-left" },
       button("Davom ettirish", "", () => send(floorsUrl(id, floor.number, "resume"), { method: "POST" }))));
   }
-  if (!floor.actions.length) {
+  if (!mayChangeFloors) {
+    parts.push(h("p", { class: "muted" }, "Qavat holatini prorab yoki kompaniya egasi o'zgartiradi."));
+  } else if (!floor.actions.length) {
     const text = floor.status === "done" ? "Qavat qabul qilingan. Uni o'zgartirib bo'lmaydi."
       : `Bu qavatni boshlash uchun avval ${floor.number - 1}-qavat qabul qilinishi kerak.`;
     parts.push(h("p", { class: "muted" }, text));
@@ -291,7 +296,9 @@ function draw(view, id, data, selected, notice, overview) {
   // a floor change can change the tips (a stop, an acceptance -> a new forecast): fetch them again
   const redraw = async (fresh, number, text) => {
     let next = overview;
-    try { next = await api(overviewUrl(id)); } catch { /* keep the previous tips rather than break the page */ }
+    if (roleCan(OFFICE)) {
+      try { next = await api(overviewUrl(id)); } catch { /* keep the previous tips rather than break the page */ }
+    }
     if (stillOn(id)) draw(view, id, fresh, number, text, next);
   };
   showSiteProgress(id, data.summary);   // the side menu shows the same % as this page
@@ -318,8 +325,10 @@ function draw(view, id, data, selected, notice, overview) {
 export async function renderSitePage(view, [id]) {
   mount(view, loading());
   try {
-    const [data, overview, budget] = await Promise.all([api(floorsUrl(id)), api(overviewUrl(id)),
-      api(`/api/sites/${id}/budget/`).catch(() => null)]);   // only for the "spent" figure: never blocks the page
+    // tips, delay cost and budget are the office's (phase 18): a foreman's page is built without them
+    const office = roleCan(OFFICE);
+    const [data, overview, budget] = await Promise.all([api(floorsUrl(id)), office ? api(overviewUrl(id)) : null,
+      office ? api(`/api/sites/${id}/budget/`).catch(() => null) : null]);   // "spent" figure: never blocks the page
     budgets.set(String(id), budget);
     if (stillOn(id)) draw(view, id, data, defaultFloor(data.floors), null, overview);
   } catch (error) {

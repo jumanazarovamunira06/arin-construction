@@ -3,7 +3,20 @@ import { api, hasSession, logout } from "./api.js";
 import { h, mount } from "./dom.js";
 import { icon, initials, tone } from "./icons.js";
 
-let currentUser = null;   // {username, role, company, sites} or null
+let currentUser = null;   // {username, role, team_role, must_change_credentials, company, sites} or null
+
+// Who may do what (phase 18) — the same table as the server's sites/permissions.py. Only for showing the right
+// menu and buttons: the server checks every call itself.
+export const EVERYONE = ["owner", "foreman", "accountant"];
+export const SITE_STAFF = ["owner", "foreman"];   // floors, attendance, materials
+export const OFFICE = ["owner", "accountant"];    // payroll, budget, suppliers, orders, cost rates
+export const OWNER = ["owner"];
+export const ROLE_LABELS = { owner: "Egasi", foreman: "Prorab", accountant: "Hisobchi" };
+
+/** Whether the logged-in company account's role is one of `roles`. */
+export function can(roles) {
+  return roles.includes(currentUser?.team_role);
+}
 
 export function getUser() {
   return currentUser;
@@ -35,7 +48,12 @@ export async function loadUser() {
 /** Start page for each kind of visitor. */
 export function homeFor(user) {
   if (!user) return "#/";
-  return user.role === "admin" ? "#/admin" : "#/my";
+  if (user.role === "admin") return "#/admin";
+  if (user.must_change_credentials) return "#/password";
+  if (user.team_role === "owner") return "#/my";
+  // staff: straight to their (first) site; the applications page is the owner's
+  const site = (user.sites ?? []).find((s) => s.status === "approved");
+  return site ? `#/sites/${site.id}` : "#/password";
 }
 
 async function signOut() {
@@ -53,19 +71,26 @@ export function avatar(name, small = false) {
 export function renderUserBar(el) {
   const user = currentUser;
   if (!user) return mount(el);
-  const label = user.role === "admin" ? "Administrator" : (user.company?.name || user.username);
+  const staff = user.team_role && user.team_role !== "owner";
+  const label = user.role === "admin" ? "Administrator" : (staff ? user.username : (user.company?.name || user.username));
   mount(el,
     avatar(label),
-    h("span", { class: "topbar-name" }, label),
+    h("span", { class: "topbar-name" }, label,
+      staff ? h("span", { class: "topbar-role" }, ROLE_LABELS[user.team_role]) : null),
+    user.role === "company"
+      ? h("a", { class: "btn btn-ghost btn-small topbar-password", href: "#/password", title: "Parolni o'zgartirish" },
+          icon("keyRound"), "Parol")   // phones: hidden here, the same link sits at the foot of the menu
+      : null,
     h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: signOut }, icon("logOut"), "Chiqish"),
   );
 }
 
-// Sections of an approved site, in the order the company works through them.
-const SITE_SECTIONS = [["", "Qavatlar", "layers"], ["/workers", "Ishchilar", "users"],
-                       ["/attendance", "Davomat", "calendarCheck"], ["/materials", "Materiallar", "package"],
-                       ["/orders", "Buyurtmalar", "truck"], ["/budget", "Budjet", "wallet"], ["/bim", "BIM", "box"],
-                       ["/details", "Ma'lumotlar", "info"]];
+// Sections of an approved site, in the order the company works through them, and who sees each.
+const SITE_SECTIONS = [["", "Qavatlar", "layers", EVERYONE], ["/workers", "Ishchilar", "users", EVERYONE],
+                       ["/attendance", "Davomat", "calendarCheck", EVERYONE],
+                       ["/materials", "Materiallar", "package", EVERYONE], ["/orders", "Buyurtmalar", "truck", EVERYONE],
+                       ["/budget", "Budjet", "wallet", OFFICE], ["/bim", "BIM", "box", EVERYONE],
+                       ["/details", "Ma'lumotlar", "info", OFFICE]];
 let sideNavEl = null;
 const siteProgress = new Map();   // site id -> floors summary
 const progressAsked = new Set();  // site ids already requested once, so a failing request is not repeated per page
@@ -115,26 +140,30 @@ export function renderSideNav(el = sideNavEl) {
   const approved = (user.sites ?? []).filter((site) => site.status === "approved");
   const openId = /^#\/sites\/(\d+)/.exec(location.hash)?.[1];
   const name = user.company?.name || user.username;
+  const locked = user.must_change_credentials;   // nothing but the password form until it is changed
   mount(el,
     h("nav", { class: "sidenav", "aria-label": "Bo'limlar" },
       h("p", { class: "sidenav-heading" }, "Kompaniya"),
-      navLink("#/my", "Ariza holati", false, "fileText"),   // also a new application and one application's page
-      approved.length ? navLink("#/payroll", "Ish haqi", false, "banknote") : null,   // the whole company's
-      ...approved.map((site) => h("div", { class: "sidenav-group" },
+      can(OWNER) ? navLink("#/my", "Ariza holati", false, "fileText") : null,   // also new and one application
+      approved.length && can(OFFICE) && !locked ? navLink("#/payroll", "Ish haqi", false, "banknote") : null,
+      approved.length && can(OWNER) ? navLink("#/team", "Jamoa", false, "shieldCheck") : null,
+      ...(locked ? [] : approved).map((site) => h("div", { class: "sidenav-group" },
         String(site.id) === openId ? siteCard(site) : h("p", { class: "sidenav-site" }, site.name),
-        ...SITE_SECTIONS.map(([path, label, iconName]) =>
+        ...SITE_SECTIONS.filter(([, , , roles]) => can(roles)).map(([path, label, iconName]) =>
           navLink(`#/sites/${site.id}${path}`, label, path === "", iconName))),
       ),
       h("div", { class: "sidenav-foot" },
         avatar(name, true),
         h("span", { class: "sidenav-foot-name", title: name }, name),
+        h("a", { class: "btn btn-quiet btn-small", href: "#/password", title: "Parolni o'zgartirish" },
+          icon("keyRound"), h("span", { class: "sr-only" }, "Parolni o'zgartirish")),
         h("button", { class: "btn btn-quiet btn-small", type: "button", onclick: signOut, title: "Chiqish" },
           icon("logOut"), h("span", { class: "sr-only" }, "Chiqish")),
       ),
     ),
   );
   // opened on another section first: ask for the floors once; afterwards the site page keeps the figure fresh
-  if (openId && !siteProgress.has(openId) && !progressAsked.has(openId) && approved.some((s) => String(s.id) === openId)) {
+  if (openId && !locked && !siteProgress.has(openId) && !progressAsked.has(openId) && approved.some((s) => String(s.id) === openId)) {
     progressAsked.add(openId);
     api(`/api/sites/${openId}/floors/`).then((data) => showSiteProgress(openId, data.summary)).catch(() => {});
   }

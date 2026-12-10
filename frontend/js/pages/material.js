@@ -7,6 +7,7 @@ import { icon } from "../icons.js";
 import { loading } from "../ui.js";
 import { day as formatDay, number } from "../format.js";
 import { apiForm, daysLeftText, materialInputs, quantityText } from "./materials.js";
+import { OFFICE, SITE_STAFF, can } from "../session.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
 const KINDS = [["receipt", "Keldi"], ["usage", "Ishlatildi"]];
@@ -125,6 +126,7 @@ function bookRow(m, unitLabel, onDelete) {
     // a receipt made by an order's "Keldi" is not deleted alone (the server refuses it too)
     m.from_order
       ? h("span", { class: "pill pill-info mv-from-order", title: "Buyurtma orqali keldi" }, "Buyurtmadan")
+      : !can(SITE_STAFF) ? h("span", {})
       : h("button", { class: "btn btn-ghost btn-small", type: "button", "aria-label": `O'chirish: ${formatDay(m.date)} ${m.kind_label} ${number(m.quantity)}`,
                       onclick: () => onDelete(m) }, "O'chirish"));
 }
@@ -165,7 +167,9 @@ function draw(view, id, state) {
   } else {
     card = h("div", { class: "mat-card-view" },
       h("span", {}, `Birligi: ${m.unit_label} · Narxi: ${m.price_usd === null ? "ko'rsatilmagan" : `${number(m.price_usd)} $`}`),
-      h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => { state.editing = true; redraw(); } }, "Tahrirlash"));
+      can(SITE_STAFF)
+        ? h("button", { class: "btn btn-ghost btn-small", type: "button", onclick: () => { state.editing = true; redraw(); } }, "Tahrirlash")
+        : null);
   }
 
   mount(view,
@@ -175,14 +179,16 @@ function draw(view, id, state) {
     state.notice ? h("p", { class: `notice notice-${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
       state.notice.text) : null,
     summary(m, state.lowDays, state.openOrders),
-    h("section", { class: "card" }, h("h2", {}, "Keldi yoki ishlatildi"),
-      movementForm(id, state, (fresh, text) => update(fresh, text))),
-    h("section", { class: "card" }, h("h2", {}, "Buyurtma berish"),
-      orderForm(id, state, (order) => {
+    // phase 18: receipts and usage are the site's work, placing an order is the office's
+    can(SITE_STAFF) ? h("section", { class: "card" }, h("h2", {}, "Keldi yoki ishlatildi"),
+      movementForm(id, state, (fresh, text) => update(fresh, text))) : null,
+    !can(OFFICE) && !state.openOrders.length ? null
+      : h("section", { class: "card" }, h("h2", {}, can(OFFICE) ? "Buyurtma berish" : "Kutilayotgan buyurtmalar"),
+      can(OFFICE) ? orderForm(id, state, (order) => {
         state.openOrders = [...state.openOrders, order];
         state.notice = { kind: "success", text: `Buyurtma berildi: ${quantityText(order.quantity, m.unit_label)} — ${order.supplier.name}, ${formatDay(order.expected_date)} ga.` };
         redraw();
-      }),
+      }) : null,
       openOrdersList(id, state.openOrders, m.unit_label)),
     h("section", { class: "card" },
       h("h2", {}, "Tarix"),
@@ -199,7 +205,8 @@ export async function renderMaterialPage(view, [id, materialId]) {
   mount(view, loading());
   try {
     const book = await api(`/api/sites/${id}/materials/${materialId}/movements/`);   // checks access first
-    const [suppliers, open] = await Promise.all([api("/api/suppliers/?active=1"),
+    // the supplier list feeds only the order form, which is the office's (a foreman would get 403 for it)
+    const [suppliers, open] = await Promise.all([can(OFFICE) ? api("/api/suppliers/?active=1") : [],
                                                  api(`/api/sites/${id}/orders/?status=ordered`)]);
     if (!stillOn(hash)) return;
     draw(view, id, { site: book.site, material: book.material, movements: book.movements, lowDays: book.low_stock_days,

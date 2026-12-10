@@ -1,18 +1,21 @@
 // Hash router: #/path -> page. Role checks here are for convenience only;
 // the real protection is on the server (a company calling an admin API gets 403).
-import { onSessionExpired } from "./api.js";
+import { onPasswordChangeRequired, onSessionExpired } from "./api.js";
 import { h, mount } from "./dom.js";
-import { clearUser, getUser, homeFor, renderSideNav, renderUserBar } from "./session.js";
+import { OFFICE, OWNER, clearUser, getUser, homeFor, loadUser, renderSideNav, renderUserBar } from "./session.js";
 
-// access: "guest" = only when logged out, "company" / "admin" = that role only
+// access: "guest" = only when logged out, "company" / "admin" = that role only;
+// roles: which company accounts (phase 18) — missing means every one
 const ROUTES = [
   { pattern: /^\/$/, access: "guest", page: "home" },
   { pattern: /^\/login$/, access: "guest", page: "login" },
   { pattern: /^\/register$/, access: "guest", page: "register" },
-  { pattern: /^\/my$/, access: "company", page: "myApplications" },
-  { pattern: /^\/my\/new$/, access: "company", page: "newSite" },
-  { pattern: /^\/my\/sites\/(\d+)$/, access: "company", page: "application" },
-  { pattern: /^\/payroll(?:\/(\d{4}-\d{2}))?$/, access: "company", page: "payroll" },
+  { pattern: /^\/my$/, access: "company", roles: OWNER, page: "myApplications" },
+  { pattern: /^\/my\/new$/, access: "company", roles: OWNER, page: "newSite" },
+  { pattern: /^\/my\/sites\/(\d+)$/, access: "company", roles: OWNER, page: "application" },
+  { pattern: /^\/team$/, access: "company", roles: OWNER, page: "team" },
+  { pattern: /^\/password$/, access: "company", page: "password" },
+  { pattern: /^\/payroll(?:\/(\d{4}-\d{2}))?$/, access: "company", roles: OFFICE, page: "payroll" },
   { pattern: /^\/sites\/(\d+)$/, access: "company", page: "site" },
   { pattern: /^\/sites\/(\d+)\/workers$/, access: "company", page: "workers" },
   { pattern: /^\/sites\/(\d+)\/attendance$/, access: "company", page: "attendance" },
@@ -20,9 +23,9 @@ const ROUTES = [
   { pattern: /^\/sites\/(\d+)\/materials$/, access: "company", page: "materials" },
   { pattern: /^\/sites\/(\d+)\/materials\/(\d+)$/, access: "company", page: "material" },
   { pattern: /^\/sites\/(\d+)\/orders$/, access: "company", page: "orders" },
-  { pattern: /^\/sites\/(\d+)\/budget$/, access: "company", page: "budget" },
+  { pattern: /^\/sites\/(\d+)\/budget$/, access: "company", roles: OFFICE, page: "budget" },
   { pattern: /^\/sites\/(\d+)\/bim$/, access: "company", page: "bim" },
-  { pattern: /^\/sites\/(\d+)\/details$/, access: "company", page: "siteDetails" },
+  { pattern: /^\/sites\/(\d+)\/details$/, access: "company", roles: OFFICE, page: "siteDetails" },
   { pattern: /^\/admin$/, access: "admin", page: "adminList" },
   { pattern: /^\/admin\/sites\/(\d+)$/, access: "admin", page: "adminDetail" },
 ];
@@ -35,7 +38,10 @@ function currentPath() {
 function redirectFor(route, user) {
   if (route.access === "guest") return user ? homeFor(user) : null;
   if (!user) return "#/login";
-  return user.role === route.access ? null : homeFor(user);
+  if (user.role !== route.access) return homeFor(user);
+  if (user.must_change_credentials && route.page !== "password") return "#/password";
+  if (route.roles && !route.roles.includes(user.team_role)) return homeFor(user);
+  return null;
 }
 
 function notFound() {
@@ -73,6 +79,12 @@ export function startRouter({ view, userBar, sideNav }, pages) {
   onSessionExpired(() => {
     clearUser();
     location.hash = "#/login";
+  });
+  // the owner reset this account's password while it was open: refresh who we are, then the form
+  onPasswordChangeRequired(async () => {
+    await loadUser();
+    if (location.hash === "#/password") render();
+    else location.hash = "#/password";
   });
   window.addEventListener("hashchange", render);
   return render();

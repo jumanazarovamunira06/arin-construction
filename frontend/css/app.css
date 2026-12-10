@@ -386,6 +386,7 @@ td.num, th.num { text-align: right; }
 
 /* key figures */
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s4); margin-bottom: var(--s4); }
+.kpi-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* a foreman: no budget card */
 .kpi {
   position: relative; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s5);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
@@ -862,6 +863,22 @@ input[type=file] { padding: 7px; }
 .worker-row:hover { background: var(--surface-2); }
 .worker-row:last-child { border-bottom: 0; }
 .worker-editing { display: block; }
+/* team page and password form (phase 18) */
+.topbar-role { margin-left: 6px; font-size: var(--fs-sm); font-weight: 400; color: var(--text-muted); }
+.team-form-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 var(--s3); }
+.team-sites { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s2) var(--s3) var(--s3); margin: 0 0 var(--s3); }
+.team-sites[hidden] { display: none; }
+.team-sites legend { font-weight: 600; font-size: var(--fs-sm); padding: 0 4px; }
+.team-site { display: flex; align-items: center; gap: var(--s2); padding: 4px 0; font-weight: 400; }
+.team-help { margin: 0 0 var(--s3); padding-left: 1.1em; }
+.team-help li { margin: 2px 0; }
+.team-password { display: block; margin-bottom: var(--s4); }   /* a notice is a flex row; this one reads top to bottom */
+.team-password p { margin: 0 0 var(--s2); }
+.team-password-value { font-size: 18px; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
+.team-row .pill { margin-left: 4px; vertical-align: middle; }
+.team-archived { opacity: .7; }
+.team-archived-title { margin-top: var(--s5); }
+.password-card { max-width: 560px; }
 .worker-who { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .worker-info { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .worker-name { font-weight: 600; }
@@ -1069,6 +1086,7 @@ input[type=file] { padding: 7px; }
   body.has-nav .topbar .nav-toggle { display: inline-flex; }
   .brand-name { font-size: 15px; }
   .topbar-name, .topbar-user .avatar { display: none; }
+  .topbar-password { display: none; }   /* no room next to "Chiqish": the menu's foot has the same link */
   .layout, body.has-nav .layout { display: block; background: none; }
   .view { padding: var(--s5) var(--s4) var(--s10); }
   .sidenav-area {
@@ -1147,10 +1165,11 @@ input[type=file] { padding: 7px; }
   .steps li.active { font-size: var(--fs-sm); gap: 8px; }
   .steps li.done > span:first-child { font-size: 0; }
   .actions .btn { flex: 1 1 100%; }
-  .worker-form-fields { grid-template-columns: 1fr; }
+  .worker-form-fields, .team-form-fields { grid-template-columns: 1fr; }
   .worker-row { flex-wrap: wrap; }
   .worker-actions { width: 100%; }
   .worker-actions .btn { flex: 1; }
+  .team-row .worker-actions { flex-wrap: wrap; }   /* three buttons do not fit one 320px line */
   .att-row { grid-template-columns: minmax(0, 1fr); }
   .att-inputs .att-status { flex: 1; min-width: 0; }
   .att-tools { width: 100%; }

@@ -14,10 +14,12 @@ import { renderMaterialPage } from "./pages/material.js";
 import { renderMaterialsPage } from "./pages/materials.js";
 import { renderMyApplications } from "./pages/my-applications.js";
 import { renderOrdersPage } from "./pages/orders.js";
+import { renderPasswordPage } from "./pages/password.js";
 import { renderPayrollPage } from "./pages/payroll.js";
 import { renderRegister } from "./pages/register.js";
 import { renderApplication, renderNewSite } from "./pages/site-application.js";
 import { renderSitePage } from "./pages/site.js";
+import { renderTeamPage } from "./pages/team.js";
 import { renderWorkersPage } from "./pages/workers.js";
 import { startRouter } from "./router.js";
 import { loadUser } from "./session.js";
@@ -74,6 +76,8 @@ const pages = {
   budget: renderBudgetPage,
   bim: renderBimPage,
   siteDetails: renderSiteDetailsPage,
+  team: renderTeamPage,
+  password: renderPasswordPage,
   adminList: renderAdminList,
   adminDetail: renderAdminDetail,
 };

@@ -6,7 +6,7 @@ import { REGIONS, SITE_TYPES, labelOf } from "../choices.js";
 import { h, mount } from "../dom.js";
 import { loading } from "../ui.js";
 import { dateTime, day, number } from "../format.js";
-import { setUser } from "../session.js";
+import { OWNER, can, setUser } from "../session.js";
 import { apiForm } from "./materials.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
@@ -73,6 +73,15 @@ function editForm(id, values, reload) {
   });
 }
 
+/** An accountant sees the values; only the owner edits them (phase 18). */
+function valuesCard(values) {
+  return h("section", { class: "card" },
+    h("h2", {}, "Ob'ekt ko'rsatkichlari"),
+    h("p", { class: "muted small" }, "Bularni kompaniya egasi o'zgartiradi."),
+    h("dl", { class: "facts sd-values" },
+      ...Object.entries(FIELDS).flatMap(([name, [label, read]]) => [h("dt", {}, label), h("dd", {}, read(values[name]))])));
+}
+
 function fixedCard(fixed) {
   const rows = [
     ["Ruxsatnoma", fixed.permit_number],
@@ -91,7 +100,7 @@ function draw(view, id, details, history, notice, reload) {
   mount(view,
     ...siteHeader(id, details.values.name, "/details", "Ob'ekt ma'lumotlari"),
     notice ? h("p", { class: `notice notice-${notice.kind}`, role: "status" }, notice.text) : null,
-    h("section", { class: "card" },
+    !can(OWNER) ? valuesCard(details.values) : h("section", { class: "card" },
       h("h2", {}, "Tahrirlash"),
       h("p", { class: "muted small" },
         "O'zgarish darhol kuchga kiradi va tarixda saqlanadi. Qavatlar sonini boshlangan qavatdan kam qilib, "
