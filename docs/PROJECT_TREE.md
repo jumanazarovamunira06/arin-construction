@@ -56,6 +56,7 @@ arin-project/
 │   │   ├── views.py              /api/admin/sites/... (faqat admin), /api/sites/, /api/sites/{id}/application/, /details/, /changes/ (kompaniya)
 │   │   ├── urls.py               /api/admin/... marshrutlari
 │   │   ├── company_urls.py       /api/sites/ (yangi ariza), /api/sites/{id}/application/, /details/, /changes/ — management.urls'dan oldin
+│   │   ├── journal.py            Faza 22: jamoa amallari jurnal matnlari (parolsiz)
 │   │   ├── team_urls.py          /api/team/... — egasining jamoa API'si (Faza 18)
 │   │   ├── satellite.py          Admin uchun sun'iy yo'ldosh tasviri havolasi (Esri)
 │   │   ├── signals.py            site_approved va site_edited signallari — boshqa ilovalar import qilmasdan javob beradi
@@ -69,6 +70,7 @@ arin-project/
 │   │   ├── schedule.py           Reja va prognoz — sof funksiyalar (bazasiz, soatsiz)
 │   │   ├── costs.py              Kechikish narxi — sof funksiya
 │   │   ├── budget.py             Budjet hisobi — sof funksiya: oy × tur xarajatlari USD da, kurssiz oylar, narxsiz kirimlar, ochiq buyurtmalar (kutilayotgan), ogohlantirishlar
+│   │   ├── journal.py            Faza 22: jurnal matnlari (materiallar, daftar, buyurtmalar, davomat, qavatlar, ishchilar, oylik, ish haqi, kurs, xarajatlar, narxlar, ta'minotchilar)
 │   │   ├── recommendations.py    Tavsiyalar qoidalari (budjet tavsiyalari ham) va /overview/ javobi
 │   │   ├── serializers.py        Kompaniya ko'radigan JSON shakllari
 │   │   ├── views.py              /api/sites/{id}/..., /api/workers/..., /api/suppliers/..., /api/payroll/..., /api/rates/... (yupqa: qoidalar models.py da)
@@ -76,9 +78,15 @@ arin-project/
 │   │   ├── signals.py            Ariza tasdiqlanganda qavatlarni yaratadi
 │   │   └── admin.py              Admin panelida faqat ko'rish
 │   │
+│   ├── activity/                 Faoliyat jurnali (Faza 22)
+│   │   ├── models.py             ActivityEntry (o'zgarmas), record(), changes(), logged() — o'zgarish + yozuv bitta tranzaksiyada
+│   │   ├── views.py, urls.py     GET /api/activity/: filtrlar, 50 tadan sahifa, prorabga faqat o'z ob'ektlari
+│   │   ├── admin.py              Admin panelida faqat ko'rish
+│   │   └── migrations/0001_initial.py
+│   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1670 ta; testlarda tez parol hasheri — conftest.py)
+│   └── tests/                    pytest testlari (1711 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -93,6 +101,7 @@ arin-project/
 │       ├── test_bim_step_ids.py                   Faza 17: qavat STEP id'lari va migratsiya 0015
 │       ├── test_bim_elements.py, test_bim_elements_api.py   Faza 20: elementlar (GlobalId), holat qoidalari, dalillar, API
 │       ├── test_bim_versions.py, test_bim_versions_api.py   Faza 21: barmoq izi, versiyalar, solishtirish, tiklash, API
+│       ├── test_activity.py, test_activity_materials.py, test_activity_site_work.py, test_activity_office.py, test_activity_api.py   Faza 22: jurnal modeli, har bo'lim yozuvlari, qo'riqchi test, API
 │       ├── test_company_member.py, test_team_permissions.py, test_team_api.py, test_password_change.py   Faza 18 (jamoa)
 │       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
@@ -142,6 +151,7 @@ arin-project/
 │           ├── attendance.js, attendance-week.js   "Davomat": kunlik varaq va haftalik ko'rinish
 │           ├── materials.js, material.js           "Materiallar": ro'yxat va bitta material daftari (kirim narxi bilan, buyurtma berish)
 │           ├── orders.js             "Buyurtmalar": ob'ekt buyurtmalari (Keldi / Bekor qilish) va kompaniyaning yetkazib beruvchilari
+│           ├── activity.js           "Jurnal": kim / qachon / nima, filtrlar manzilda (#/activity?site=…), "Yana yuklash"
 │           ├── team.js               "Jamoa" (faqat egasi): xodim qo'shish, rol / ob'ektlar, arxiv, parolni tiklash
 │           ├── password.js           "Parolni o'zgartirish"; vaqtinchalik parol bilan kirgan xodim uchun majburiy
 │           ├── site-details.js       "Ma'lumotlar": tasdiqlangan ob'ektni tahrirlash (sabab bilan), o'zgarishlar tarixi, o'zgarmaydigan ma'lumotlar

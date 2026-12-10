@@ -56,6 +56,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-10 — 2026-12-10 | Faza 19 | BIM inspeksiya ko'ruvchisi (faqat frontend): `js/bim/` — daraxt, inspektor, yashirish / izolyatsiya, shaffoflik, ajratish, kesim, o'lchash; namuna IFC ga xossalar |
 | 2026-12-10 — 2026-12-10 | Faza 20 | BIM elementlari: GlobalId bo'yicha element qatorlari, holat o'tishlari (qaror — faqat egasi), tekshiruv tarixi va dalil fayllari; 3D da element holati rangi |
 | 2026-12-10 — 2026-12-10 | Faza 21 | BIM model versiyalari: element barmoq izi, har yuklash — versiya, solishtirish, eski versiyani ko'rish va tiklash |
+| 2026-12-10 21:49 — 22:10 | Faza 22 | Faoliyat jurnali: `activity` ilovasi (`ActivityEntry`, `logged()`), har o'zgartiruvchi API jurnalga, `GET /api/activity/`, "Jurnal" sahifasi; `BimInspection.author` → `RESTRICT` |
 
 ## Fayllar tarixi
 
@@ -310,6 +311,19 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F245 | `backend/tests/test_bim_versions_api.py` | 2026-12-10 21:10 | Faza 21 (21.4) | Write | ACTIVE |
 | F246 | `frontend/js/bim/compare.js` | 2026-12-10 21:15 | Faza 21 (21.5) | Write | ACTIVE |
 | F247 | `frontend/js/pages/site-bim-versions.js` | 2026-12-10 21:15 | Faza 21 (21.5) | Write | ACTIVE |
+| F248 | `backend/management/migrations/0020_bim_inspection_author_restrict.py` | 2026-12-10 21:49 | Faza 22 (22.0) | makemigrations | ACTIVE |
+| F249 | `backend/activity/__init__.py`, `apps.py`, `admin.py` | 2026-12-10 21:49 | Faza 22 (22.1) | Write | ACTIVE |
+| F250 | `backend/activity/migrations/0001_initial.py` | 2026-12-10 21:49 | Faza 22 (22.1) | makemigrations | ACTIVE |
+| F251 | `backend/tests/test_activity.py` | 2026-12-10 21:50 | Faza 22 (22.1) | Write | ACTIVE |
+| F252 | `backend/activity/models.py` | 2026-12-10 (22.1; oxirgi o'zgarish 21:55 — `logged()` ko'chirildi) | Faza 22 (22.1–22.2) | Write | ACTIVE |
+| F253 | `backend/management/journal.py` | 2026-12-10 (22.2; oxirgi o'zgarish 21:55) | Faza 22 (22.2–22.4) | Write | ACTIVE |
+| F254 | `backend/tests/test_activity_materials.py` | 2026-12-10 21:55 (oxirgi o'zgarish) | Faza 22 (22.2) | Write | ACTIVE |
+| F255 | `backend/tests/test_activity_site_work.py` | 2026-12-10 21:54 | Faza 22 (22.3) | Write | ACTIVE |
+| F256 | `backend/sites/journal.py` | 2026-12-10 21:55 | Faza 22 (22.4) | Write | ACTIVE |
+| F257 | `backend/tests/test_activity_office.py` | 2026-12-10 21:58 | Faza 22 (22.4) | Write | ACTIVE |
+| F258 | `backend/activity/views.py`, `urls.py` | 2026-12-10 21:58–21:59 | Faza 22 (22.5) | Write | ACTIVE |
+| F259 | `backend/tests/test_activity_api.py` | 2026-12-10 22:00 | Faza 22 (22.5) | Write | ACTIVE |
+| F260 | `frontend/js/pages/activity.js` | 2026-12-10 22:02 | Faza 22 (22.6) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -394,3 +408,8 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C068 | 2026-12-10 | 21.2–21.3 | `management/models.py`, `admin.py`, `tests/test_bim_rules.py` | `BimVersion`, `element_snapshot`, `save_bim` (muallif, izoh; eski fayl endi o'chirilmaydi), `restore_bim_version`, `compare_versions`; almashtirish testi yangi qoidaga moslandi |
 | C069 | 2026-12-10 | 21.4 | `management/serializers.py`, `views.py`, `urls.py`, `tests/test_team_permissions.py` | 4 ta versiya yo'li, `bim_payload` ga `version`, `_ifc_response` umumiy fayl javobi |
 | C070 | 2026-12-10 | 21.5 | `pages/site-bim.js`, `pages/site-bim-viewer.js`, `bim/engine.js`, `bim/tree.js`, `css/app.css` | Izoh maydoni, versiyalar kartasi, "Rang: o'zgarishlar", eski versiya faqat ko'rish rejimida |
+| C071 | 2026-12-10 | 22.0 | `management/models.py`, `tests/test_bim_elements.py` | `BimInspection.author` → `RESTRICT`; PROTECT testi ikki testga almashdi (alohida o'chirish taqiqlangan, butun kompaniya — mumkin) | D35 |
+| C072 | 2026-12-10 | 22.1 | `config/settings.py` | `INSTALLED_APPS` ga `activity` | D35 |
+| C073 | 2026-12-10 | 22.2–22.4 | `management/views.py`, `sites/views.py` | Har ma'lumot o'zgartiruvchi metod `logged()` orqali; tahrir / o'chirishda "oldingi holat" oldindan o'qiladi; jamoa amallari (`TeamActionView`) ham | D35 |
+| C074 | 2026-12-10 | 22.5 | `config/urls.py`, `tests/test_team_permissions.py` | `/api/activity/` ulandi, rollar jadvaliga qo'shildi | D35 |
+| C075 | 2026-12-10 | 22.6 | `js/app.js`, `js/router.js`, `js/session.js`, `css/app.css` | `#/activity` yo'li, menyuda umumiy va har ob'ekt "Jurnal" havolasi, jurnal uslublari | D35 |

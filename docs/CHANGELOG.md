@@ -10,6 +10,17 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 22 — Faoliyat jurnali)
+- "Jurnal" sahifasi: kim (ismi va roli), qachon, qaysi ob'ektda nimani o'zgartirgani — davomat, qavatlar, materiallar, buyurtmalar, ishchilar va oylik, ish haqi, kurs, xarajatlar, kechikish narxlari, ta'minotchilar, jamoa.
+- Filtrlar: ob'ekt, xodim, bo'lim, sana oralig'i; har ob'ekt menyusida o'z jurnali; tahrirlarda "Nima o'zgardi" (eski → yangi).
+- Egasi va hisobchi butun kompaniyani, prorab faqat o'z ob'ektlarini ko'radi.
+
+### Changed
+- BIM tekshiruv muallifi (`BimInspection.author`) endi `RESTRICT`: butun kompaniyani o'chirish tarix sabab to'xtab qolmaydi.
+
+### Security
+- Jurnal yozuvi o'zgarish bilan bitta tranzaksiyada yoziladi, keyin o'zgartirilmaydi va o'chirilmaydi; vaqtinchalik parol jurnalga tushmaydi; boshqa kompaniya yozuvlari hech qachon ko'rinmaydi.
+
 ### Added (Faza 21 — BIM model versiyalari)
 - Har yuklangan IFC fayl raqamli versiya bo'lib saqlanadi: kim yuklagan, qachon va "nima o'zgardi" izohi bilan; eski fayllar o'chirilmaydi.
 - "Versiyalar" kartasi: ro'yxat, eski faylni yuklab olish, eski versiyani 3D da faqat ko'rish, ikki versiyani solishtirish (qo'shilgan / o'zgargan / olib tashlangan elementlar).

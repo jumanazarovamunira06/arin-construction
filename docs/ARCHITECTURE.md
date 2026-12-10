@@ -48,7 +48,8 @@ backend/
 ├── accounts/            User + rol, ro'yxatdan o'tish, JWT kirish, /me, rol ruxsatlari
 ├── companies/           Company modeli
 ├── sites/               ConstructionSite, admin tekshiruvi API, hujjat yuklab olish, sun'iy yo'ldosh, tahrir (editing.py), site_approved va site_edited signallari
-├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi), ish haqi (payroll.py), budjet (budget.py); kompaniya API
+├── management/          tasdiqlangan ob'ektni boshqarish: qavatlar va progress, ishchilar va davomat, materiallar, BIM model (ifc.py — IFC o'quvchi), ish haqi (payroll.py), budjet (budget.py); kompaniya API; journal.py — jurnal matnlari
+├── activity/            faoliyat jurnali (Faza 22): ActivityEntry, record() / logged(), GET /api/activity/
 └── tests/               pytest-django testlari (PostgreSQL test-bazasida)
 ```
 
@@ -139,13 +140,20 @@ Ilova (Django "app") — bitta mavzuga oid model, serializer, view va testlar to
 | `management` | `PayrollLine` | Yopilgan oydagi ishchi summasi: oylik, kelgan kunlar, ortiqcha soat, asosiy, ortiqcha, jami (= asosiy + ortiqcha, bazada) |
 | `management` | `PayrollPayment` | Qatorga to'lov: summa > 0, sana; qoldiq saqlanmaydi, hisoblanadi |
 | `management` | `ExchangeRate` | Kompaniyaning oy kursi: 1 $ = N so'm (1 — 1 000 000); kompaniya + oy takrorlanmas; ish haqi yopilgan oyda o'zgarmaydi |
+| `activity` | `ActivityEntry` | Faoliyat jurnali (D35): kompaniya (CASCADE), ob'ekt (SET_NULL) va nomi, muallif (RESTRICT), ismi va roli (yozilgan paytdagisi), `action` (`material.added` kabi), `summary` (≤ 500), `details` (JSON); saqlangandan keyin o'zgarmaydi va o'chirilmaydi |
 | `management` | `SiteExpense` | Ob'ektning boshqa xarajati: sana (kelajakda emas), turi (texnika / subpudrat / transport / boshqa), summa so'm (> 0, ≤ 100 mlrd), izoh |
 
 ### Bog'liqliklar
 
 ```
 management ──► sites ──► companies ──► accounts ──► PostgreSQL
+     └──────┬─────┘
+            ▼
+        activity (record / logged; sites.permissions ga tayanadi)
 ```
+
+`activity` hech qaysi ilovaning modelini import qilmaydi — jurnal matnini chaqiruvchi ilova o'zi tuzadi
+(`management/journal.py`, `sites/journal.py`).
 
 Har bir ilova faqat o'ng tomondagilarga tayanadi — aylanma bog'liqlik yo'q. `sites` tasdiqlash paytida
 qavatlar yaratilishi kerakligini `management` ni import qilmasdan, **signal** (`site_approved`) orqali bildiradi.
@@ -371,6 +379,24 @@ JWT → foydalanuvchi (faol emas → 401)
 Frontend xuddi shu jadvalni `session.js` (`can()`, `EVERYONE` / `SITE_STAFF` / `OFFICE` / `OWNER`) da takrorlaydi —
 faqat menyu va tugmalar uchun; himoya serverda.
 
+### Faoliyat jurnali (`activity`, Faza 22)
+
+```
+POST / PATCH / DELETE (management.views, sites.views)
+  → logged(request, action, change, describe, site)
+      transaction.atomic:
+        change()                 o'zgarish (oldingi holat ham shu yerda yoki undan oldin o'qiladi)
+        describe(result)         journal.py: (o'zbekcha qator, details) yoki None — hech narsa o'zgarmagan
+        record(...)              ActivityEntry (kim, rol, ob'ekt nomi bilan)
+  → yozuv saqlanmasa — o'zgarish ham bekor (500), o'zgarish rad etilsa — yozuv yo'q
+GET /api/activity/?site=&actor=&kind=&from=&to=&page=
+  → kompaniya yozuvlari; prorab — faqat sites_of(user) dagi ob'ektlar → 50 tadan + filtr tanlovlari
+frontend #/activity?… → pages/activity.js (filtrlar manzilda)
+```
+
+Qo'riqchi test (`test_activity_office.py`) `management.views` va `sites.views` dagi har yozuvchi metod `logged(`
+chaqirishini tekshiradi — yangi API jurnalsiz qolib ketmaydi.
+
 ---
 
 ## 3. Muhim qarorlar
@@ -404,6 +430,7 @@ faqat menyu va tugmalar uchun; himoya serverda.
 | D26 | Tasdiqlangan ob'ektni kompaniya **o'zi** tahrirlaydi, o'zgarish **darhol** kuchga kiradi (admin tasdig'isiz), har saqlash `SiteChange` ga yoziladi (eski → yangi, majburiy sabab, muallif); faqat ish maydonlari (nomi, budjet, boshlanish, muddat, qavatlar, maydon); qavatlar kamaytirilsa — faqat boshlanmagan yuqori qavatlar olib tashlanadi; ish boshlangach boshlanish sanasi o'zgarmaydi; BIM modeli o'chmaydi, faqat ogohlantirish | Foydalanuvchi tanlovi (E1–E3, `PROGRESS.md`). Budjet va muddat ish davomida o'zgaradi; hisoblar saqlanmagani uchun yangi qiymatlar darhol hamma joyga yetadi. Ruxsatnoma, kadastr, manzil, turi — admin tekshirgan, o'zgarsa qayta tekshiruv kerak bo'ladi. **Cheklov:** shu maydonlarni o'zgartirish, o'zgarishni bekor qilish (undo), admin'ga bildirishnoma — yo'q; tahrir cheklanmagan (throttle yo'q); "nima qulflangan" oldindan ko'rsatilmaydi — rad etish sababi saqlashda maydon ostida chiqadi |
 | D27 | Brauzer testidan keyingi qoidalar (Faza 14): qavat **faqat 100% da** qabul qilinadi (foiz 0–100, server 400, tugma ungacha o'chiq), boshlash va qabul orasida minimal muddat yo'q; davomat ob'ekt boshlanishidan oldin yozilmaydi; ishchi ismida `<` `>` yo'q; Django admin manzili `DJANGO_ADMIN_URL` dan; brauzerning o'z validatsiya xabarlari bitta helper (`frontend/js/validation.js`) orqali o'zbekcha | Foydalanuvchi tanlovi (Q1–Q3, `PROGRESS.md`). 0% da qabul prognozni buzardi ("1 qavatga 1 kun"). Qoidalar serverda — frontend faqat qulaylik. **Cheklov:** qabul qilishda dalolatnoma / foto yo'q (keyinga qoldirildi); bir zumda 0 → 100% → qabul qilish hali ham mumkin; `DEBUG` production `.env` da `False` bo'lishi kerak (kod standarti — False) |
 | D28 | Dizayn (Faza 15) — **faqat ko'rinish**: hamma rang / oraliq / soya `css/app.css` boshidagi CSS o'zgaruvchilarida (yorug' va tungi mavzu, `prefers-color-scheme`); Inter shrifti va Lucide ikonkalari loyiha ichida (`frontend/fonts/`, `js/icons.js`, litsenziyalar `frontend/licenses/`); umumiy ko'rinish bloklari `js/ui.js` da (API chaqirmaydi, qoida saqlamaydi); telefonda (< 768px) menyu chapdan chiqadigan panel; yon menyudagi ob'ekt kartasi holat va foizni `floors` javobidan oladi (bir marta, keyin "Qavatlar" sahifasi yangilaydi); "Sarflangan budjet" ko'rsatkichi mavjud `GET …/budget/` dan; qisqa muvaffaqiyat xabarlari (`.view > .notice-success[role=status]`) CSS orqali burchakda 4 soniyalik toast bo'lib chiqadi — element DOM'da qoladi | Foydalanuvchi tanlovi (V1–V3, `PROGRESS.md`). API, ID / `name` atributlari, matnlar va validatsiya o'zgarmasligi sharti: mavjud brauzer skriptlari regressiya bo'lib qoladi. CSP `default-src 'self'` — tashqi CDN yo'q, inline `style` yo'q (kengliklar CSSOM / SVG atributlari bilan). **Cheklov:** haftalik davomatda faqat "keldi" (yashil) va ortiqcha ish (sariq) bo'yaladi — kelmadi / kasal / ta'til holatlari haftalik API javobida yo'q (kunlik varaqda 4 rang bor); tungi mavzuni qo'lda almashtirib bo'lmaydi; mehmon sahifasidagi rasm va raqamlar — namuna |
+| D35 | Faoliyat jurnali (Faza 22): alohida `activity` ilovasi, bitta `ActivityEntry` jadvali; yozuv o'zgarish bilan bitta tranzaksiyada (`logged()`), saqlangandan keyin o'zgarmaydi va o'chirilmaydi; muallif `RESTRICT`, ob'ekt `SET_NULL` + nom nusxasi, muallif ismi va roli nusxada; matn yozish paytida tuziladi (`journal.py`); prorab faqat o'z ob'ektlari yozuvlarini ko'radi; BIM va ob'ekt tahrirlari o'z tarixida qoladi; `BimInspection.author` ham `RESTRICT` | Signal yoki middleware emas — o'zgarish va yozuv bir tranzaksiyada bo'lishi kerak, aks holda "yozilgan, lekin bajarilmagan" holat chiqadi. Matn yozish paytida tuziladi: keyin material yoki ishchi nomi o'zgarsa ham tarix o'sha paytdagidek qoladi. Ism / rol nusxada — xodim arxivlansa yoki nomi o'zgarsa ham kim qilgani o'qiladi. Qo'riqchi test yangi API jurnalsiz qolishiga yo'l qo'ymaydi. **Cheklov:** arxivlash yo'q, jadval o'sadi |
 | D34 | BIM versiyalari (Faza 21): har qabul qilingan yuklash `BimVersion` (raqam, fayl, o'qilgan qavatlar, elementlar nusxasi `GlobalId → [tur, nom, qavat, barmoq izi]`, izoh, yuklovchi `RESTRICT`); joriy — eng katta raqam, `BimModel` ham o'sha faylga ishora qiladi (diskda bitta nusxa); eski fayl o'chirilmaydi; tiklash — eski fayl yangi versiya bo'lib qayta yuklanadi; element barmoq izi — Merkle xesh (`#n` raqamlarisiz), solishtirish serverda, holat avtomatik o'zgarmaydi (`attention` belgisi) | STEP raqamlari har eksportda o'zgaradi, shuning uchun havolalar o'rniga ularning xeshi olinadi. Nusxa JSON da — solishtirish baribir Python'da, bitta versiya = bitta qator (KISS). Tarix faqat oldinga yuradi — hech narsa qayta yozilmaydi. `RESTRICT` (PROTECT emas): yuklovchini alohida o'chirib bo'lmaydi, lekin butun kompaniya o'chirilsa versiyalar ham ketadi. **Cheklov:** disk o'sadi; Pset o'zgarishlari solishtirilmaydi |
 | D33 | BIM elementlari (Faza 20): har element `BimElement` qatori, kalit — IFC GlobalId (`bim` + `global_id` noyob); model qayta yuklanganda qatorlar saqlanadi, yo'qolgani `in_model = False`; holat o'tishlari `TRANSITIONS` da (serverda yagona joy), Tugagan / Rad etilgan / qayta ochish — faqat egasi, rad va qayta ochish sababsiz bo'lmaydi; har o'zgarish `BimInspection` (muallif `PROTECT`); dalil `BimEvidence` — `validate_document`, tasodifiy nom, faqat API; frontend tugmalarni serverning `actions` javobidan oladi | GlobalId — IFC dagi barqaror kalit, STEP #id esa har eksportda o'zgaradi. Tarixni o'chirmaslik — tekshiruv yozuvi dalil sifatida qoladi. Qaror faqat odamda (topshiriq talabi: avtomatik jazo yo'q). Qoidalar frontendda takrorlanmaydi — bir joyda o'zgaradi. Qavat foizi avtomatik o'zgarmaydi — moliyaviy ko'rsatkichlarga yashirin ta'sir yo'q. **Cheklov:** versiyalar yo'q (Faza 21) |
 | D32 | BIM inspeksiya (Faza 19): React / React Three Fiber / `@thatopen/components`, `@thatopen/fragments` qo'shilmadi; daraxt, inspektor, izolyatsiya, shaffoflik, ajratish, kesim va o'lchash mavjud `three` r187 + `web-ifc` 0.0.81 bilan `frontend/js/bim/` modullarida; element ma'lumoti so'ralganda faqat IFC fayldan o'qiladi, yo'q qiymat "Mavjud emas"; hisoblangan o'lcham alohida belgilanadi; tashqi element faqat `IsExternal` bo'yicha | Frontend yig'ish bosqichisiz (npm / bundler yo'q) — `@thatopen` va React buni talab qiladi, ya'ni arxitektura o'zgarishi va yangi qaramliklar; kerakli asboblarning hammasi three.js va web-ifc da bor. Holat bitta joyda (`engine.js` `update()`): qavat filtri, yashirish, izolyatsiya va tashqi elementlar bir-biriga xalaqit bermaydi. Ajratish asl matritsadan hisoblanadi — tiklash aniq. Ray kesim tekisligini hisobga olmagani uchun kesilgan qismdagi urilish tashlanadi. **Cheklov:** katta modelda alohida mesh'lar (Fragments kerak bo'lsa — alohida qaror) |

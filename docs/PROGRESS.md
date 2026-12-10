@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 21 tugadi (commit kutilmoqda) — keyingi faza nomzodi: "kim kiritdi" jurnali (davomat, materiallar, ish haqi)
+**Hozirgi vazifa:** Faza 22 tugadi (commit kutilmoqda)
 
 
 
@@ -36,6 +36,7 @@ Faza 18 — Kompaniya jamoasi (rollar)         TESTED AND PASSED
 Faza 19 — BIM inspeksiya ko'ruvchisi (frontend)  TESTED AND PASSED
 Faza 20 — BIM elementlari: holat, tekshiruv, dalil  TESTED AND PASSED
 Faza 21 — BIM model versiyalari va solishtirish  TESTED AND PASSED
+Faza 22 — Faoliyat jurnali ("kim kiritdi")    TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -665,7 +666,34 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
 | 21.5 | Frontend: yuklash formasida "Nima o'zgardi" izohi (tasdiqlash oynasi olib tashlandi — eski versiya saqlanadi), model kartasida versiya raqami, "Versiyalar" kartasi (`site-bim-versions.js`: ro'yxat, yuklab olish, 3D da ko'rish, egasi uchun tiklash, ikki versiyani solishtirish ro'yxati), 3D da "Rang: o'zgarishlar" + versiya tanlovi + o'zgarishlar ro'yxati (bosilsa element tanlanadi), eski versiya "faqat ko'rish" rejimida (`bim/compare.js` — umumiy yordamchilar) | Eski versiyada holat bo'limi, guruh "Holat" tugmasi va rang tanlovi yo'q; telefon kengligida solishtirish formasi va ro'yxat sig'adi | TESTED AND PASSED |
 | 21.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | `check_21.js` (33 ta): egasi izoh bilan 2-versiyani yuklaydi → ro'yxat → kartada solishtirish (1 / 2 / 1, 2 ta e'tibor) → 3D rang va ro'yxat, ro'yxatdan element tanlash → 1-versiya faqat ko'rish rejimida → qaytish → 1-versiya faylini yuklab olish (baytlar bir xil) → tiklash (3-versiya) → prorab: tiklash va yuklash yo'q → 360 px siljish 0 → JS / CSP xatosi yo'q. Regressiya: 19 (40), 20 (26), 17 (18), 15 BIM (6). **Topildi va tuzatildi:** birinchi variantda `uploaded_by = PROTECT` kompaniya egasini (va butun kompaniyani) o'chirishni butunlay to'sardi — `check_15_bim` sinov ma'lumotlarini tozalay olmadi; `RESTRICT` ga o'tkazildi (commit qilinmagan `0018` qayta yaratildi, qolib ketgan sinov ma'lumotlari tozalandi). To'liq to'plam **1670 passed** | TESTED AND PASSED |
 
-Ma'lum cheklovlar (21): har versiya — to'liq fayl, disk o'sadi, eski versiya fayllari hech qachon o'chirilmaydi; xossa (Pset) o'zgarishlari solishtirilmaydi; ba'zi dasturlar qayta eksportda ko'rinmaydigan tafsilotni o'zgartirsa, element "o'zgargan" chiqishi mumkin — shuning uchun faqat belgi, avtomatik qaror yo'q; olib tashlangan elementlar joriy 3D da yo'q (ro'yxatda, eski versiyani ochib ko'rish mumkin); versiyalar ro'yxati har versiyaning elementlar nusxasini o'qiydi (juda ko'p versiya va katta modelda sekinlashishi mumkin); ikki versiyani bir sahnada ustma-ust ko'rsatish yo'q. **Faza 20 dan meros:** `BimInspection.author = PROTECT` ham kompaniya egasini o'chirishni to'sadi — xuddi shunday `RESTRICT` ga o'tkazishni alohida vazifa sifatida taklif qilaman.
+Ma'lum cheklovlar (21): har versiya — to'liq fayl, disk o'sadi, eski versiya fayllari hech qachon o'chirilmaydi; xossa (Pset) o'zgarishlari solishtirilmaydi; ba'zi dasturlar qayta eksportda ko'rinmaydigan tafsilotni o'zgartirsa, element "o'zgargan" chiqishi mumkin — shuning uchun faqat belgi, avtomatik qaror yo'q; olib tashlangan elementlar joriy 3D da yo'q (ro'yxatda, eski versiyani ochib ko'rish mumkin); versiyalar ro'yxati har versiyaning elementlar nusxasini o'qiydi (juda ko'p versiya va katta modelda sekinlashishi mumkin); ikki versiyani bir sahnada ustma-ust ko'rsatish yo'q. **Faza 20 dan meros:** `BimInspection.author = PROTECT` ham kompaniya egasini o'chirishni to'sadi — xuddi shunday `RESTRICT` ga o'tkazishni alohida vazifa sifatida taklif qilaman. — Faza 22.0 da bajarildi.
+
+---
+
+## Faza 22 — Faoliyat jurnali ("kim kiritdi")
+
+Nima uchun: jamoa (Faza 18) paydo bo'lgach, davomatni, material kirimini yoki ish haqini kim, qachon va qanday
+o'zgartirgani hech qayerda ko'rinmasdi.
+
+Qarorlar (reja tavsiyalari bilan tasdiqlandi, 2026-12-10):
+- Alohida `activity` ilovasi, bitta `ActivityEntry` jadvali; yozuv o'zgarmaydi va o'chirilmaydi (model darajasida ham).
+- Yozuv o'zgarish bilan **bitta tranzaksiyada** (`logged()`): rad etilgan o'zgarish yozuv qoldirmaydi, yozuv saqlanmasa o'zgarish ham bekor bo'ladi; hech narsa o'zgarmagan bo'lsa (masalan, bir xil qiymat bilan saqlash) yozuv yo'q.
+- Yozuvda kim (ism va rol yozilgan paytdagisi), qaysi ob'ekt (nomi ham — ob'ekt o'chsa ham qoladi), o'zbekcha bir qator va tafsilot (`details`, tahrirda eski → yangi).
+- Qamrov: davomat, qavatlar, materiallar va daftar, buyurtmalar, ishchilar va oylik, ish haqi, kurs, xarajatlar, kechikish narxlari, ta'minotchilar va **jamoa amallari** (vaqtinchalik parol jurnalga hech qachon tushmaydi). BIM va ob'ekt tahrirlarining o'z tarixi bor (Faza 13, 20, 21) — takrorlanmaydi.
+- Ko'rish: egasi va hisobchi — butun kompaniya; prorab — faqat o'z ob'ektlari (kompaniya darajasidagi yozuvlarsiz).
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 22.0 | `BimInspection.author`: `PROTECT` → `RESTRICT` (migratsiya `0020`; Faza 21 dagi taklif) | Muallifni alohida o'chirib bo'lmaydi; butun kompaniya o'chirilsa tarix ham ketadi (`test_bim_elements.py`, 42 ta bilan birga) | TESTED AND PASSED |
+| 22.1 | `activity` ilovasi: `ActivityEntry` (kompaniya CASCADE, ob'ekt SET_NULL + nomi, muallif RESTRICT + ismi va roli, `action`, `summary` ≤ 500, `details`), `record()`, `changes()`, `logged()` | Saqlangan yozuvni o'zgartirish / o'chirish — xato; kompaniyasiz foydalanuvchi — xato; ob'ekt o'chsa yozuv va ob'ekt nomi qoladi; bazada bo'sh amal / matn / noto'g'ri rol rad (`test_activity.py`, 9 ta) | TESTED AND PASSED |
+| 22.2 | Materiallar, daftar yozuvlari, buyurtmalar jurnalga (`management/journal.py`) | Qo'shish / tahrir (eski → yangi, `97.50` = `97.5`) / o'chirish / kirim / buyurtma berish, kelishi, bekor qilish — bittadan yozuv, to'g'ri muallif va ob'ekt bilan; rad etilgan so'rov yozuv qoldirmaydi; yozuv saqlanmasa material ham yaratilmaydi (`test_activity_materials.py`, 7 ta) | TESTED AND PASSED |
+| 22.3 | Davomat (kunlik varaq: kim o'zgardi), qavatlar (boshlash, foiz, to'xtatish sababi bilan, davom, qabul), ishchilar, oylik | Bir xil varaqni qayta saqlash — yozuv yo'q; foiz "0% → 40%" (`test_activity_site_work.py`, 5 ta) | TESTED AND PASSED |
+| 22.4 | Ish haqi (sozlamalar, yopish, to'lov), kurs, xarajatlar, kechikish narxlari, ta'minotchilar; jamoa (`sites/journal.py`) | Jamoa yozuvlarida parol yo'q; qo'riqchi test: `management.views` va `sites.views` dagi ma'lumot o'zgartiradigan har metod `logged(` ni chaqiradi (o'z tarixi borlar ro'yxat bilan istisno) (`test_activity_office.py`, 6 ta) | TESTED AND PASSED |
+| 22.5 | API: `GET /api/activity/` — filtrlar (`site`, `actor`, `kind`, `from`, `to`), 50 tadan sahifa, filtr tanlovlari | Egasi va hisobchi hammasini, prorab faqat o'z ob'ektlarini (boshqa ob'ekt id si bilan ham bo'sh); raqib kompaniya hech qachon; admin 403; noto'g'ri filtr 400; `next_page`; nomi o'zgargan ob'ekt / odam tanlovda bir marta; rollar jadvaliga yo'l qo'shildi (`test_activity_api.py`, 13 ta) | TESTED AND PASSED |
+| 22.6 | Frontend: "Jurnal" sahifasi (`#/activity`, filtrlar manzilda), menyuda umumiy "Jurnal" va har ob'ekt ostida o'z jurnali, "Nima o'zgardi" ochiladigan ro'yxat, "Yana yuklash" | Filtr o'zgarsa manzil o'zgaradi ("Orqaga" oldingi filtrga qaytaradi); noto'g'ri filtrli manzil — xato va "Filtrni tozalash"; telefonda filtrlar ikki ustun | TESTED AND PASSED |
+| 22.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | `check_22.js` (23 ta): egasi — menyuda 3 ta "Jurnal", 50 ta yozuv, eng yangisi tepada, "Yana yuklash" (58), kim / rol / vaqt, API orqali haqiqiy material qo'shish va tahrirlash tepada chiqadi, "Narxi ($): 95 → 97.5", bo'lim filtri manzilda, ob'ekt jurnali havolasi, sana filtri, noto'g'ri filtr, 375 px siljish 0 → prorab: faqat A blok, B blok va kompaniya yozuvlari yo'q, B blok manzili bilan ham bo'sh → hisobchi: ish haqi yozuvi → raqib yozuvi hech qayerda yo'q → JS / CSP xatosi yo'q. Regressiya: 18 (34), 17 (18). `check_nav` 3 ta FAIL — Faza 22 o'zgarishlarisiz ham bir xil (eski 5 bo'limli menyu va eski telefon tartibini kutadi; eskirgan skript, alohida yangilash kerak). To'liq to'plam **1711 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (22): BIM holatlari, BIM versiyalari va ob'ekt tahrirlari umumiy jurnalda emas — o'z sahifalaridagi tarixda; jurnal o'chirilmaydi va hajmi o'sadi (arxivlash yo'q); filtr tanlovlari har so'rovda butun ko'rinadigan jurnaldan hisoblanadi (juda katta jurnalda sekinlashishi mumkin); egasining ismi — login (egasida F.I.Sh. maydoni yo'q); ob'ekt egasi rolining yorlig'i serverda "Ob'ekt egasi", menyuda "Egasi".
 
 ---
 

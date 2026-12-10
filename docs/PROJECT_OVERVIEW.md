@@ -60,6 +60,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 16. **BIM inspeksiya** — IFC modelni element darajasigacha ko'rish: model daraxti, element xossalari (IFC dagi qiymatlar, yo'g'i "Mavjud emas"), yashirish va izolyatsiya, tashqi devorlarni shaffof qilish, qavatlarni ajratish, kesim va o'lchash — hammasi brauzerda.
 17. **BIM element nazorati** — prorab har bir element ustidagi ishni belgilaydi va rasm biriktiradi, egasi tekshirib qabul qiladi yoki sabab bilan rad etadi; har qadam kim / qachon bilan saqlanadi, 3D da element holati rangida.
 18. **BIM model versiyalari** — har yuklangan model saqlanadi; ikki versiya solishtiriladi (qo'shilgan, o'zgargan, olib tashlangan elementlar), qabul qilingan ish yangi loyihada o'zgarsa ogohlantiriladi; eski versiya ko'riladi yoki tiklanadi.
+19. **Faoliyat jurnali** — kim (ismi, roli), qachon, qaysi ob'ektda nimani o'zgartirgani: davomat, qavatlar, materiallar, buyurtmalar, ishchilar, ish haqi, xarajatlar, jamoa; filtrlar bilan; prorab faqat o'z ob'ektlarini ko'radi.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 
