@@ -7,6 +7,7 @@ import { fileDrop, loading } from "../ui.js";
 import { dateTime } from "../format.js";
 import { download } from "./admin-detail.js";
 import { building3dCard } from "./site-bim-3d.js";
+import { ifcViewerCard } from "./site-bim-viewer.js";
 import { siteError, siteHash, siteHeader, stillOn } from "./site-nav.js";
 
 const MAX_BYTES = 50 * 1024 * 1024;   // core.validators.MAX_IFC_SIZE
@@ -174,6 +175,7 @@ function draw(view, id, data, model, notice) {
         + "Mos modelni qayta yuklang.")
       : null,
     h("div", { class: "bim-grid" }, modelCard(id, model), uploadCard(id, data.site, model, onSaved)),
+    model ? ifcViewerCard(id, model, data.floors) : null,
     model ? building3dCard(data.floors) : null,
     model ? storeysCard(data.floors) : null,
   );
