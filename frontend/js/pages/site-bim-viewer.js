@@ -1,217 +1,29 @@
-// BIM tab: the real IFC geometry in 3D (Faza 17). The IFC file is read in the browser by web-ifc (WebAssembly) and
-// drawn with three.js; both libraries live in frontend/vendor/ (no CDN) and are loaded only when the user asks,
-// because together they are ~10 MB. Every element takes the 4D colour of its floor. The schematic drawing
-// (site-bim-3d.js) stays on the page, so a phone without WebGL or a file that cannot be drawn still has a picture.
+// BIM tab: the real IFC model in 3D (Faza 17) with the inspection tools of Faza 19 — model tree, element inspector,
+// hide / isolate, exterior transparency, exploded view, section planes and measurement. The IFC file is read in the
+// browser by web-ifc (WebAssembly) and drawn with three.js; both live in frontend/vendor/ and are loaded only when
+// the user asks (~10 MB). The engine and tools are in js/bim/; this file lays out the card and wires the controls.
+// The schematic drawing (site-bim-3d.js) stays on the page for phones without WebGL or files without shapes.
 //
 // Storeys are matched by their IFC step id (#n), which the server stores per floor (17.4): storeys[n - 1] is floor n.
 import { apiBlob } from "../api.js";
-import { FLOOR_STATUSES, BIM_CATEGORIES } from "../choices.js";
+import { FLOOR_STATUSES } from "../choices.js";
 import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { stillOn } from "./site-nav.js";
+import { ViewerError, loadLibraries, openViewer, webglAvailable } from "../bim/engine.js";
+import { exteriorElements } from "../bim/ifc-data.js";
+import { inspectorEmpty, inspectorFor } from "../bim/inspector.js";
+import { explode, measurer, section } from "../bim/tools.js";
+import { modelTree } from "../bim/tree.js";
 
-const VENDOR = "/static/vendor/";
-// Same colours as the CSS tokens --st-plan / --st-active / --st-stopped / --st-done (light theme).
-const STATUS_COLOURS = { plan: 0x94a3b8, active: 0xf59e0b, stopped: 0xef4444, done: 0x22c55e };
-const SELECTED_COLOUR = 0x2563eb;
-const CATEGORY_OF = { IFCWALL: "wall", IFCWALLSTANDARDCASE: "wall", IFCCOLUMN: "column", IFCBEAM: "beam", IFCSLAB: "slab",
-                      IFCDOOR: "door", IFCWINDOW: "window", IFCSTAIR: "stair", IFCSTAIRFLIGHT: "stair", IFCRAILING: "railing",
-                      IFCROOF: "roof", IFCPLATE: "plate", IFCMEMBER: "member", IFCCOVERING: "covering", IFCFOOTING: "footing" };
-const CATEGORY_LABEL = Object.fromEntries(BIM_CATEGORIES);
-
-let libraries = null;   // one download per page load: the browser keeps the modules, web-ifc is initialised once
 let closeActive = null; // the open viewer, if any: a new card (e.g. after a new upload) closes it first
 
-/** A failure whose message is written for the user (others get a general Uzbek message). */
-class ViewerError extends Error {}
-
-function loadLibraries() {
-  libraries ??= (async () => {
-    const [THREE, controls, ifc] = await Promise.all([
-      import(`${VENDOR}three/three.module.js`), import(`${VENDOR}three/OrbitControls.js`),
-      import(`${VENDOR}web-ifc/web-ifc-api.js`)]);
-    const ifcApi = new ifc.IfcAPI();
-    ifcApi.SetWasmPath(`${VENDOR}web-ifc/`, true);
-    await ifcApi.Init(undefined, true);        // single-threaded: no workers, no SharedArrayBuffer headers needed
-    return { THREE, OrbitControls: controls.OrbitControls, ifcApi };
-  })();
-  libraries.catch(() => { libraries = null; });   // a failed download may be retried
-  return libraries;
-}
-
-export function webglAvailable() {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
-  } catch { return false; }
-}
-
-/** Element id -> {storey, type} for every element under one of the wanted storeys (nested spaces included). */
-function elementsByStorey(spatial, wanted) {
-  const found = new Map();
-  (function walk(node, storey) {
-    const here = node.type.toUpperCase() === "IFCBUILDINGSTOREY" && wanted.has(node.expressID) ? node.expressID : storey;
-    if (here !== null && node.expressID !== here) found.set(node.expressID, { storey: here, type: node.type.toUpperCase() });
-    for (const child of node.children) walk(child, here);
-  })(spatial, null);
-  return found;
-}
-
-function meshFrom(THREE, ifcApi, model, placed, material) {
-  const geometry = ifcApi.GetGeometry(model, placed.geometryExpressID);
-  try {
-    const verts = ifcApi.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
-    const index = ifcApi.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
-    if (!index.length) return null;
-    const position = new Float32Array(verts.length / 2), normal = new Float32Array(verts.length / 2);
-    for (let k = 0; k < verts.length; k += 6) {          // web-ifc packs x y z nx ny nz per vertex
-      position.set(verts.subarray(k, k + 3), k / 2);
-      normal.set(verts.subarray(k + 3, k + 6), k / 2);
-    }
-    const buffer = new THREE.BufferGeometry();
-    buffer.setAttribute("position", new THREE.BufferAttribute(position, 3));
-    buffer.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
-    buffer.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
-    const mesh = new THREE.Mesh(buffer, material);
-    mesh.matrix.fromArray(placed.flatTransformation);
-    mesh.matrixAutoUpdate = false;
-    return mesh;
-  } finally {
-    geometry.delete();                                   // the WebAssembly copy; three.js keeps its own
-  }
-}
-
-/** Builds the scene into `holder`. Returns the viewer's controls, or throws with a message for the user. */
-async function openViewer({ THREE, OrbitControls, ifcApi }, bytes, model, floors, holder, onPick) {
-  const modelId = ifcApi.OpenModel(bytes);
-  if (modelId < 0) throw new ViewerError("IFC faylni 3D uchun o'qib bo'lmadi.");
-  const byNumber = new Map(floors.map((f) => [f.number, f]));
-  const floorOfStorey = new Map(model.storeys.map((s, i) => [s.step_id, byNumber.get(i + 1)]));
-  const elements = elementsByStorey(await ifcApi.properties.getSpatialStructure(modelId), new Set(floorOfStorey.keys()));
-
-  const materials = Object.fromEntries(Object.entries(STATUS_COLOURS).map(([status, colour]) =>
-    [status, new THREE.MeshLambertMaterial({ color: colour })]));
-  const selectedMaterial = new THREE.MeshLambertMaterial({ color: SELECTED_COLOUR });
-  const scene = new THREE.Scene();
-  const items = [];                                      // every mesh with what it belongs to
-  ifcApi.StreamAllMeshes(modelId, (mesh) => {
-    const element = elements.get(mesh.expressID);
-    if (!element) return;                                // another building of the file, or no storey: not drawn
-    const floor = floorOfStorey.get(element.storey);
-    for (let i = 0; i < mesh.geometries.size(); i++) {
-      const part = meshFrom(THREE, ifcApi, modelId, mesh.geometries.get(i), materials[floor.status]);
-      if (!part) continue;
-      part.userData = { id: mesh.expressID, floor: floor.number, type: element.type };
-      scene.add(part);
-      items.push(part);
-    }
-  });
-  if (!items.length) {
-    ifcApi.CloseModel(modelId);
-    throw new ViewerError("Modelda chiziladigan geometriya yo'q: elementlar faqat nomi bilan yozilgan. "
-      + "Sxematik ko'rinish quyida.");
-  }
-
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-  sun.position.set(1, 2, 1.5);
-  scene.add(sun);
-  scene.updateMatrixWorld(true);                         // the parts' placements count only after this
-  const box = new THREE.Box3().setFromObject(scene);
-  const centre = box.getCenter(new THREE.Vector3());
-  const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
-
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x000000, 0);
-  holder.replaceChildren(renderer.domElement);
-  const camera = new THREE.PerspectiveCamera(45, 1, radius / 100, radius * 20);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  const render = () => renderer.render(scene, camera);
-  controls.addEventListener("change", render);           // drawn only when something moves: easy on batteries
-
-  const home = () => {
-    camera.position.copy(centre).add(new THREE.Vector3(1.1, 0.8, 1.3).multiplyScalar(radius * 1.6));
-    controls.target.copy(centre);
-    controls.update();
-    render();
-  };
-  const resize = () => {
-    const width = holder.clientWidth, height = holder.clientHeight;
-    if (!width || !height) return;
-    renderer.setSize(width, height);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-    render();
-  };
-  const watcher = new ResizeObserver(resize);
-  watcher.observe(holder);
-  resize();
-  home();
-
-  // a click (not the end of a drag) selects the element under the pointer
-  let selected = null, down = null;
-  const raycaster = new THREE.Raycaster();
-  const select = (mesh) => {
-    if (selected) for (const part of items) if (part.userData.id === selected) part.material = materials[byNumber.get(part.userData.floor).status];
-    selected = mesh ? mesh.userData.id : null;
-    if (mesh) for (const part of items) if (part.userData.id === selected) part.material = selectedMaterial;
-    render();
-    if (!mesh) return onPick(null);
-    const line = ifcApi.GetLine(modelId, mesh.userData.id);
-    const category = CATEGORY_OF[mesh.userData.type];
-    onPick({ floor: byNumber.get(mesh.userData.floor), name: line?.Name?.value ?? "",
-             kind: category ? CATEGORY_LABEL[category] : mesh.userData.type.replace(/^IFC/, "").toLowerCase() });
-  };
-  const canvas = renderer.domElement;
-  canvas.addEventListener("pointerdown", (event) => { down = [event.clientX, event.clientY]; });
-  canvas.addEventListener("pointerup", (event) => {
-    if (!down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5) return;
-    const rect = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1), camera);
-    select(raycaster.intersectObjects(items.filter((m) => m.visible), false)[0]?.object ?? null);
-  });
-
-  return {
-    count: new Set(items.map((m) => m.userData.id)).size,
-    home,
-    /** mode: "all" | "upto" | "only"; number: the floor the mode refers to */
-    show(mode, number) {
-      for (const part of items) {
-        const n = part.userData.floor;
-        part.visible = mode === "all" || (mode === "upto" ? n <= number : n === number);
-      }
-      if (selected && !items.some((m) => m.userData.id === selected && m.visible)) select(null);
-      render();
-      return new Set(items.filter((m) => m.visible).map((m) => m.userData.id)).size;
-    },
-    dispose() {
-      watcher.disconnect();
-      controls.dispose();
-      for (const part of items) part.geometry.dispose();
-      for (const material of [...Object.values(materials), selectedMaterial]) material.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();                       // browsers allow only a few live WebGL contexts
-      canvas.remove();
-      ifcApi.CloseModel(modelId);
-    },
-  };
-}
-
-function pickDetails(pick) {
-  if (!pick) return [h("p", { class: "muted" }, "Elementni bosing: turi, nomi va qavati shu yerda chiqadi. "
-    + "Aylantirish — sichqoncha yoki bir barmoq, yaqinlashtirish — g'ildirak yoki ikki barmoq.")];
-  const f = pick.floor;
-  return [
-    h("h3", {}, pick.kind),
-    h("dl", { class: "facts" },
-      h("dt", {}, "Nomi"), h("dd", {}, pick.name || "—"),
-      h("dt", {}, "Qavat"), h("dd", {}, `${f.number}-qavat `,
-        h("span", { class: `badge floor-badge floor-${f.status}` }, f.status_label)),
-      h("dt", {}, "Bajarilgan"), h("dd", {}, `${f.progress}%`)),
-  ];
-}
+const select = (id, label, options) => h("select", { id, "aria-label": label },
+  ...options.map(([value, text]) => h("option", { value }, text)));
+const range = (id, label) => h("input", { id, type: "range", min: "0", max: "100", value: "0", "aria-label": label });
+const button = (label) => h("button", { class: "btn btn-ghost btn-small", type: "button" }, label);
+const toolGroup = (title, ...controls) => h("div", { class: "bim-tool-group", role: "group", "aria-label": title },
+  h("span", { class: "bim-tool-title" }, title), ...controls);
 
 /** "Haqiqiy 3D model" card. model: GET /api/sites/{id}/bim/ "model"; floors: GET .../floors/ "floors". */
 export function ifcViewerCard(id, model, floors) {
@@ -225,42 +37,167 @@ export function ifcViewerCard(id, model, floors) {
       : "Bu model 3D ko'rinishdan oldin yuklangan va qavatlari bog'lanmagan — modelni qayta yuklang."));
     return card;
   }
+  const byNumber = new Map(floors.map((f) => [f.number, f]));
+  const floorOf = (number) => byNumber.get(number);
+
   const status = h("p", { class: "muted small bim-viewer-status", role: "status" },
     "IFC fayldagi haqiqiy devor, ustun va plitalar 4D holat rangida. Birinchi ochilishda taxminan 10 MB yuklanadi.");
   const open = h("button", { class: "btn", type: "button" }, icon("box"), "3D modelni ochish");
-  const holder = h("div", { class: "bim-viewer-canvas", hidden: true });
-  const panel = h("div", { class: "bim-viewer-details", "aria-live": "polite", hidden: true }, ...pickDetails(null));
-  const mode = h("select", { id: "viewer-mode", "aria-label": "Qaysi qavatlar ko'rinsin" },
-    h("option", { value: "all" }, "Hamma qavatlar"), h("option", { value: "upto" }, "Shu qavatgacha"),
-    h("option", { value: "only" }, "Faqat shu qavat"));
-  const number = h("select", { id: "viewer-floor", "aria-label": "Qavat", disabled: true },
-    ...floors.map((f) => h("option", { value: String(f.number) }, `${f.number}-qavat`)));
-  const reset = h("button", { class: "btn btn-ghost btn-small", type: "button" }, "Ko'rinishni tiklash");
-  const tools = h("div", { class: "bim-viewer-tools", hidden: true }, mode, number, reset);
+
+  // toolbar
+  const home = button("Boshlang'ich ko'rinish"), fit = button("Ekranga sig'dirish"), full = button("To'liq ekran");
+  const mode = select("viewer-mode", "Qaysi qavatlar ko'rinsin",
+    [["all", "Hamma qavatlar"], ["upto", "Shu qavatgacha"], ["only", "Faqat shu qavat"]]);
+  const number = select("viewer-floor", "Qavat", floors.map((f) => [String(f.number), `${f.number}-qavat`]));
+  number.disabled = true;
+  const showAll = button("Hammasini ko'rsatish");
+  const exterior = select("viewer-exterior", "Tashqi elementlar",
+    [["solid", "Tashqi: oddiy"], ["ghost", "Tashqi: shaffof"], ["hidden", "Tashqi: yashirin"]]);
+  const spread = range("viewer-explode", "Ajratish masofasi");
+  const spreadMode = select("viewer-explode-mode", "Nimani ajratish",
+    [["floors", "Qavatlar"], ["layers", "Qavat va turlar"]]);
+  const cut = select("viewer-section", "Kesim",
+    [["", "Kesim yo'q"], ["y", "Gorizontal"], ["x", "Vertikal (X)"], ["z", "Vertikal (Y)"]]);
+  const cutAt = range("viewer-section-pos", "Kesim holati");
+  cutAt.value = "50";
+  cutAt.disabled = true;
+  const measure = button("O'lchash"), clearMeasure = button("O'lchovlarni tozalash");
+  measure.setAttribute("aria-pressed", "false");
+  const reset = button("Ko'rinishni tiklash");
+  const tools = h("div", { class: "bim-viewer-tools", hidden: true },
+    toolGroup("Kamera", home, fit, document.documentElement.requestFullscreen ? full : null),
+    toolGroup("Qavatlar", mode, number),
+    toolGroup("Ko'rinish", showAll, exterior),
+    toolGroup("Ajratish", spread, spreadMode),
+    toolGroup("Kesim", cut, cutAt),
+    toolGroup("O'lchash", measure, clearMeasure),
+    reset);
+
+  // workspace: tree | 3D | inspector
+  const holder = h("div", { class: "bim-viewer-canvas" });
+  const labels = h("div", { class: "bim-measure-labels", "aria-hidden": "true" });
+  const stage = h("div", { class: "bim-viewer-stage" }, holder, labels);
+  const treePanel = h("nav", { class: "bim-viewer-tree", "aria-label": "Model daraxti" });
+  const panel = h("aside", { class: "bim-viewer-details", "aria-live": "polite" }, ...inspectorEmpty());
+  const workspace = h("div", { class: "bim-viewer-grid", hidden: true }, treePanel, stage, panel);
   card.append(
     h("ul", { class: "legend" }, ...FLOOR_STATUSES.map(([s, label]) => h("li", {}, h("span", { class: `swatch floor-${s}` }), label))),
-    status, h("div", { class: "actions actions-left" }, open), tools,
-    h("div", { class: "bim-viewer-grid" }, holder, panel));
+    status, h("div", { class: "actions actions-left" }, open), tools, workspace);
 
-  let viewer = null;
+  let viewer = null, tree = null, ruler = null, measuring = false, inspecting = 0;
+  const drawnText = () => `${viewer.elements.size} ta element chizildi.`;
+  const counted = (visible) => { card.dataset.visible = String(visible); tree?.refresh(); };
+
+  const choose = async (elementId) => {
+    viewer.select(elementId);
+    tree.reveal(elementId);
+    card.dataset.selected = elementId ? String(elementId) : "";
+    const ticket = ++inspecting;                         // a newer choice wins over a slower older read
+    if (!elementId) { panel.replaceChildren(...inspectorEmpty()); return; }
+    const element = viewer.elements.get(elementId);
+    try {
+      const content = await inspectorFor(viewer, elementId, {
+        floor: floorOf(element.floor), storeyName: model.storeys[element.floor - 1]?.name || null,
+        actions: {
+          hide: () => counted(viewer.update({ hidden: new Set([...viewer.state.hidden, elementId]) })),
+          isolate: () => { counted(viewer.update({ isolated: new Set([elementId]) })); viewer.fit([elementId]); },
+          zoom: () => viewer.fit([elementId]),
+        },
+      });
+      if (ticket === inspecting) panel.replaceChildren(...content);
+    } catch {
+      if (ticket === inspecting) panel.replaceChildren(h("p", { class: "muted" }, "Bu element ma'lumotlarini IFC fayldan o'qib bo'lmadi."));
+    }
+  };
+
+  const applyFloors = () => {
+    number.disabled = mode.value === "all";
+    const n = Number(number.value), m = mode.value;
+    counted(viewer.update({ floorFilter: (floor) => m === "all" || (m === "upto" ? floor <= n : floor === n) }));
+  };
+  const applyExterior = () => {
+    if (exterior.value !== "solid") {
+      const found = exteriorElements(viewer);
+      if (!found.declared) {
+        exterior.value = "solid";
+        status.textContent = "Bu IFC faylda tashqi element belgisi (IsExternal) yo'q — tashqi devorlarni aniqlab bo'lmaydi.";
+        return;
+      }
+      status.textContent = `${found.ids.size} ta tashqi element (IFC: IsExternal).`;
+      counted(viewer.update(exterior.value === "ghost" ? { ghosted: found.ids, exteriorHidden: new Set() }
+        : { ghosted: new Set(), exteriorHidden: found.ids }));
+      return;
+    }
+    status.textContent = drawnText();
+    counted(viewer.update({ ghosted: new Set(), exteriorHidden: new Set() }));
+  };
+  const applySpread = () => {
+    card.dataset.height = explode(viewer, Number(spread.value) / 100, spreadMode.value === "layers").toFixed(3);
+  };
+  const applyCut = () => {
+    cutAt.disabled = !cut.value;
+    const at = section(viewer, cut.value, Number(cutAt.value) / 100);
+    card.dataset.section = at === null ? "" : at.toFixed(2);
+  };
+  const setMeasuring = (on) => {
+    measuring = on;
+    measure.setAttribute("aria-pressed", String(on));
+    holder.classList.toggle("is-measuring", on);
+    status.textContent = on ? "O'lchash: modeldagi ikki nuqtani ketma-ket bosing." : drawnText();
+  };
+  const showEverything = () => {
+    mode.value = "all";
+    number.disabled = true;
+    exterior.value = "solid";
+    counted(viewer.update({ floorFilter: () => true, hidden: new Set(), isolated: null, ghosted: new Set(),
+                            exteriorHidden: new Set() }));
+  };
+
+  mode.addEventListener("change", applyFloors);
+  number.addEventListener("change", applyFloors);
+  exterior.addEventListener("change", applyExterior);
+  spread.addEventListener("input", applySpread);
+  spreadMode.addEventListener("change", applySpread);
+  cut.addEventListener("change", applyCut);
+  cutAt.addEventListener("input", applyCut);
+  home.addEventListener("click", () => viewer.home());
+  fit.addEventListener("click", () => viewer.fit());
+  full.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : card.requestFullscreen()));
+  showAll.addEventListener("click", showEverything);
+  measure.addEventListener("click", () => setMeasuring(!measuring));
+  clearMeasure.addEventListener("click", () => { ruler.clear(); card.dataset.measures = "0"; setMeasuring(measuring); });
+  reset.addEventListener("click", () => {
+    showEverything();
+    spread.value = "0"; applySpread();
+    cut.value = ""; applyCut();
+    ruler.clear(); card.dataset.measures = "0"; setMeasuring(false);
+    choose(null);
+    viewer.home();
+  });
+
+  // a click (not the end of a drag) selects the element under the pointer, or adds a measuring point
+  let down = null;
+  holder.addEventListener("pointerdown", (event) => { down = [event.clientX, event.clientY]; });
+  holder.addEventListener("pointerup", (event) => {
+    if (!viewer || !down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5) return;
+    const hit = viewer.pick(event.clientX, event.clientY);
+    if (!measuring) { choose(hit?.id ?? null); return; }
+    if (!hit) return;
+    const distance = ruler.add(hit.point);
+    card.dataset.measures = String(ruler.count);
+    status.textContent = distance === null ? "Ikkinchi nuqtani bosing."
+      : `Masofa: ${distance.toFixed(3)} m (geometriyadan hisoblangan, IFC qiymati emas).`;
+  });
+
   const close = () => {
+    ruler?.dispose();
     viewer?.dispose();
-    viewer = null;
+    viewer = tree = ruler = null;
     window.removeEventListener("hashchange", leave);
+    if (document.fullscreenElement === card) document.exitFullscreen();
     if (closeActive === close) closeActive = null;
   };
   const leave = () => { if (!stillOn(hash)) close(); };
-  const apply = () => {
-    number.disabled = mode.value === "all";
-    if (viewer) card.dataset.visible = String(viewer.show(mode.value, Number(number.value)));
-  };
-  mode.addEventListener("change", apply);
-  number.addEventListener("change", apply);
-  reset.addEventListener("click", () => {
-    mode.value = "all";
-    apply();
-    viewer?.home();
-  });
 
   open.addEventListener("click", async () => {
     if (!webglAvailable()) {
@@ -274,21 +211,23 @@ export function ifcViewerCard(id, model, floors) {
       const [libs, file] = await Promise.all([loadLibraries(), apiBlob(`/api/sites/${id}/bim/file/`)]);
       if (!stillOn(hash)) return;
       status.textContent = "Model o'qilmoqda…";
-      holder.hidden = false;
-      panel.hidden = false;
-      viewer = await openViewer(libs, new Uint8Array(await file.blob.arrayBuffer()), model, floors, holder,
-        (pick) => panel.replaceChildren(...pickDetails(pick)));
+      workspace.hidden = false;
+      viewer = await openViewer(libs, new Uint8Array(await file.blob.arrayBuffer()), model, floorOf, holder);
       if (!stillOn(hash)) { viewer.dispose(); viewer = null; return; }
+      tree = modelTree(viewer, model.building_name, model.storeys,
+        { select: choose, changed: () => counted(viewer.visibleCount()) });
+      treePanel.replaceChildren(tree.element);
+      ruler = measurer(viewer, labels);
       window.addEventListener("hashchange", leave);
       closeActive = close;
       open.closest(".actions").remove();
       tools.hidden = false;
-      status.textContent = `${viewer.count} ta element chizildi.`;
+      status.textContent = drawnText();
       card.dataset.state = "ready";
-      card.dataset.elements = card.dataset.visible = String(viewer.count);
+      card.dataset.elements = card.dataset.visible = String(viewer.elements.size);
+      card.dataset.height = (viewer.modelBox.max.y - viewer.modelBox.min.y).toFixed(3);
     } catch (error) {
-      holder.hidden = true;
-      panel.hidden = true;
+      workspace.hidden = true;
       open.disabled = false;
       card.dataset.state = "error";
       // our own refusals and API errors are already Uzbek; a failed download or WebAssembly error is not

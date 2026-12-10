@@ -739,16 +739,70 @@ input[type=file] { padding: 7px; }
 .iso-floor[aria-pressed="true"] .iso-label { fill: var(--text); font-weight: 700; }
 .iso-details h3, .bim-viewer-details h3 { margin-top: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bim-mismatch { margin-top: var(--s3); }
-/* real IFC geometry (site-bim-viewer.js) */
-.bim-viewer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+/* real IFC geometry (site-bim-viewer.js, js/bim/): toolbar, then tree | 3D | inspector (phase 19) */
+.bim-viewer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: var(--s2) 0 var(--s3); }
+.bim-tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bim-tool-title { font-size: var(--fs-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
 .bim-viewer-tools select { width: auto; min-width: 0; }
-.bim-viewer-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s4); align-items: start; }
-.bim-viewer-grid > [hidden] { display: none; }
+.bim-viewer-tools input[type=range] { width: 110px; accent-color: var(--primary); }
+.bim-viewer-tools input[type=range]:disabled { opacity: .45; }
+.bim-viewer-tools [aria-pressed="true"] { background: var(--primary-soft); color: var(--primary-text); border-color: var(--primary); }
+.bim-viewer-grid {
+  display: grid; grid-template-columns: 230px minmax(0, 1fr) 290px; grid-template-areas: "tree stage details";
+  gap: var(--s4); align-items: start;
+}
+.bim-viewer-stage { grid-area: stage; position: relative; min-width: 0; }
 .bim-viewer-canvas {
-  height: 440px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+  height: 560px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
   background: linear-gradient(180deg, var(--surface-2), var(--surface)); touch-action: none;
 }
 .bim-viewer-canvas canvas { display: block; }
+.bim-viewer-canvas.is-measuring canvas { cursor: crosshair; }
+.bim-measure-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.bim-measure-label {
+  position: absolute; left: 0; top: 0; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.bim-viewer-tree, .bim-viewer-details {
+  max-height: 560px; overflow: auto; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--s3);
+}
+.bim-viewer-tree { grid-area: tree; font-size: var(--fs-sm); }
+.bim-viewer-details { grid-area: details; }
+.bim-tree-building { margin: 0 0 var(--s2); font-weight: 600; }
+.bim-tree-node > summary { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; list-style: none; }
+.bim-tree-node > summary::-webkit-details-marker { display: none; }
+.bim-tree-node > summary::before { content: "▸"; width: 10px; color: var(--text-muted); }
+.bim-tree-node[open] > summary::before { content: "▾"; }
+.bim-tree-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bim-tree-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.bim-tree-only { min-height: 24px; padding: 0 6px; font-size: var(--fs-xs); }
+.bim-tree-children { padding-left: 16px; }
+.bim-tree-element {
+  display: block; width: 100%; padding: 3px 6px; border: 0; border-radius: var(--radius-sm); background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.bim-tree-element:hover { background: var(--surface-2); }
+.bim-tree-element[aria-current="true"] { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
+.bim-tree-element.is-hidden { color: var(--text-subtle); text-decoration: line-through; }
+.bim-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s2); }
+.bim-inspector-section h4 { margin: var(--s4) 0 var(--s2); font-size: var(--fs-sm); color: var(--text-muted); }
+.bim-viewer-details .facts { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 4px 12px; }
+.bim-viewer-details .facts dt { overflow-wrap: anywhere; }
+.bim-inspector-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.bim-inspector-table th { width: 42%; padding: 2px 12px 2px 0; text-align: left; font-weight: 400; color: var(--text-muted); }
+.bim-inspector-table td { padding: 2px 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.bim-pset > summary { margin: var(--s2) 0 6px; font-weight: 600; font-size: var(--fs-sm); cursor: pointer; }
+.bim-inspector-list { margin: 0; padding-left: 18px; }
+/* full screen: the card fills the screen, the 3D view the height left */
+.bim-viewer:fullscreen { overflow: auto; margin: 0; border-radius: 0; background: var(--surface); }
+.bim-viewer:fullscreen .bim-viewer-grid { grid-template-columns: 250px minmax(0, 1fr) 320px; grid-template-areas: "tree stage details"; }
+.bim-viewer:fullscreen .bim-viewer-canvas, .bim-viewer:fullscreen .bim-viewer-tree, .bim-viewer:fullscreen .bim-viewer-details {
+  height: calc(100vh - 230px); max-height: none;
+}
+@media (max-width: 1400px) {   /* with the side menu there is no room for three columns: tree and inspector go below */
+  .bim-viewer-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "stage stage" "tree details"; }
+  .bim-viewer-tree, .bim-viewer-details { max-height: 420px; }
+}
 
 /* site page: summary, schedule, building, floor panel */
 .site-summary { margin-bottom: var(--s4); }
@@ -1143,8 +1197,10 @@ input[type=file] { padding: 7px; }
   .bud-split { grid-template-columns: minmax(0, 1fr); }
   .floor-panel { position: static; order: -1; }   /* the selected floor's controls come first on phones */
   .bim-grid { grid-template-columns: minmax(0, 1fr); }
-  .bim-viewer-grid { grid-template-columns: minmax(0, 1fr); }
-  .bim-viewer-canvas { height: 320px; }
+  .bim-viewer-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "details" "tree"; }
+  .bim-viewer-canvas { height: 340px; }
+  .bim-tool-group { width: 100%; }
+  .bim-viewer-tools input[type=range] { flex: 1; min-width: 80px; }
   .iso-grid { grid-template-columns: minmax(0, 1fr); }
   .building { max-height: none; }
   .facts { grid-template-columns: 1fr; gap: 0; }
