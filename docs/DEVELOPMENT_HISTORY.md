@@ -55,6 +55,7 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-10 — 2026-12-10 | Faza 18 | Kompaniya jamoasi: `CompanyMember`, `company_of` / `sites_of` / `CompanyRole`, jamoa API, majburiy parol almashtirish, rolga qarab frontend |
 | 2026-12-10 — 2026-12-10 | Faza 19 | BIM inspeksiya ko'ruvchisi (faqat frontend): `js/bim/` — daraxt, inspektor, yashirish / izolyatsiya, shaffoflik, ajratish, kesim, o'lchash; namuna IFC ga xossalar |
 | 2026-12-10 — 2026-12-10 | Faza 20 | BIM elementlari: GlobalId bo'yicha element qatorlari, holat o'tishlari (qaror — faqat egasi), tekshiruv tarixi va dalil fayllari; 3D da element holati rangi |
+| 2026-12-10 — 2026-12-10 | Faza 21 | BIM model versiyalari: element barmoq izi, har yuklash — versiya, solishtirish, eski versiyani ko'rish va tiklash |
 
 ## Fayllar tarixi
 
@@ -303,6 +304,12 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F239 | `backend/tests/test_bim_elements_api.py` | 2026-12-10 20:42 | Faza 20 (20.3) | Write | ACTIVE |
 | F240 | `frontend/js/bim/status.js` | 2026-12-10 20:48 | Faza 20 (20.5) | Write | ACTIVE |
 | F241 | `backend/tests/test_bim_elements.py` | 2026-12-10 20:53 (oxirgi o'zgarish; 20.1 da yaratilgan) | Faza 20 (20.1–20.2) | Write | ACTIVE |
+| F242 | `backend/tests/test_bim_versions.py` | 2026-12-10 21:05 (oxirgi o'zgarish 21:24) | Faza 21 (21.1–21.3) | Write | ACTIVE |
+| F243 | `backend/management/migrations/0019_fill_bim_versions.py` | 2026-12-10 21:07 | Faza 21 (21.2) | Write | ACTIVE |
+| F244 | `backend/management/migrations/0018_bim_versions.py` | 2026-12-10 21:07; 21:23 da qayta yaratildi (`uploaded_by` → `RESTRICT`, commit qilinmagan edi) | Faza 21 (21.2) | makemigrations | ACTIVE |
+| F245 | `backend/tests/test_bim_versions_api.py` | 2026-12-10 21:10 | Faza 21 (21.4) | Write | ACTIVE |
+| F246 | `frontend/js/bim/compare.js` | 2026-12-10 21:15 | Faza 21 (21.5) | Write | ACTIVE |
+| F247 | `frontend/js/pages/site-bim-versions.js` | 2026-12-10 21:15 | Faza 21 (21.5) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -383,3 +390,7 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C064 | 2026-12-10 | 20.1–20.2 | `management/models.py`, `admin.py` | `BimElement`, `BimInspection`, `BimEvidence`, `TRANSITIONS`, `sync_elements` (`save_bim` ichida), `record_inspection`, `allowed_targets` |
 | C065 | 2026-12-10 | 20.3 | `management/serializers.py`, `views.py`, `urls.py`, `tests/test_team_permissions.py` | 4 ta yangi API yo'li va ularning rollar jadvali |
 | C066 | 2026-12-10 | 20.4–20.5 | `js/bim/engine.js`, `tree.js`, `inspector.js`, `js/choices.js`, `pages/site-bim-viewer.js`, `css/app.css` | Element holati rangi, daraxtdagi holat nuqtasi va guruh "Holat", inspektorda holat bo'limi |
+| C067 | 2026-12-10 | 21.1 | `management/ifc.py` | `Element.fingerprint`, `_Fingerprints` (Merkle xesh, o'z steki bilan) |
+| C068 | 2026-12-10 | 21.2–21.3 | `management/models.py`, `admin.py`, `tests/test_bim_rules.py` | `BimVersion`, `element_snapshot`, `save_bim` (muallif, izoh; eski fayl endi o'chirilmaydi), `restore_bim_version`, `compare_versions`; almashtirish testi yangi qoidaga moslandi |
+| C069 | 2026-12-10 | 21.4 | `management/serializers.py`, `views.py`, `urls.py`, `tests/test_team_permissions.py` | 4 ta versiya yo'li, `bim_payload` ga `version`, `_ifc_response` umumiy fayl javobi |
+| C070 | 2026-12-10 | 21.5 | `pages/site-bim.js`, `pages/site-bim-viewer.js`, `bim/engine.js`, `bim/tree.js`, `css/app.css` | Izoh maydoni, versiyalar kartasi, "Rang: o'zgarishlar", eski versiya faqat ko'rish rejimida |

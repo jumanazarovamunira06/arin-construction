@@ -78,7 +78,7 @@ arin-project/
 │   │
 │   ├── locale/uz/LC_MESSAGES/    O'zbekcha xabarlar (django.po — matn, django.mo — kompilyatsiya qilingani)
 │   │
-│   └── tests/                    pytest testlari (1637 ta; testlarda tez parol hasheri — conftest.py)
+│   └── tests/                    pytest testlari (1670 ta; testlarda tez parol hasheri — conftest.py)
 │       ├── conftest.py, registration_payload.py   Umumiy sozlama va namunaviy ro'yxatdan o'tish ma'lumoti
 │       ├── test_setup.py, test_frontend.py        Loyiha sozlamasi, PostgreSQL, frontend berilishi
 │       ├── test_accounts.py, test_auth.py         User, JWT, rollar, throttling
@@ -92,6 +92,7 @@ arin-project/
 │       ├── test_ifc.py, test_bim_model.py, test_bim_rules.py, test_bim_api.py      Faza 9 (BIM)
 │       ├── test_bim_step_ids.py                   Faza 17: qavat STEP id'lari va migratsiya 0015
 │       ├── test_bim_elements.py, test_bim_elements_api.py   Faza 20: elementlar (GlobalId), holat qoidalari, dalillar, API
+│       ├── test_bim_versions.py, test_bim_versions_api.py   Faza 21: barmoq izi, versiyalar, solishtirish, tiklash, API
 │       ├── test_company_member.py, test_team_permissions.py, test_team_api.py, test_password_change.py   Faza 18 (jamoa)
 │       ├── test_worker_salary.py, test_payroll_month.py, test_payroll.py, test_payroll_rules.py,
 │           test_payroll_payment.py, test_payroll_api.py                             Faza 10 (ish haqi)
@@ -121,6 +122,7 @@ arin-project/
 │       ├── site-form.js          Ob'ekt formasi maydonlari va yordamchilari (ro'yxatdan o'tish, yangi ob'ekt, tuzatish); muddat > boshlanish tekshiruvi
 │       ├── validation.js         Brauzerning o'z validatsiya xabarlari o'zbekcha (butun ilova uchun bitta, app.js o'rnatadi)
 │       ├── bim/                  BIM inspeksiya ko'ruvchisi (Faza 19; faqat site-bim-viewer.js ishlatadi)
+│       │   ├── compare.js        Faza 21: versiyalar solishtiruvi — 3D o'zgarish ranglari va o'zgarishlar ro'yxati (karta va 3D uchun umumiy)
 │       │   ├── engine.js         three.js + web-ifc yuklash, IFC → mesh'lar, kamera, tanlash, ko'rinish holati (yashirish, izolyatsiya, shaffof)
 │       │   ├── ifc-data.js       Element ma'lumoti IFC dan: GlobalId, property set'lar, o'lchamlar (birlik bilan), materiallar, IsExternal
 │       │   ├── status.js         Faza 20: inspektordagi "Holat va tekshiruvlar" va guruh holati (tugmalar — server actions)
@@ -144,7 +146,8 @@ arin-project/
 │           ├── password.js           "Parolni o'zgartirish"; vaqtinchalik parol bilan kirgan xodim uchun majburiy
 │           ├── site-details.js       "Ma'lumotlar": tasdiqlangan ob'ektni tahrirlash (sabab bilan), o'zgarishlar tarixi, o'zgarmaydigan ma'lumotlar
 │           ├── budget.js             "Budjet": umumiy holat, turlar, oylar (kurs kiritish), boshqa xarajatlar daftari
-│           ├── site-bim.js           "BIM": IFC yuklash / almashtirish, bino tanlash, qavatlar va model jadvali
+│           ├── site-bim.js           "BIM": IFC yuklash (yangi versiya, izoh bilan), bino tanlash, qavatlar va model jadvali
+│           ├── site-bim-versions.js  "BIM" ichida: "Versiyalar" kartasi — ro'yxat, yuklab olish, 3D da ko'rish, tiklash, solishtirish
 │           ├── site-bim-3d.js        "BIM" ichida: izometrik SVG bino, qavat rangi — 4D holat, qavat tafsiloti (zaxira)
 │           └── site-bim-viewer.js    "BIM" ichida: haqiqiy 3D karta — asboblar paneli, daraxt / 3D / inspektor joylashuvi (js/bim/ ni ulaydi)
 │
@@ -173,7 +176,7 @@ frontend (brauzer)
 - Har bir ilova faqat o'ngdagilarga tayanadi, aylanma import yo'q.
 - `sites` qavatlar yaratilishini `management` ni import qilmasdan `site_approved` signali orqali bildiradi; tahrirda qavatlar soni / boshlanish sanasi `site_edited` signali orqali `Floor.follow_site_edit` ga yetadi.
 - `core` (fayl saqlash va tekshiruv) — `companies`, `sites` va `management` (IFC: `validate_ifc`, `management/ifc.py` sxema regex'i) ishlatadi.
-- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site-bim.js` → `site-bim-viewer.js` → `bim/engine.js` (→ `vendor/` dinamik import), `bim/tree.js`, `bim/inspector.js` → `bim/ifc-data.js` (→ `choices.js`), `bim/tools.js`; `api.js` (`apiBlob`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
+- Frontend: `site-bim.js` → `site-bim-3d.js` → `choices.js`, `dom.js` (`svg()`); `site-bim.js` → `site-bim-versions.js` → `bim/compare.js` (→ `bim/status.js`, `bim/ifc-data.js`); `site-bim.js` → `site-bim-viewer.js` → `bim/compare.js`, `bim/engine.js` (→ `vendor/` dinamik import), `bim/tree.js`, `bim/inspector.js` → `bim/ifc-data.js` (→ `choices.js`), `bim/tools.js`; `api.js` (`apiBlob`); `site.js` ham `choices.js` dagi `elementsText` ni ishlatadi — sahifalar bir-birini aylanma import qilmaydi.
 
 ## C. Funksiya oqimi: kechikish narxi
 

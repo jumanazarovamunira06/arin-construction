@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 20 tugadi (commit kutilmoqda) — keyingi faza nomzodlari: 21 (BIM model versiyalari va solishtirish) yoki "kim kiritdi" jurnali
+**Hozirgi vazifa:** Faza 21 tugadi (commit kutilmoqda) — keyingi faza nomzodi: "kim kiritdi" jurnali (davomat, materiallar, ish haqi)
 
 
 
@@ -35,6 +35,7 @@ Faza 17 — Haqiqiy IFC geometriyasi (3D)      TESTED AND PASSED
 Faza 18 — Kompaniya jamoasi (rollar)         TESTED AND PASSED
 Faza 19 — BIM inspeksiya ko'ruvchisi (frontend)  TESTED AND PASSED
 Faza 20 — BIM elementlari: holat, tekshiruv, dalil  TESTED AND PASSED
+Faza 21 — BIM model versiyalari va solishtirish  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -638,7 +639,33 @@ Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
 | 20.5 | Inspektorda "Holat va tekshiruvlar" (`js/bim/status.js`): holat, tugmalar faqat server bergan `actions` bo'yicha (qoidalar frontendda takrorlanmaydi), izoh, dalil (bitta elementga), tarix (yangisi tepada, muallif va rol), dalilni yuklab olish; guruh paneli (holatlar soni, bir xil holatda bo'lsa amal) | Topildi va tuzatildi: tor daraxtda tur nomlari harflarga bo'linardi → tugmalar keyingi qatorga; tugagan elementni qayta ochish "Ishni boshlash" deb yozilardi → "Qayta ochish"; inspektor sarlavhasidagi qavat holati element holati bilan adashardi → "1-qavat: …" | TESTED AND PASSED |
 | 20.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali, uch alohida sessiya (`check_20.js`, 26 ta): prorab — faqat "Ishni boshlash", bo'sh izoh xatosi, Jarayonda, izoh + foto bilan Tekshiruvga, guruh (2-qavat ustunlari, 12 ta) → hisobchi — faqat tarix, dalil yuklab olindi (baytlar bir xil) → egasi — sababsiz rad etish xatosi, rad etish → prorab qayta → egasi qabul qiladi, tarixda 6 yozuv, "Qayta ochish" → rang rejimi va afsona → tiklash → 360 px siljish 0 → JS / CSP xatosi yo'q. Regressiya: 19 (40), 17 (18), 18 (34), 16 (34), 15 BIM (6) — FAIL yo'q (`check_19` ikki joyda yangilandi: daraxtdagi yangi "Holat" tugmasi va inspektor endi tarmoqdan holat ham olgani uchun kutish sharti). To'liq to'plam **1637 passed** | TESTED AND PASSED |
 
-Ma'lum cheklovlar (20): model versiyalari saqlanmaydi (yangi fayl eskisini almashtiradi) — solishtirish Faza 21 da; element holati qavat foiziga ta'sir qilmaydi (ataylab); dalil fayllari ob'ekt yoki kompaniya o'chirilganda diskdan o'chmaydi (boshqa hujjatlar kabi); guruh amali faqat bir xil holatdagi elementlarga; chizilmaydigan elementlar (qavatga emas, binoga biriktirilgan) ro'yxatda bor, lekin 3D da yo'q; muallifni (foydalanuvchini) o'chirib bo'lmaydi — arxivlanadi.
+Ma'lum cheklovlar (20): ~~model versiyalari saqlanmaydi~~ — Faza 21 da hal qilindi; element holati qavat foiziga ta'sir qilmaydi (ataylab); dalil fayllari ob'ekt yoki kompaniya o'chirilganda diskdan o'chmaydi (boshqa hujjatlar kabi); guruh amali faqat bir xil holatdagi elementlarga; chizilmaydigan elementlar (qavatga emas, binoga biriktirilgan) ro'yxatda bor, lekin 3D da yo'q; muallifni (foydalanuvchini) o'chirib bo'lmaydi — arxivlanadi.
+
+---
+
+## Faza 21 — BIM model versiyalari va solishtirish
+
+Nima uchun: yangi IFC fayl eskisini o'chirib yuborardi — arxitektor nimani o'zgartirgani, qabul qilingan ish yangi
+loyihada siljiganmi, bilib bo'lmasdi.
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-10, "davom et"):
+- **Q1:** `BimVersion` jadvali; elementlar nusxasi bitta `JSONField` da (`GlobalId → [tur, nom, qavat, barmoq izi]`). Joriy model — doim eng katta raqamli versiya. *Amalga oshirishda:* fayl maydoni `BimModel` da ham qoldi (joriy versiya bilan bir xil yo'l, diskda bitta nusxa) — mavjud sahifalar va migratsiyalarni qayta yozmaslik uchun.
+- **Q2:** eski fayllar diskda saqlanadi, avtomatik o'chirish yo'q.
+- **Q3:** "o'zgardi" = barmoq izi (geometriya, joylashuv, atributlar), tur, qavat, nom; xossalar (Pset) hozircha yo'q.
+- **Q4:** 3D: joriy model ustida "Rang: o'zgarishlar" + ro'yxat; eski versiyani faqat ko'rish uchun ochish; ikki modelni ustma-ust qo'yish yo'q.
+- **Q5:** tiklash = eski fayl yangi versiya bo'lib qayta yuklanadi (tarix faqat oldinga yuradi).
+- **Q6:** ko'rish va solishtirish — hamma rol; yuklash va tiklash — faqat egasi.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 21.1 | `ifc.py`: har element uchun barmoq izi (Merkle xesh: o'z atributlari + havola qilingan hamma narsa, `#n` raqamlarsiz; GlobalId, OwnerHistory, nom kirmaydi; sonlar 6 xonagacha yaxlitlanadi; aylanib o'tish o'z steki bilan) | Raqamlari +5000 ga surilib, tartibi teskari qilingan fayl — izlar bir xil; 10 sm siljigan ustun / qalinroq devor — faqat o'sha element izi o'zgaradi; nom o'zgarishi izga ta'sir qilmaydi; yaxlitlash shovqini va OwnerHistory sanasi e'tiborsiz; halqa yoki yo'q havola osilib qolmaydi; 5000 qavatli zanjir rekursiya chegarasiga urilmaydi; dev bazadagi haqiqiy model (156 KB, 193 element) 0,04 s, hamma izlar har xil | TESTED AND PASSED |
+| 21.2 | `BimVersion` (migratsiya `0018`), `save_bim` har qabul qilingan yuklashni keyingi versiya qiladi (eski fayl o'chirilmaydi), `restore_bim_version`; `0019` — oldin yuklangan modeldan 1-versiya (o'sha fayl) | Rad etilgan yoki yarim yo'lda yiqilgan yuklash versiya yaratmaydi va diskda fayl qoldirmaydi; 501 belgili izoh rad; tiklash — nusxa fayl bilan yangi versiya, joriysini tiklab bo'lmaydi, fayli yo'q versiya — tushunarli xato; bazada raqam noyob va `restored_from < number`; yuklovchini alohida o'chirib bo'lmaydi (`RESTRICT`), kompaniya butunlay o'chirilsa versiyalar ham ketadi; migratsiya fayldan izlar bilan to'ldiradi, fayl yo'q bo'lsa qatorlardan (izsiz), takrorlanmaydi, orqaga qaytadi; dev bazada 4-ob'ekt modeli 1-versiyaga aylandi (193 element) | TESTED AND PASSED |
+| 21.3 | `compare_versions(old, new)` — qo'shilgan / olib tashlangan / o'zgargan (shakl, tur, qavat, nom), har birida hozirgi holat; Tekshiruvda yoki Tugagan element shakli / turi / qavati o'zgarsa yoki olib tashlansa — `attention` | Holatlar o'zgarmaydi; faqat nomi o'zgargan qabul qilingan element `attention` olmaydi; o'zi bilan — bo'sh; teskari tartibda — qo'shilgan va olib tashlangan almashadi; izsiz versiyada shakl solishtirilmaydi (`tests/test_bim_versions.py`, 27 ta) | TESTED AND PASSED |
+| 21.4 | API: `GET /bim/versions/`, `GET /bim/versions/{n}/file/`, `GET /bim/compare/?from=&to=`, `POST /bim/versions/{n}/restore/`; `PUT /bim/` `note` va muallifni yozadi, model javobida `version` | Rollar jadvaliga 4 yo'l (o'qish — hamma, tiklash — egasi); noto'g'ri raqam 400, yo'q versiya 404, joriysini tiklash 409; javobda fayl yo'li yo'q; raqib kompaniya 404 (`tests/test_bim_versions_api.py`, 6 ta) | TESTED AND PASSED |
+| 21.5 | Frontend: yuklash formasida "Nima o'zgardi" izohi (tasdiqlash oynasi olib tashlandi — eski versiya saqlanadi), model kartasida versiya raqami, "Versiyalar" kartasi (`site-bim-versions.js`: ro'yxat, yuklab olish, 3D da ko'rish, egasi uchun tiklash, ikki versiyani solishtirish ro'yxati), 3D da "Rang: o'zgarishlar" + versiya tanlovi + o'zgarishlar ro'yxati (bosilsa element tanlanadi), eski versiya "faqat ko'rish" rejimida (`bim/compare.js` — umumiy yordamchilar) | Eski versiyada holat bo'limi, guruh "Holat" tugmasi va rang tanlovi yo'q; telefon kengligida solishtirish formasi va ro'yxat sig'adi | TESTED AND PASSED |
+| 21.6 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | `check_21.js` (33 ta): egasi izoh bilan 2-versiyani yuklaydi → ro'yxat → kartada solishtirish (1 / 2 / 1, 2 ta e'tibor) → 3D rang va ro'yxat, ro'yxatdan element tanlash → 1-versiya faqat ko'rish rejimida → qaytish → 1-versiya faylini yuklab olish (baytlar bir xil) → tiklash (3-versiya) → prorab: tiklash va yuklash yo'q → 360 px siljish 0 → JS / CSP xatosi yo'q. Regressiya: 19 (40), 20 (26), 17 (18), 15 BIM (6). **Topildi va tuzatildi:** birinchi variantda `uploaded_by = PROTECT` kompaniya egasini (va butun kompaniyani) o'chirishni butunlay to'sardi — `check_15_bim` sinov ma'lumotlarini tozalay olmadi; `RESTRICT` ga o'tkazildi (commit qilinmagan `0018` qayta yaratildi, qolib ketgan sinov ma'lumotlari tozalandi). To'liq to'plam **1670 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (21): har versiya — to'liq fayl, disk o'sadi, eski versiya fayllari hech qachon o'chirilmaydi; xossa (Pset) o'zgarishlari solishtirilmaydi; ba'zi dasturlar qayta eksportda ko'rinmaydigan tafsilotni o'zgartirsa, element "o'zgargan" chiqishi mumkin — shuning uchun faqat belgi, avtomatik qaror yo'q; olib tashlangan elementlar joriy 3D da yo'q (ro'yxatda, eski versiyani ochib ko'rish mumkin); versiyalar ro'yxati har versiyaning elementlar nusxasini o'qiydi (juda ko'p versiya va katta modelda sekinlashishi mumkin); ikki versiyani bir sahnada ustma-ust ko'rsatish yo'q. **Faza 20 dan meros:** `BimInspection.author = PROTECT` ham kompaniya egasini o'chirishni to'sadi — xuddi shunday `RESTRICT` ga o'tkazishni alohida vazifa sifatida taklif qilaman.
 
 ---
 

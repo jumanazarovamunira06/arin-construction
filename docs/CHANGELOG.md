@@ -10,6 +10,15 @@ qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Chan
 
 ## 2026-12-10
 
+### Added (Faza 21 — BIM model versiyalari)
+- Har yuklangan IFC fayl raqamli versiya bo'lib saqlanadi: kim yuklagan, qachon va "nima o'zgardi" izohi bilan; eski fayllar o'chirilmaydi.
+- "Versiyalar" kartasi: ro'yxat, eski faylni yuklab olish, eski versiyani 3D da faqat ko'rish, ikki versiyani solishtirish (qo'shilgan / o'zgargan / olib tashlangan elementlar).
+- 3D da "Rang: o'zgarishlar" rejimi va o'zgarishlar ro'yxati; tekshiruvdagi yoki qabul qilingan ish o'zgarsa — "E'tibor bering" belgisi (holat o'zi o'zgarmaydi).
+- Egasi eski versiyani tiklay oladi (u yangi versiya bo'lib qayta yuklanadi).
+
+### Changed
+- Yangi modelni yuklashda endi "almashtirish" tasdig'i so'ralmaydi: eski versiya saqlanib qoladi.
+
 ### Added (Faza 20 — BIM elementlari: holat, tekshiruv, dalil)
 - Model yuklanganda har bir element (GlobalId bilan) ro'yxatga yoziladi; yangi model yuklansa holat va tarix saqlanadi.
 - Element holati: Boshlanmagan → Jarayonda → Tekshiruvda → Tugagan / Rad etilgan. Prorab ishni boshlaydi va tekshiruvga yuboradi; qabul qilish, rad etish (sabab bilan) va qayta ochish — faqat ob'ekt egasi.

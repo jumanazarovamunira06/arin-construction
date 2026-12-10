@@ -59,6 +59,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 15. **Kompaniya jamoasi** — egasi prorab (faqat biriktirilgan ob'ektlar) va hisobchi (pul tomoni) uchun alohida login yaratadi; har biri faqat o'z ishini ko'radi, birinchi kirishda parolini o'zgartiradi; arxivlangan xodim darhol chiqariladi.
 16. **BIM inspeksiya** — IFC modelni element darajasigacha ko'rish: model daraxti, element xossalari (IFC dagi qiymatlar, yo'g'i "Mavjud emas"), yashirish va izolyatsiya, tashqi devorlarni shaffof qilish, qavatlarni ajratish, kesim va o'lchash — hammasi brauzerda.
 17. **BIM element nazorati** — prorab har bir element ustidagi ishni belgilaydi va rasm biriktiradi, egasi tekshirib qabul qiladi yoki sabab bilan rad etadi; har qadam kim / qachon bilan saqlanadi, 3D da element holati rangida.
+18. **BIM model versiyalari** — har yuklangan model saqlanadi; ikki versiya solishtiriladi (qo'shilgan, o'zgargan, olib tashlangan elementlar), qabul qilingan ish yangi loyihada o'zgarsa ogohlantiriladi; eski versiya ko'riladi yoki tiklanadi.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 
