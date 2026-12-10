@@ -8,6 +8,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versiya raqamlari hali 
 qarab guruhlanadi (eng yangisi tepada). Bo'limlar: **Added** (qo'shildi), **Changed** (o'zgardi), **Fixed** (tuzatildi),
 **Removed** (olib tashlandi), **Security** (xavfsizlik).
 
+## 2026-12-10
+
+### Added (Faza 16 — material buyurtmalari va yetkazib beruvchilar)
+- Yetkazib beruvchilar (kompaniya bo'yicha umumiy): qo'shish, tahrirlash, arxivlash; API `/api/suppliers/`.
+- Material sahifasidan buyurtma berish (yetkazib beruvchi, miqdor, narx, kutilgan sana); "Buyurtmalar" bo'limi: ochiq / kelgan / bekor qilingan, kechikkanlari qizil.
+- "Keldi" — buyurtma narxi bilan kirim avtomatik yoziladi, qoldiq oshadi; bunday kirim tarixda "Buyurtmadan" belgisi bilan va alohida o'chirilmaydi.
+- Budjetda "kutilayotgan xarajat" (ochiq buyurtmalar, sarflanganga kirmaydi) va "buyurtmalar kelsa budjet oshadi" ogohlantirishi.
+- Tavsiyalar: kechikkan buyurtma; kam qolgan materialga buyurtma berilgan bo'lsa — "buyurtma kutilmoqda (sana)".
+
+### Changed
+- Buyurtmasi bor materialni o'chirib bo'lmaydi; material tarixi javobida `from_order`.
+
 ## 2026-12-09
 
 ### Changed (Faza 15 — yangi dizayn, faqat ko'rinish)

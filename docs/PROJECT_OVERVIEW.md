@@ -55,6 +55,7 @@ ARIN bu ta'sirni **darhol** raqamda ko'rsatadi.
 11. **Budjet nazorati** — materiallar (kirim narxi bilan), yopilgan ish haqi va boshqa xarajatlar (texnika, subpudrat, transport) ob'ekt budjeti bilan USD da solishtiriladi; oy kursini kompaniya kiritadi; 80% / 100% va "qurilishdan oldinda" ogohlantirishlari.
 12. **Keyingi arizalar** — kompaniya yangi ob'ekt arizasini o'zi yuboradi, rad etilgan arizani tuzatib qayta yuboradi; qarorlar tarixi kompaniya va adminga ko'rinadi.
 13. **Ob'ektni tahrirlash** — tasdiqlangan ob'ektning budjeti, muddati, qavatlar soni va boshqa ish maydonlari sabab bilan o'zgartiriladi, darhol kuchga kiradi; tarix kompaniya va adminga ko'rinadi.
+14. **Material buyurtmalari** — kompaniyaning yetkazib beruvchilari, material sahifasidan buyurtma, "Keldi" bilan qoldiqqa avtomatik kirim, kechikkan buyurtmalar, budjetda kutilayotgan xarajat.
 
 **Keyingi bosqichlar** (`docs/PROGRESS.md` yo'l xaritasi):
 

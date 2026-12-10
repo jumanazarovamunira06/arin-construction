@@ -49,7 +49,8 @@ Fayllar va o'zgarishlar xronologiyasi. Hujjat hozirgi daraxtga moslab qayta tart
 | 2026-12-08 00:58 — 15:20 | Faza 12 | Kompaniyaning keyingi arizalari: qarorlar tarixi (`SiteReview`), umumiy ob'ekt formasi va qoidalari, yangi ob'ekt arizasi, rad etilganini tuzatib qayta yuborish, API, "Yangi ob'ekt arizasi" va ariza sahifalari, admin sahifasida tarix |
 | 2026-12-08 20:56 — 2026-12-09 14:20 | Faza 13 | Tasdiqlangan ob'ektni tahrirlash: tahrirlar tarixi (`SiteChange`), `edit_site` (qulf, faqat ish maydonlari), qavatlar soni va boshlanish sanasi qoidalari (`site_edited` signali), API, "Ma'lumotlar" sahifasi, BIM ogohlantirishi, admin sahifasida tahrirlar tarixi; shuningdek 12.10 — ariza yuborishga throttle |
 | 2026-12-09 15:00 — 19:30 | Faza 14 | Brauzer testidan keyingi tuzatishlar: qavat faqat 100% da qabul, admin manzili `.env` dan, davomat boshlanishdan oldin emas, ishchi ismida `<` `>` yo'q, ro'yxatdan o'tish formasi, o'zbekcha 404 va validatsiya xabarlari |
-| 2026-12-09 20:30 — | Faza 15 | Dizaynni yangilash (faqat ko'rinish): dizayn tizimi, Inter va Lucide loyiha ichida, yangi qobiq, sahifalar |
+| 2026-12-09 20:30 — 22:17 | Faza 15 | Dizaynni yangilash (faqat ko'rinish): dizayn tizimi, Inter va Lucide loyiha ichida, yangi qobiq, sahifalar |
+| 2026-12-09 22:55 — 2026-12-10 | Faza 16 | Material buyurtmalari: `Supplier`, `PurchaseOrder`, qoidalar (qulf bilan "Keldi"), API, budjetda kutilayotgan xarajat, tavsiyalar, "Buyurtmalar" bo'limi |
 
 ## Fayllar tarixi
 
@@ -260,6 +261,14 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | F201 | `frontend/licenses/INTER-OFL.txt` | 2026-12-09 21:02 | Faza 15 (15.1) | Yuklab olindi (rsms/inter v4.1) | ACTIVE |
 | F202 | `frontend/js/icons.js` | 2026-12-09 21:05 | Faza 15 (15.2) | Write | ACTIVE |
 | F203 | `frontend/js/ui.js` | 2026-12-09 21:07 | Faza 15 (15.4) | Write | ACTIVE |
+| F204 | `backend/management/migrations/0013_supplier.py` | 2026-12-09 22:55 | Faza 16 (16.1) | makemigrations | ACTIVE |
+| F205 | `backend/tests/test_suppliers.py` | 2026-12-09 22:56 | Faza 16 (16.1) | Write | ACTIVE |
+| F206 | `backend/management/migrations/0014_purchase_order.py` | 2026-12-09 23:23 | Faza 16 (16.2) | makemigrations | ACTIVE |
+| F207 | `backend/tests/test_purchase_orders.py` | 2026-12-09 23:24 | Faza 16 (16.2) | Write | ACTIVE |
+| F208 | `backend/tests/test_order_rules.py` | 2026-12-09 23:42 | Faza 16 (16.3) | Write | ACTIVE |
+| F209 | `backend/tests/test_orders_api.py` | 2026-12-10 08:24 | Faza 16 (16.4) | Write | ACTIVE |
+| F210 | `backend/tests/test_order_budget.py` | 2026-12-10 08:26 | Faza 16 (16.5) | Write | ACTIVE |
+| F211 | `frontend/js/pages/orders.js` | 2026-12-10 08:28 | Faza 16 (16.6) | Write | ACTIVE |
 
 ## O'chirilgan va nomi o'zgargan fayllar
 
@@ -324,3 +333,6 @@ Tartib — yaratilish vaqti bo'yicha. 0.6 paytida Git'dagi 141 ta fayl va `docs/
 | C048 | 2026-12-09 | 14.6–14.7 | `site-form.js`, `pages/register.js`, `site-application.js`, `workers.js`, `site.js`, `api.js`, `app.js`, `validation.js`, `css/app.css` | Forma tekshiruvlari, qadam belgilari, o'zbekcha 404 va validatsiya xabarlari, eski xabar / xatolarni tozalash | D27 |
 | C049 | 2026-12-09 | 14.9 | `tests/conftest.py`, `pytest.ini`, `tests/test_accounts.py` | Testlarda `MD5PasswordHasher` (`real_password_hasher` belgisi bilan istisno); to'liq to'plam 53 → 3 daq | Tezlik |
 | C050 | 2026-12-09 | 15.1–15.10 | `css/app.css` (to'liq qayta yozildi), `app.js`, `session.js`, `site-form.js`, `pages/*.js` | Yangi dizayn: tokenlar va tungi mavzu, Inter, ikonkali menyu va telefon paneli, ko'rsatkich kartalari, diagrammalar, skeleton, bo'sh holatlar, toast, kirish sahifasi, mehmon sahifasi. API va mantiq o'zgarmadi | D28 |
+| C051 | 2026-12-09 | 16.1–16.3 | `management/models.py`, `management/admin.py` | `Supplier`, `PurchaseOrder`, `OrderStateError`; `add_supplier` / `edit_supplier` / `set_supplier_active`, `place_order` / `receive_order` / `cancel_order`; `_save_material` → umumiy `_save_named`; `delete_movement` / `delete_material` buyurtmani hisobga oladi | D29 |
+| C052 | 2026-12-10 | 16.4–16.5 | `management/views.py`, `urls.py`, `serializers.py`, `budget.py`, `models.py` (`budget_of`), `recommendations.py` | Yetkazib beruvchi va buyurtma API; `from_order`; budjetda `ordered_usd`, `over_with_orders`; tavsiyalar `orders_overdue`, `budget_orders_over`, "buyurtma kutilmoqda" | D29 |
+| C053 | 2026-12-10 | 16.6 | `pages/orders.js`, `pages/material.js`, `pages/budget.js`, `router.js`, `app.js`, `session.js`, `icons.js`, `css/app.css` | "Buyurtmalar" bo'limi, buyurtma berish formasi, "Buyurtmadan" belgisi, kutilayotgan xarajat, `truck` ikonkasi | D29 |

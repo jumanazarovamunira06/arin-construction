@@ -4,7 +4,7 @@
 
 **Ish tartibi:** har bir fayl yaratilishidan oldin kelishiladi → yoziladi → tekshiriladi → hisobot.
 
-**Hozirgi vazifa:** Faza 15 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
+**Hozirgi vazifa:** Faza 16 tugadi (commit kutilmoqda) — keyingi faza tanlanishi kerak
 
 
 
@@ -30,6 +30,7 @@ Faza 12 — Ob'ektlarni boshqarish            TESTED AND PASSED
 Faza 13 — Tasdiqlangan ob'ektni tahrirlash  TESTED AND PASSED
 Faza 14 — Brauzer testidan keyingi tuzatishlar  TESTED AND PASSED
 Faza 15 — Dizaynni yangilash (faqat ko'rinish)  TESTED AND PASSED
+Faza 16 — Material buyurtmalari va yetkazib beruvchilar  TESTED AND PASSED
 Keyinga qoldirilgan — ob-havo API, SOS, AI kamera, IFC geometriyasi, BLE (asosiy ustuvorliklarga kirmaydi)
 ```
 
@@ -505,6 +506,31 @@ Qarorlar (foydalanuvchi tanlovi, 2026-12-09):
 - Telefon: 320 / 360 / 390 px da mehmon, kirish va ro'yxatdan o'tish sahifalarida gorizontal oshish 0 px; ob'ekt sahifalarida 390 px da 0 px. Shu jarayonda topilib tuzatildi: hero nuri, `.auth` va `.grid-2` ustunlari, BIM jadvalidagi holat belgilari rangi.
 - Skriptlar yangilandi (faqat eskirgan kutilmalar): `check_12_9` (izoh endi `.dropzone` dan keyin), `check_14_8` (xato nuqtasi rangi #dc2626), `check_7b4` va `check_7e6` (qabuldan oldin foiz 100 — 14.1); fixture'lar `f7b4`, `f98` (100% da qabul), `f99e2e` (ob'ekt boshlanishi o'tgan oyga — 14.4).
 - Ishlatib bo'lmadi yoki eskirgan, dizayn bilan bog'liq emas: `check_f4`, `check_f5` login qismi (haqiqiy `navroz_demo` hisobining paroli boshqa — haqiqiy foydalanuvchi ma'lumotiga tegilmadi), `check_f5` 429 matni (12.10 da o'zgargan), `check_nav` (6 ta bandni kutadi, menyuda 9 ta; 360 px da "menyu tepada" — V1 bo'yicha endi chiqadigan panel), `check_9_7`, `check_9_9`, `check_7c5` (Faza 10 da olib tashlangan `.tabs`).
+
+---
+
+## Faza 16 — Material buyurtmalari va yetkazib beruvchilar
+
+Nima uchun: 7D da material kam qolganini ko'ramiz, lekin buyurtma berib, uning kelishini kuzatib bo'lmaydi
+(7D da DEFERRED). Budjetda berilgan, lekin hali kelmagan buyurtmalar ko'rinmaydi.
+
+Qarorlar (foydalanuvchi tasdig'i, 2026-12-09):
+- **Q1:** yetkazib beruvchi kompaniyaga tegishli (barcha ob'ektlar uchun bitta ro'yxat).
+- **Q2:** bitta buyurtma — bitta material.
+- **Q3:** qisman yetkazish yo'q: buyurtma to'liq keladi yoki bekor qilinadi.
+- **Q4:** yangi kutubxona yo'q.
+
+| ID | Vazifa | Qabul mezoni | Holat |
+|---|---|---|---|
+| 16.1 | `Supplier` modeli (kompaniya, nomi, telefon, izoh, `is_active`), migratsiya `management/0013_supplier`, admin panelda faqat ko'rish | 3 ta qoida bazada (nom bo'sh emas; kompaniyada nom takrorlanmaydi — harf katta-kichikligiga qaramay; telefon formati); nomda `<` `>` yo'q, bo'shliqlar tozalanadi; boshqa kompaniyada shu nom bo'la oladi; akkaunt o'chirilsa o'chadi; o'chirilmaydi, arxivlanadi (`tests/test_suppliers.py`, 17 ta); regressiya: admin panel, materiallar, ishchilar — 67 passed | TESTED AND PASSED |
+| 16.2 | `PurchaseOrder` modeli (material, yetkazib beruvchi, miqdor, narx, kutilgan sana, izoh, holat, `movement`, `cancelled_at`), migratsiya `management/0014_purchase_order`, admin panelda faqat ko'rish | `site` maydoni yo'q (ob'ekt = `material.site`, takror ma'lumot bo'lmasin); 4 ta qoida bazada (holat, miqdor > 0, narx ≥ 0, holat ↔ `movement`/`cancelled_at`); bitta kirim — bitta buyurtma; buyurtmasi bor yetkazib beruvchi va buyurtma kirimi alohida o'chmaydi (RESTRICT), material yoki akkaunt o'chirilsa hammasi birga o'chadi (`tests/test_purchase_orders.py`, 13 ta); regressiya: materiallar, budjet, yetkazib beruvchilar — 227 passed | TESTED AND PASSED |
+| 16.3 | Ish qoidalari: `add_supplier`, `edit_supplier`, `set_supplier_active`; `place_order`, `receive_order`, `cancel_order` (`OrderStateError` → 409); `delete_movement` / `delete_material` buyurtmani hisobga oladi; `_save_material` umumiy `_save_named` ga ajratildi | Xatolar maydon ostida, buyurtmada hammasi bir yo'la; begona va arxivdagi yetkazib beruvchiga bir xil javob; begona material/buyurtma/yetkazib beruvchi — DoesNotExist (404); kutilgan sana bugundan oldin emas; "keldi" — buyurtma narxi bilan bitta kirim, sana kelajakda va buyurtma kunidan oldin emas; faqat ochiq buyurtma o'zgaradi; buyurtma kirimi va buyurtmasi bor material o'chmaydi; ikki parallel "keldi" — bitta kirim (qulf olib tashlanganda test yiqiladi) (`tests/test_order_rules.py`, 32 ta); regressiya: materiallar, budjet, buyurtmalar — 272 passed | TESTED AND PASSED |
+| 16.4 | API: `GET/POST /api/suppliers/`, `PATCH /api/suppliers/{id}/`, `POST …/archive|restore/`; `GET /api/sites/{id}/orders/?status=`, `POST …/materials/{mid}/orders/`, `POST …/orders/{oid}/receive|cancel/`; material tarixida `from_order` | 201 / 400 (xatolar maydon ostida) / 401 / 403 (admin, tasdiqlanmagan ob'ekt) / 404 (begona yetkazib beruvchi, ob'ekt, material, buyurtma, noma'lum amal) / 409 (yopilgan buyurtma); raqib nomlari hech bir javobda yo'q; `overdue`, `total_usd`, `received_on` (`tests/test_orders_api.py`, 16 ta); regressiya: materiallar, ishchilar, budjet API — 125 passed | TESTED AND PASSED |
+| 16.5 | Budjet: `ordered_usd`, `ordered_count`, `remaining_after_orders_usd` (sof `budget.py` ga `ordered` ro'yxati), ogohlantirish `over_with_orders`; tavsiyalar: `budget_orders_over`, `orders_overdue`, kam qolgan materialda "buyurtma kutilmoqda (sana)" | Ochiq buyurtma sarflanganga kirmaydi; kelgani oddiy kirim sifatida bir marta sanaladi; bekor qilingani hech qayerda yo'q; aniq budjetgacha — ogohlantirish yo'q (`tests/test_order_budget.py`, 9 ta); regressiya: budjet, tavsiyalar — 129 passed | TESTED AND PASSED |
+| 16.6 | Frontend: "Buyurtmalar" bo'limi (`pages/orders.js` — filtrlar, kechikkan belgisi, "Keldi" sana bilan, "Bekor qilish", yetkazib beruvchilar: qo'shish / tahrirlash / arxiv); material sahifasida "Buyurtma berish" va ochiq buyurtmalar, buyurtma kirimi "Buyurtmadan" (o'chirish tugmasiz); budjetda "Kutilayotgan xarajat"; menyuda `truck` ikonkasi | Brauzer tekshiruvida topilib tuzatildi: 320 px da 4 ta filtr sig'masdi (10 px) → telefonda ikki qatorga; buyurtma formasi maydonlari ustma-ust edi (`ord-form-fields` grid qoidasiga qo'shildi); `test_frontend.py` 7 passed | TESTED AND PASSED |
+| 16.7 | Uchidan-uchigacha tekshiruv, to'liq to'plam, hujjatlar | Faqat interfeys orqali (`check_16.js`, 34 ta): kam qoldi → xato sana maydon ostida → buyurtma → "buyurtma kutilmoqda" → Buyurtmalar (kechikkan belgisi, jami 2 210 $) → budjetda kutilayotgan, sarflangan o'zgarmagan → "Keldi" → qoldiq 1 → 21 t, kirim "Buyurtmadan" → kechikkanini bekor qilish → yetkazib beruvchi: telefon xatosi, qo'shish, arxivlash → raqib nomi 4 ta sahifada yo'q, raqib ob'ekti "Ob'ekt topilmadi." → 320 / 360 / 390 px da siljish 0 → JS xatosi yo'q. Regressiya brauzerda: 7D.4, 7D.5, 11.10 (17) — FAIL yo'q. To'liq to'plam **1533 passed** | TESTED AND PASSED |
+
+Ma'lum cheklovlar (16): xato "keldi" ni qaytarib bo'lmaydi (tuzatish — "ishlatildi" yozuvi); qisman yetkazish yo'q (Q3).
 
 ---
 
